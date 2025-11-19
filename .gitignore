@@ -1,0 +1,24 @@
+
+# Dépendances
+node_modules/
+
+# Fichiers compilés
+dist/
+
+# Variables d'environnement
+.env
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Fichiers générés par Prisma
+/generated/prisma

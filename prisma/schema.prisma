@@ -1,0 +1,163 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Modèle utilisateur avec système de niveaux
+model User {
+  id          String   @id @default(cuid())
+  userId      String   // Discord User ID
+  guildId     String   // Discord Guild ID
+  
+  // Système de niveaux
+  xp          Int      @default(0)
+  level       Int      @default(0)
+  messages    Int      @default(0)
+  lastMessage DateTime @default(now())
+  
+  // Système d'économie
+  coins       Int      @default(0)
+  bank        Int      @default(0)
+  bankLimit   Int      @default(1000)
+  
+  // Timestamps
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  inventory   InventoryItem[]
+  transactions Transaction[]
+  
+  @@unique([userId, guildId])
+  @@index([guildId, xp(sort: Desc)])
+  @@index([guildId, coins(sort: Desc)])
+}
+
+// Items disponibles
+model Item {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  price       Int
+  sellPrice   Int
+  category    ItemCategory
+  emoji       String?
+  
+  // Propriétés spéciales
+  usable      Boolean  @default(false)
+  tradeable   Boolean  @default(true)
+  
+  createdAt   DateTime @default(now())
+  
+  inventory   InventoryItem[]
+}
+
+enum ItemCategory {
+  CONSUMABLE
+  COLLECTIBLE
+  TOOL
+  BOOSTER
+  COSMETIC
+}
+
+// Inventaire des utilisateurs
+model InventoryItem {
+  id        String   @id @default(cuid())
+  userId    String
+  itemId    String
+  quantity  Int      @default(1)
+  
+  acquiredAt DateTime @default(now())
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, itemId])
+  @@index([userId])
+}
+
+// Historique des transactions
+model Transaction {
+  id          String          @id @default(cuid())
+  userId      String
+  type        TransactionType
+  amount      Int
+  description String?
+  
+  // Métadonnées
+  itemId      String?
+  recipientId String?
+  
+  createdAt   DateTime        @default(now())
+  
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+enum TransactionType {
+  EARN_MESSAGE
+  EARN_DAILY
+  EARN_WORK
+  SPEND_SHOP
+  TRANSFER_SEND
+  TRANSFER_RECEIVE
+  GAMBLE_WIN
+  GAMBLE_LOSE
+}
+
+// Configuration du serveur
+model GuildConfig {
+  id              String  @id @default(cuid())
+  guildId         String  @unique
+  
+  // Canaux
+  levelUpChannel  String?
+  logsChannel     String?
+  welcomeChannel  String?
+  
+  // Système XP
+  xpEnabled       Boolean @default(true)
+  xpMin           Int     @default(15)
+  xpMax           Int     @default(25)
+  xpCooldown      Int     @default(60000)
+  
+  // Système économie
+  economyEnabled  Boolean @default(true)
+  dailyAmount     Int     @default(500)
+  workMinAmount   Int     @default(100)
+  workMaxAmount   Int     @default(300)
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// Cooldowns (daily, work, etc.)
+model Cooldown {
+  id          String   @id @default(cuid())
+  userId      String
+  guildId     String
+  type        CooldownType
+  expiresAt   DateTime
+  
+  @@unique([userId, guildId, type])
+  @@index([expiresAt])
+}
+
+enum CooldownType {
+  DAILY
+  WORK
+  CRIME
+  ROB
+}
