@@ -17,6 +17,10 @@ export function formatDuration(ms: number): string {
 
 const numberFormat = new Intl.NumberFormat('fr-FR');
 
+export function formatNumber(value: number): string {
+  return numberFormat.format(value);
+}
+
 export function formatCoins(amount: number): string {
-  return `${numberFormat.format(amount)} coins`;
+  return `${formatNumber(amount)} coins`;
 }

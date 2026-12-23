@@ -6,9 +6,9 @@ export function levelForXp(xp: number): number {
   return Math.floor(Math.sqrt(xp / 100));
 }
 
-/** XP totale à atteindre pour passer au niveau suivant. */
-export function xpForNextLevel(level: number): number {
-  return (level + 1) ** 2 * 100;
+/** XP totale à partir de laquelle un membre a ce niveau. */
+export function xpForLevel(level: number): number {
+  return level ** 2 * 100;
 }
 
 /** Ajoute l'XP d'un message et indique si le membre change de niveau. */
@@ -35,15 +35,20 @@ export async function addXp(
 
 export function getLeaderboard(guildId: string, limit = 10) {
   return prisma.user.findMany({
-    where: { guildId },
+    where: { guildId, xp: { gt: 0 } },
     orderBy: { xp: 'desc' },
     take: limit,
-    select: { userId: true, xp: true, level: true, messages: true },
+    select: { userId: true, xp: true, level: true },
   });
 }
 
-export async function getRank(userId: string, guildId: string): Promise<number> {
+/** Profil d'un membre et sa place, ou `null` s'il n'a pas encore d'XP. */
+export async function getRank(
+  userId: string,
+  guildId: string,
+): Promise<{ user: User; rank: number | null }> {
   const user = await getOrCreateUser(userId, guildId);
+  if (user.xp === 0) return { user, rank: null };
   const ahead = await prisma.user.count({ where: { guildId, xp: { gt: user.xp } } });
-  return ahead + 1;
+  return { user, rank: ahead + 1 };
 }

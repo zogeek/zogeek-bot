@@ -16,7 +16,6 @@ Bot Discord modulaire destiné à remplacer les bots du serveur (modération, ti
 - `src/modules/<module>/` : une fonctionnalité. `index.ts` déclare un `BotModule` (commandes, composants, événements, tâches, intents), `commands/` contient l'interface Discord, `*.service.ts` la logique et l'accès à la base.
 - `src/modules/index.ts` : seul endroit où un module s'enregistre. `/help`, `/modules`, le déploiement et les intents en découlent.
 - `src/database/` : client Prisma et profils des membres (`getOrCreateUser`, `lockUsers`).
-- `levels` n'a pour l'instant qu'un service : pas encore de module ni de gain d'XP.
 
 ## Ce que le cœur fait déjà
 

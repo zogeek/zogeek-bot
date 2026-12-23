@@ -9,7 +9,7 @@ argument-hint: <nom> [ce que fait la commande]
 Demande : $ARGUMENTS
 
 1. Choisir le module dans `src/modules/`. Pour une fonctionnalité sans module, créer `src/modules/<module>/index.ts` et l'ajouter à `src/modules/index.ts`.
-2. Chercher si un service du module couvre déjà le besoin. Par exemple, `getInventory`, `getTransactionHistory`, `getLeaderboard` et `getRank` existent sans commande associée. Sinon, écrire la logique dans un `*.service.ts`, pas dans la commande.
+2. Chercher si un service du module couvre déjà le besoin. Par exemple, `getInventory` et `getTransactionHistory` existent sans commande associée. Sinon, écrire la logique dans un `*.service.ts`, pas dans la commande.
 3. Créer `src/modules/<module>/commands/<nom>.ts`, puis l'ajouter à `commands` dans l'`index.ts` du module :
 
 ```ts
