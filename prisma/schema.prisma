@@ -5,8 +5,10 @@
 // Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
 
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  engineType   = "client"
+  moduleFormat = "cjs"
 }
 
 datasource db {
@@ -128,13 +130,11 @@ model GuildConfig {
   welcomeChannel  String?
   
   // Système XP
-  xpEnabled       Boolean @default(true)
   xpMin           Int     @default(15)
   xpMax           Int     @default(25)
   xpCooldown      Int     @default(60000)
   
   // Système économie
-  economyEnabled  Boolean @default(true)
   dailyAmount     Int     @default(500)
   workMinAmount   Int     @default(100)
   workMaxAmount   Int     @default(300)
@@ -160,4 +160,36 @@ enum CooldownType {
   WORK
   CRIME
   ROB
+}
+
+// Modules désactivés par serveur. Sans ligne ici, un module est actif.
+model DisabledModule {
+  guildId   String
+  module    String
+
+  createdAt DateTime @default(now())
+
+  @@id([guildId, module])
+}
+
+// Tâches à exécuter à une date donnée, conservées après un redémarrage
+// (fin de giveaway, fin de bannissement temporaire, rappel...).
+model ScheduledTask {
+  id          String    @id @default(cuid())
+  type        String
+  key         String    // Identifie la tâche au sein de son type
+  guildId     String?
+  payload     Json
+  runAt       DateTime
+
+  // Exécution
+  attempts    Int       @default(0)
+  lockedUntil DateTime?
+  failedAt    DateTime?
+  lastError   String?
+
+  createdAt   DateTime  @default(now())
+
+  @@unique([type, key])
+  @@index([failedAt, runAt])
 }

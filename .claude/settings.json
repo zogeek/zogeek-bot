@@ -10,14 +10,12 @@
     "ask": [
       "Bash(npm run dev*)",
       "Bash(npm run deploy*)",
+      "Bash(npm run db:migrate*)",
       "Bash(npm start*)",
       "Bash(npx prisma migrate *)",
       "Bash(npx prisma db *)"
     ],
-    "deny": [
-      "Read(./.env)",
-      "Edit(./.env)"
-    ]
+    "deny": ["Read(./.env)", "Edit(./.env)"]
   },
   "hooks": {
     "Stop": [

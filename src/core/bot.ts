@@ -1,0 +1,70 @@
+import { ActivityType, Client, Events } from 'discord.js';
+
+import { env } from '../config/env';
+import { prisma } from '../database/client';
+import { registerModuleEvents } from './events';
+import { createInteractionHandler } from './interactions';
+import { logger } from './logger';
+import type { BotModule } from './module';
+import { Registry } from './registry';
+import { Scheduler } from './scheduler';
+
+declare module 'discord.js' {
+  interface Client {
+    registry: Registry;
+  }
+}
+
+export interface Bot {
+  start(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+export function createBot(modules: BotModule[]): Bot {
+  const registry = new Registry(modules);
+  const client = new Client({
+    intents: registry.intents(),
+    partials: registry.partials(),
+    // Par défaut, aucun message du bot ne peut mentionner @everyone ou un rôle.
+    allowedMentions: { parse: ['users'], repliedUser: true },
+  });
+  client.registry = registry;
+  let scheduler: Scheduler | undefined;
+
+  const handleInteraction = createInteractionHandler(registry);
+  client.on(Events.InteractionCreate, (interaction) => void handleInteraction(interaction));
+  for (const module of modules) registerModuleEvents(client, module);
+
+  client.on(Events.Error, (error) => logger.error({ err: error }, 'Erreur du client Discord'));
+  client.on(Events.Warn, (message) => logger.warn(message));
+
+  client.once(Events.ClientReady, (ready) => {
+    logger.info(
+      { guilds: ready.guilds.cache.size, commands: registry.commands.size },
+      `Connecté en tant que ${ready.user.tag}`,
+    );
+    ready.user.setPresence({
+      activities: [{ name: '/help | zogeek.fr', type: ActivityType.Playing }],
+      status: 'online',
+    });
+    scheduler = new Scheduler(
+      ready,
+      registry.tasks,
+      modules.flatMap((module) => module.jobs ?? []),
+    );
+    scheduler.start();
+  });
+
+  return {
+    async start() {
+      // Échouer tout de suite si la base est injoignable ou pas à jour.
+      await prisma.scheduledTask.count();
+      await client.login(env.DISCORD_TOKEN);
+    },
+    async stop() {
+      await scheduler?.stop();
+      await client.destroy();
+      await prisma.$disconnect();
+    },
+  };
+}

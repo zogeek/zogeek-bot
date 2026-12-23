@@ -21,7 +21,10 @@ Thumbs.db
 .idea/
 
 # Fichiers générés par Prisma
-/generated/prisma
+/src/generated/
 
 # Claude Code (réglages personnels)
 .claude/settings.local.json
+
+# Tests
+coverage/

@@ -12,7 +12,16 @@ const cwd = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
 
 const changed = execFileSync(
   'git',
-  ['status', '--porcelain', '--untracked-files=all', '--', 'src', 'prisma', 'tsconfig.json'],
+  [
+    'status',
+    '--porcelain',
+    '--untracked-files=all',
+    '--',
+    'src',
+    'test',
+    'prisma',
+    'tsconfig.json',
+  ],
   { cwd, encoding: 'utf8' },
 ).trim();
 if (!changed) process.exit(0);

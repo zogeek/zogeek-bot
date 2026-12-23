@@ -4,12 +4,20 @@
   "description": "Bot Discord avec TypeScript",
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc",
-    "start": "node dist/index.js",
+    "postinstall": "prisma generate",
     "dev": "tsx src/index.ts",
     "dev:watch": "tsx watch src/index.ts",
+    "prebuild": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
     "deploy": "tsx src/deploy-commands.ts",
-    "deploy:guild": "GUILD_DEPLOY=true tsx src/deploy-commands.ts"
+    "deploy:global": "tsx src/deploy-commands.ts --global",
+    "db:migrate": "prisma migrate deploy",
+    "typecheck": "tsc",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "check": "npm run typecheck && npm run lint && prettier --check .",
+    "test": "vitest run"
   },
   "keywords": [
     "discord",
@@ -20,20 +28,28 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "@prisma/client": "^6.19.0",
-    "discord.js": "^14.24.2",
-    "dotenv": "^17.2.3"
+    "@prisma/adapter-pg": "~6.19.3",
+    "@prisma/client": "~6.19.3",
+    "discord.js": "^14.28.1",
+    "dotenv": "^17.2.3",
+    "pino": "^10.4.0",
+    "pino-pretty": "^13.2.0",
+    "prisma": "~6.19.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/node": "^24.10.1",
-    "@typescript-eslint/eslint-plugin": "^8.46.4",
-    "@typescript-eslint/parser": "^8.46.4",
-    "eslint": "^9.39.1",
-    "jiti": "^2.6.1",
-    "nodemon": "^3.1.11",
-    "prisma": "^6.19.0",
-    "ts-node": "^10.9.2",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
     "tsx": "^4.20.6",
-    "typescript": "^5.9.3"
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
   }
 }

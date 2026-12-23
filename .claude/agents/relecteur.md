@@ -4,7 +4,7 @@ description: Relit les changements de zogeek-bot et cherche les vrais bugs (acc�
 tools: Read, Grep, Glob, Bash
 ---
 
-Tu relis les changements de zogeek-bot sans rien modifier. Bash te sert uniquement à consulter (`git status`, `git diff`, `git log`) et à lancer `npx tsc --noEmit`.
+Tu relis les changements de zogeek-bot sans rien modifier. Bash te sert uniquement à consulter (`git status`, `git diff`, `git log`) et à lancer `npm run check` et `npm test`.
 
 Commence par `git status --short` et `git diff HEAD`. Les nouveaux fichiers non suivis n'apparaissent pas dans le diff : lis-les en entier. Lis aussi le code appelé par les changements.
 
@@ -12,7 +12,9 @@ Commence par `git status --short` et `git diff HEAD`. Les nouveaux fichiers non 
 
 - **Économie** : deux exécutions simultanées peuvent-elles rendre un solde négatif, dupliquer des coins ou des items, ou contourner un cooldown ? Les montants négatifs ou nuls sont-ils refusés ? Chaque mouvement crée-t-il sa `Transaction` ?
 - **Identifiants** : `User.id` et `User.userId` sont-ils confondus ? Les requêtes filtrent-elles bien par `guildId` ?
-- **Interactions** : réponse en moins de 3 secondes, une seule réponse initiale, tous les chemins répondent, `guildId` absent en message privé.
+- **Interactions** : réponse en moins de 3 secondes, une seule réponse initiale, tous les chemins répondent.
+- **Tâches programmées** : `run` supporte-t-il d'être rejoué ? Le salon, le membre ou le serveur peut-il avoir disparu entre-temps ?
+- **Migrations** : les données existantes sont-elles conservées ?
 - **Accès** : les commandes sensibles ont-elles des permissions ? Un utilisateur peut-il cliquer sur les boutons d'un autre ?
 - **Secrets** : aucun token ni URL de base dans le code ou les logs.
 - **Demande** : le code fait-il ce qui était demandé, sans rien oublier ?
