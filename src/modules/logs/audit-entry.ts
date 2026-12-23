@@ -25,8 +25,14 @@ const ACTIONS: Partial<Record<AuditLogEvent, { label: string; color: number }>> 
   [AuditLogEvent.RoleUpdate]: { label: '✏️ Rôle modifié', color: Colors.warning },
   [AuditLogEvent.RoleDelete]: { label: '🗑️ Rôle supprimé', color: Colors.danger },
   [AuditLogEvent.WebhookCreate]: { label: '🪝 Webhook créé', color: Colors.warning },
-  [AuditLogEvent.MessageDelete]: { label: '🧹 Message supprimé par un modérateur', color: Colors.warning },
-  [AuditLogEvent.MessageBulkDelete]: { label: '🧹 Messages supprimés en masse', color: Colors.warning },
+  [AuditLogEvent.MessageDelete]: {
+    label: '🧹 Message supprimé par un modérateur',
+    color: Colors.warning,
+  },
+  [AuditLogEvent.MessageBulkDelete]: {
+    label: '🧹 Messages supprimés en masse',
+    color: Colors.warning,
+  },
 };
 /** Actions que le bot fait souvent lui-même (tickets, rôles automatiques). */
 const IGNORED_FROM_BOT = new Set<AuditLogEvent>([
@@ -74,7 +80,9 @@ function show(value: unknown): string {
   if (Array.isArray(value)) {
     return value
       .map((item: unknown) =>
-        typeof item === 'object' && item !== null && 'name' in item ? String(item.name) : show(item),
+        typeof item === 'object' && item !== null && 'name' in item
+          ? String(item.name)
+          : show(item),
       )
       .join(', ')
       .slice(0, 200);
