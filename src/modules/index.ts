@@ -1,10 +1,12 @@
 import type { BotModule } from '../core/module';
 import { adminModule } from './admin';
 import { economyModule } from './economy';
+import { giveawaysModule } from './giveaways';
 import { levelsModule } from './levels';
 import { moderationModule } from './moderation';
 import { logsModule } from './logs';
 import { rolesModule } from './roles';
+import { ticketsModule } from './tickets';
 import { utilityModule } from './utility';
 import { welcomeModule } from './welcome';
 
@@ -13,6 +15,8 @@ export const modules: BotModule[] = [
   utilityModule,
   economyModule,
   levelsModule,
+  giveawaysModule,
+  ticketsModule,
   welcomeModule,
   rolesModule,
   moderationModule,

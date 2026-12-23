@@ -1,0 +1,62 @@
+import type { Client, Guild } from 'discord.js';
+import { z } from 'zod';
+
+import { logger } from '../../core/logger';
+import { defineTask } from '../../core/module';
+import { prisma } from '../../database/client';
+import type { Giveaway } from '../../generated/prisma/client';
+import { isGone } from '../../lib/discord-errors';
+import { giveawayMessage, mentions } from './giveaway.message';
+import { countEntries, drawGiveaway, type IsEligible } from './giveaway.service';
+
+/** Le gagnant doit encore être sur le serveur et avoir le rôle demandé. */
+export function eligibility(guild: Guild, giveaway: Giveaway): IsEligible {
+  return async (userId) => {
+    try {
+      const member = await guild.members.fetch(userId);
+      return !giveaway.requiredRole || member.roles.cache.has(giveaway.requiredRole);
+    } catch (error) {
+      if (isGone(error)) return false;
+      throw error;
+    }
+  };
+}
+
+export const endTask = defineTask({
+  type: 'giveaways.end',
+  schema: z.object({ giveawayId: z.string() }),
+  async run({ giveawayId }, { client }) {
+    const giveaway = await prisma.giveaway.findUnique({ where: { id: giveawayId } });
+    if (!giveaway || giveaway.announcedAt) return;
+    try {
+      const guild = await client.guilds.fetch(giveaway.guildId);
+      await announce(client, await drawGiveaway(giveaway, eligibility(guild, giveaway)));
+    } catch (error) {
+      if (!isGone(error)) throw error;
+      logger.warn({ err: error, giveawayId }, 'Résultat de giveaway impossible à annoncer');
+    }
+    await prisma.giveaway.updateMany({
+      where: { id: giveawayId },
+      data: { announcedAt: new Date() },
+    });
+  },
+});
+
+async function announce(client: Client, giveaway: Giveaway): Promise<void> {
+  const channel = await client.channels.fetch(giveaway.channelId);
+  if (!channel?.isSendable()) return;
+  if (giveaway.messageId) {
+    const message = giveawayMessage(giveaway, await countEntries(giveaway.id));
+    // Message effacé : annoncer quand même les gagnants.
+    await channel.messages.edit(giveaway.messageId, message).catch((error: unknown) => {
+      if (!isGone(error)) throw error;
+    });
+  }
+  await channel.send({
+    content:
+      giveaway.winnerIds.length > 0
+        ? `🎉 Bravo ${mentions(giveaway.winnerIds)} ! Vous gagnez **${giveaway.prize}** !`
+        : `😢 Personne ne gagne **${giveaway.prize}** : pas assez de participants.`,
+    allowedMentions: { users: giveaway.winnerIds },
+  });
+}

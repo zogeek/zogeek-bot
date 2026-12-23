@@ -1,0 +1,89 @@
+import { randomInt } from 'node:crypto';
+
+import { UserError } from '../../core/errors';
+import { prisma } from '../../database/client';
+import type { Giveaway } from '../../generated/prisma/client';
+
+export type IsEligible = (userId: string) => Promise<boolean>;
+
+export function getGiveaways(guildId: string, limit = 25): Promise<Giveaway[]> {
+  return prisma.giveaway.findMany({
+    where: { guildId },
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+  });
+}
+
+export async function getGiveaway(guildId: string, id: string): Promise<Giveaway> {
+  const giveaway = await prisma.giveaway.findFirst({ where: { id, guildId } });
+  if (!giveaway) throw new UserError('Ce giveaway est inconnu. Choisis-en un dans la liste.');
+  return giveaway;
+}
+
+export const isRunning = (giveaway: Giveaway) =>
+  giveaway.drawnAt === null && giveaway.endsAt > new Date();
+
+/** Inscrit le membre, ou le désinscrit s'il participait déjà. */
+export async function toggleEntry(
+  giveawayId: string,
+  userId: string,
+): Promise<{ joined: boolean; count: number }> {
+  const key = { giveawayId, userId };
+  const created = await prisma.giveawayEntry.createMany({ data: key, skipDuplicates: true });
+  const joined = created.count > 0;
+  if (!joined) await prisma.giveawayEntry.deleteMany({ where: key });
+  return { joined, count: await countEntries(giveawayId) };
+}
+
+export function countEntries(giveawayId: string): Promise<number> {
+  return prisma.giveawayEntry.count({ where: { giveawayId } });
+}
+
+/**
+ * Tire les gagnants. Un seul tirage est retenu, même s'il est lancé deux fois :
+ * les appels suivants renvoient le résultat enregistré.
+ */
+export async function drawGiveaway(giveaway: Giveaway, isEligible: IsEligible): Promise<Giveaway> {
+  if (!giveaway.drawnAt) {
+    const winnerIds = await pickWinners(giveaway, giveaway.winnerCount, isEligible);
+    await prisma.giveaway.updateMany({
+      where: { id: giveaway.id, drawnAt: null },
+      data: { winnerIds, drawnAt: new Date() },
+    });
+  }
+  return prisma.giveaway.findUniqueOrThrow({ where: { id: giveaway.id } });
+}
+
+/** Remplace tous les gagnants par de nouveaux, jamais déjà tirés cette fois-ci. */
+export async function rerollGiveaway(
+  giveaway: Giveaway,
+  isEligible: IsEligible,
+): Promise<string[]> {
+  if (!giveaway.drawnAt) throw new UserError("Ce giveaway n'est pas terminé.");
+  const winnerIds = await pickWinners(giveaway, giveaway.winnerCount, isEligible);
+  if (winnerIds.length === 0) throw new UserError("Il n'y a plus d'autre participant à tirer.");
+  const { count } = await prisma.giveaway.updateMany({
+    where: { id: giveaway.id, winnerIds: { equals: giveaway.winnerIds } },
+    data: { winnerIds },
+  });
+  if (count === 0) throw new UserError('Un autre tirage vient d’avoir lieu.');
+  return winnerIds;
+}
+
+async function pickWinners(
+  giveaway: Giveaway,
+  wanted: number,
+  isEligible: IsEligible,
+): Promise<string[]> {
+  const entries = await prisma.giveawayEntry.findMany({
+    where: { giveawayId: giveaway.id, userId: { notIn: giveaway.winnerIds } },
+    select: { userId: true },
+  });
+  const pool = entries.map((entry) => entry.userId);
+  const winners: string[] = [];
+  while (pool.length > 0 && winners.length < wanted) {
+    const [candidate] = pool.splice(randomInt(pool.length), 1);
+    if (candidate && (await isEligible(candidate))) winners.push(candidate);
+  }
+  return winners;
+}

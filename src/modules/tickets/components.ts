@@ -1,0 +1,135 @@
+import {
+  ActionRowBuilder,
+  MessageFlags,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  type ButtonInteraction,
+  type ChatInputCommandInteraction,
+} from 'discord.js';
+
+import { customId } from '../../core/custom-id';
+import { UserError } from '../../core/errors';
+import { getGuildSettings } from '../../core/guild-settings';
+import type { Component } from '../../core/module';
+import {
+  assertTextChannel,
+  closedButtons,
+  createTicketChannel,
+  isStaff,
+  openedButtons,
+  setParticipantsAccess,
+  ticketEmbed,
+} from './ticket.channel';
+import { claimTicket, closeTicket, getTicket, openTicket, reopenTicket } from './ticket.service';
+
+type TicketInteraction = ButtonInteraction<'cached'> | ChatInputCommandInteraction<'cached'>;
+
+async function assertStaff(interaction: TicketInteraction): Promise<void> {
+  const { config } = await getGuildSettings(interaction.guildId);
+  if (!isStaff(interaction.member, config)) throw new UserError("Réservé à l'équipe.");
+}
+
+/** Utilisé par le bouton et par `/ticket fermer`. */
+export async function closeCurrentTicket(interaction: TicketInteraction): Promise<void> {
+  const { channel, user } = interaction;
+  assertTextChannel(channel);
+  const ticket = await getTicket(interaction.guildId, channel.id);
+  if (ticket.ownerId !== user.id) await assertStaff(interaction);
+
+  await interaction.deferReply();
+  await closeTicket(ticket, user.id, () => setParticipantsAccess(channel, false));
+  await interaction.editReply({
+    content: `🔒 Ticket fermé par ${user}. Seule l'équipe voit encore ce salon.`,
+    components: [closedButtons()],
+  });
+}
+
+export const ticketComponents: Component[] = [
+  {
+    kind: 'button',
+    id: 'open',
+    async execute(interaction) {
+      const subject = new TextInputBuilder()
+        .setCustomId('subject')
+        .setLabel('Sujet de ta demande')
+        .setStyle(TextInputStyle.Short)
+        .setMaxLength(200)
+        .setRequired(true);
+      await interaction.showModal(
+        new ModalBuilder()
+          .setCustomId(customId('tickets', 'create'))
+          .setTitle('Ouvrir un ticket')
+          .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(subject)),
+      );
+    },
+  },
+  {
+    kind: 'modal',
+    id: 'create',
+    async execute(interaction) {
+      const { guild, member } = interaction;
+      const subject = interaction.fields.getTextInputValue('subject');
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const { config } = await getGuildSettings(guild.id);
+
+      const ticket = await openTicket({
+        guildId: guild.id,
+        ownerId: member.id,
+        subject,
+        channelExists: (id) => guild.channels.cache.has(id),
+        createChannel: (number) => createTicketChannel(guild, member, config, number),
+      });
+      const channel = guild.channels.cache.get(ticket.channelId);
+      if (channel?.isSendable()) {
+        await channel.send({
+          content: `${member}${config.ticketRole ? ` <@&${config.ticketRole}>` : ''}`,
+          embeds: [ticketEmbed(subject, member)],
+          components: [openedButtons()],
+          allowedMentions: {
+            users: [member.id],
+            roles: config.ticketRole ? [config.ticketRole] : [],
+          },
+        });
+      }
+      await interaction.editReply(`✅ Ton ticket est ouvert : <#${ticket.channelId}>`);
+    },
+  },
+  { kind: 'button', id: 'close', execute: closeCurrentTicket },
+  {
+    kind: 'button',
+    id: 'claim',
+    async execute(interaction) {
+      await assertStaff(interaction);
+      const ticket = await getTicket(interaction.guildId, interaction.channelId);
+      await claimTicket(ticket, interaction.user.id);
+      await interaction.reply(`🙋 ${interaction.user} prend ce ticket en charge.`);
+    },
+  },
+  {
+    kind: 'button',
+    id: 'reopen',
+    async execute(interaction) {
+      const { channel } = interaction;
+      assertTextChannel(channel);
+      await assertStaff(interaction);
+      const ticket = await getTicket(interaction.guildId, channel.id);
+      await interaction.deferReply();
+      await reopenTicket(ticket, () => setParticipantsAccess(channel, true));
+      await interaction.editReply(`🔓 Ticket rouvert par ${interaction.user}.`);
+    },
+  },
+  {
+    kind: 'button',
+    id: 'delete',
+    async execute(interaction) {
+      const { channel } = interaction;
+      assertTextChannel(channel);
+      await assertStaff(interaction);
+      const ticket = await getTicket(interaction.guildId, channel.id);
+      if (!ticket.closedAt) throw new UserError("Ferme d'abord le ticket.");
+      await interaction.deferUpdate();
+      await channel.delete(`Ticket supprimé par ${interaction.user.tag}`);
+    },
+  },
+];
