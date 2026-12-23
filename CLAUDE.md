@@ -29,6 +29,10 @@ Ne pas le refaire dans les commandes :
 - **Action différée** (fin de giveaway, débannissement, rappel) : `defineTask` + `scheduleTask`, jamais `setTimeout`. `run` peut être rejoué après un crash et doit le supporter.
 - **Réglages par serveur** : `getGuildSettings` et `updateGuildConfig`. Ne pas écrire dans `GuildConfig` autrement, le cache serait faux.
 
+- **Rôle distribué par le bot** : `assertAssignableRole` quand un membre le choisit, `assertDistributable` ou `roleProblem` au moment de le donner (`src/lib/roles.ts`).
+- **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`.
+- **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules.
+
 ## Conventions
 
 - Textes affichés en français, en tutoyant l'utilisateur, avec un emoji en tête.
@@ -44,11 +48,14 @@ Ne pas le refaire dans les commandes :
 - Modifier un solde, un inventaire ou de l'XP : `prisma.$transaction`, puis `lockUsers` avec **tous** les profils concernés en un seul appel, puis vérifier et écrire avec `tx`. Lire le solde avant le verrou permettrait de dépenser deux fois les mêmes coins.
 - Tout mouvement de coins gagnés, dépensés ou transférés crée une `Transaction` dans la même transaction.
 - Changement de schéma : ajouter un dossier dans `prisma/migrations/` et ne jamais modifier une migration existante. Demander avant toute commande qui modifie la base pointée par `.env` (`npm run db:migrate`, `prisma migrate`, `prisma db`).
+- Action Discord liée à une écriture (bannir, créer un salon, donner un rôle) : l'appeler en dernier dans la transaction, pour que rien ne soit enregistré si Discord refuse (voir `applySanction`).
+- Les fichiers de test tournent en parallèle sur la même base : ne jamais vider une table entière, filtrer sur un `guildId` unique.
 - Toute logique qui touche à des soldes ou à un verrou a un test d'accès simultanés (`race` dans `test/helpers.ts`).
 
 ## Limites connues
 
-Une seule instance du bot : le cache des réglages et l'anti-spam sont en mémoire.
+- Une seule instance du bot : le cache des réglages, l'anti-spam, le délai d'XP et l'anti-raid sont en mémoire.
+- `MessageContent` n'est pas demandé : le bot ne lit pas le texte des messages. Les filtres passent par l'AutoMod de Discord, le journal ne montre pas le texte supprimé.
 
 ## Secrets
 

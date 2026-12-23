@@ -2,6 +2,25 @@
 
 Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 
+## Fonctionnalités
+
+| Module            | Commandes                                                                                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🔧 Utilitaires    | `/help` `/ping` `/serverinfo` `/userinfo` `/avatar` `/sondage` `/rappel`                                                                                                              |
+| 💰 Économie       | `/balance` `/daily` `/work` `/deposit` `/withdraw` `/transfer` `/history` `/richest` `/shop` `/buy` `/sell` `/use` `/inventory` `/coinflip` `/slots` `/crime` `/rob` `/item` `/coins` |
+| 📈 Niveaux        | `/rank` `/leaderboard` `/recompenses`                                                                                                                                                 |
+| 🎉 Giveaways      | `/giveaway`                                                                                                                                                                           |
+| 🎫 Tickets        | `/ticket` `/tickets`                                                                                                                                                                  |
+| 👋 Accueil        | `/accueil`                                                                                                                                                                            |
+| 🎭 Rôles          | `/roles`                                                                                                                                                                              |
+| 🛡️ Modération     | `/warn` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                                           |
+| 🔐 Sécurité       | `/securite`                                                                                                                                                                           |
+| 📜 Journal        | `/config logs`                                                                                                                                                                        |
+| 💾 Sauvegardes    | `/sauvegarde`                                                                                                                                                                         |
+| ⚙️ Administration | `/config` `/modules`                                                                                                                                                                  |
+
+Chaque module, sauf Utilitaires et Administration, se désactive par serveur avec `/modules`.
+
 ## Installation
 
 Il faut Node.js 22 ou plus, et Docker pour la base locale.
@@ -16,6 +35,15 @@ npm run dev
 ```
 
 Dans le [portail développeur Discord](https://discord.com/developers/applications), activer **Server Members Intent** (onglet _Bot_).
+
+Permissions à donner au bot : gérer le serveur, les rôles, les salons et les messages, bannir, expulser, exclure temporairement, voir les logs du serveur, voir les salons, envoyer des messages, intégrer des liens, lire l'historique. Son rôle doit être placé au-dessus de ceux qu'il gère.
+
+### Premiers réglages
+
+1. `/config logs` pour le journal, `/accueil message` pour la bienvenue.
+2. `/tickets reglages`, puis `/tickets panneau` dans le salon d'aide.
+3. `/securite filtre` et `/securite antiraid`. Rien n'est activé par défaut.
+4. `/item definir` pour remplir la boutique, `/recompenses definir` pour les rôles de niveau.
 
 ### Base créée avant les migrations
 
