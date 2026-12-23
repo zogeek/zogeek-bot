@@ -1,0 +1,125 @@
+import {
+  AutoModerationActionType,
+  AutoModerationRuleEventType,
+  AutoModerationRuleKeywordPresetType,
+  AutoModerationRuleTriggerType,
+  type AutoModerationRuleCreateOptions,
+  type Guild,
+} from 'discord.js';
+
+import { UserError } from '../../core/errors';
+
+type Trigger = Pick<AutoModerationRuleCreateOptions, 'triggerType' | 'triggerMetadata'>;
+
+/** Filtres appliqués par Discord lui-même : le bot n'a pas besoin de lire les messages. */
+export const FILTERS = {
+  spam: {
+    label: 'Spam',
+    trigger: { triggerType: AutoModerationRuleTriggerType.Spam },
+  },
+  mentions: {
+    label: 'Mentions en masse',
+    trigger: {
+      triggerType: AutoModerationRuleTriggerType.MentionSpam,
+      triggerMetadata: { mentionTotalLimit: 6, mentionRaidProtectionEnabled: true },
+    },
+  },
+  insultes: {
+    label: 'Insultes et contenu sexuel',
+    trigger: {
+      triggerType: AutoModerationRuleTriggerType.KeywordPreset,
+      triggerMetadata: {
+        presets: [
+          AutoModerationRuleKeywordPresetType.Profanity,
+          AutoModerationRuleKeywordPresetType.SexualContent,
+          AutoModerationRuleKeywordPresetType.Slurs,
+        ],
+      },
+    },
+  },
+  invitations: {
+    label: 'Invitations Discord',
+    trigger: {
+      triggerType: AutoModerationRuleTriggerType.Keyword,
+      triggerMetadata: {
+        regexPatterns: ['(?i)(discord\\.gg|discord(app)?\\.com/invite)/[a-z0-9-]+'],
+      },
+    },
+  },
+} satisfies Record<string, { label: string; trigger: Trigger }>;
+
+export type FilterName = keyof typeof FILTERS;
+export const WORDS_RULE = 'Zogeek · Mots interdits';
+const ruleName = (filter: FilterName) => `Zogeek · ${FILTERS[filter].label}`;
+
+/** Un filtre se reconnaît à son nom et à son auteur : rien à garder en base. */
+async function findRule(guild: Guild, name: string) {
+  const rules = await guild.autoModerationRules.fetch();
+  const own = rules.find((rule) => rule.name === name && rule.creatorId === guild.client.user.id);
+  return { rules, own };
+}
+
+export async function setFilter(guild: Guild, filter: FilterName, on: boolean): Promise<void> {
+  const { rules, own } = await findRule(guild, ruleName(filter));
+  if (!on) {
+    await own?.delete('Filtre désactivé');
+    return;
+  }
+  if (own) {
+    if (!own.enabled) await own.setEnabled(true);
+    return;
+  }
+  const { trigger } = FILTERS[filter];
+  // Discord n'accepte qu'une règle de ces types par serveur.
+  const unique = trigger.triggerType !== AutoModerationRuleTriggerType.Keyword;
+  if (unique && rules.some((rule) => rule.triggerType === trigger.triggerType)) {
+    throw new UserError(
+      'Une règle AutoMod de ce type existe déjà. Gère-la dans les paramètres du serveur.',
+    );
+  }
+  await createRule(guild, ruleName(filter), trigger);
+}
+
+/** Remplace la liste des mots interdits. Une liste vide supprime le filtre. */
+export async function setForbiddenWords(guild: Guild, words: string[]): Promise<void> {
+  const { own } = await findRule(guild, WORDS_RULE);
+  if (words.length === 0) {
+    await own?.delete('Liste vidée');
+  } else if (own) {
+    await own.setKeywordFilter(words);
+  } else {
+    await createRule(guild, WORDS_RULE, {
+      triggerType: AutoModerationRuleTriggerType.Keyword,
+      triggerMetadata: { keywordFilter: words },
+    });
+  }
+}
+
+/** Noms des filtres du bot actifs sur le serveur. */
+export async function activeFilters(guild: Guild): Promise<string[]> {
+  const rules = await guild.autoModerationRules.fetch();
+  return rules
+    .filter((rule) => rule.creatorId === guild.client.user.id && rule.enabled)
+    .map((rule) => rule.name.replace('Zogeek · ', ''));
+}
+
+/** Limites de Discord : 60 caractères par mot, 1000 mots. */
+export function parseWords(text: string): string[] {
+  const words = [...new Set(text.split(',').map((word) => word.trim().toLowerCase()))].filter(
+    Boolean,
+  );
+  if (words.some((word) => word.length > 60)) {
+    throw new UserError('Un mot interdit fait plus de 60 caractères. Sépare-les par des virgules.');
+  }
+  return words.slice(0, 1000);
+}
+
+async function createRule(guild: Guild, name: string, trigger: Trigger): Promise<void> {
+  await guild.autoModerationRules.create({
+    name,
+    enabled: true,
+    eventType: AutoModerationRuleEventType.MessageSend,
+    actions: [{ type: AutoModerationActionType.BlockMessage }],
+    ...trigger,
+  });
+}

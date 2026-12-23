@@ -1,0 +1,194 @@
+import {
+  ChannelType,
+  Collection,
+  OverwriteType,
+  PermissionFlagsBits,
+  PermissionsBitField,
+  type Client,
+  type Guild,
+} from 'discord.js';
+import { describe, expect, it, vi } from 'vitest';
+
+import { setModuleEnabled } from '../src/core/guild-settings';
+import { prisma } from '../src/database/client';
+import {
+  BACKUPS_MODULE,
+  MAX_AUTOMATIC,
+  createBackup,
+  getBackups,
+  getSnapshot,
+  runAutomaticBackups,
+} from '../src/modules/backups/backup.service';
+import { findMissing, restoreSnapshot } from '../src/modules/backups/snapshot';
+import { snowflake } from './helpers';
+
+const role = (id: string, name: string, position: number, managed = false) => ({
+  id,
+  name,
+  position,
+  managed,
+  hoist: false,
+  mentionable: false,
+  colors: { primaryColor: 0 },
+  permissions: new PermissionsBitField([
+    PermissionFlagsBits.SendMessages,
+    PermissionFlagsBits.BanMembers,
+  ]),
+});
+
+function fakeGuild() {
+  const id = snowflake();
+  const category = {
+    id: 'cat',
+    name: 'Discussions',
+    type: ChannelType.GuildCategory,
+    parentId: null,
+    parent: null,
+    isThread: () => false,
+    permissionOverwrites: { cache: new Collection() },
+  };
+  const text = {
+    id: 'txt',
+    name: 'général',
+    type: ChannelType.GuildText,
+    parentId: 'cat',
+    parent: category,
+    topic: 'Bonjour',
+    nsfw: false,
+    rateLimitPerUser: 5,
+    isThread: () => false,
+    permissionOverwrites: {
+      cache: new Collection([
+        [
+          'modo',
+          {
+            id: 'modo',
+            type: OverwriteType.Role,
+            allow: new PermissionsBitField([PermissionFlagsBits.SendMessages]),
+            deny: new PermissionsBitField(),
+          },
+        ],
+        [
+          'parti',
+          {
+            id: 'parti',
+            type: OverwriteType.Member,
+            allow: new PermissionsBitField(),
+            deny: new PermissionsBitField(),
+          },
+        ],
+      ]),
+    },
+  };
+  const roles = new Collection<string, unknown>([
+    [id, role(id, '@everyone', 0)],
+    ['membre', role('membre', 'Membre', 1)],
+    ['modo', role('modo', 'Modo', 2)],
+    ['bot', role('bot', 'Bot', 3, true)],
+  ]);
+  const channels = new Collection<string, unknown>([
+    ['txt', text],
+    ['cat', category],
+  ]);
+  const createRole = vi.fn((options: { name: string; permissions: bigint }) =>
+    Promise.resolve({ id: `new-${options.name}` }),
+  );
+  const createChannel = vi.fn((options: { name: string }) =>
+    Promise.resolve({ id: `new-${options.name}` }),
+  );
+  const guild = {
+    id,
+    available: true,
+    roles: { cache: roles, create: createRole },
+    channels: { cache: channels, create: createChannel },
+    members: {
+      cache: new Collection(),
+      me: { permissions: new PermissionsBitField([PermissionFlagsBits.SendMessages]) },
+    },
+  } as unknown as Guild;
+  return { guild, roles, channels, createRole, createChannel };
+}
+
+describe('sauvegardes', () => {
+  it('recrée uniquement ce qui manque, avec les nouveaux IDs', async () => {
+    const { guild, roles, channels, createRole, createChannel } = fakeGuild();
+    expect(await createBackup(guild, 'admin')).toEqual({ roles: 2, channels: 2 });
+    const [backup] = await getBackups(guild.id);
+    const snapshot = await getSnapshot(guild.id, backup?.id ?? '');
+    expect(findMissing(guild, snapshot)).toMatchObject({ roles: [], channels: [] });
+
+    roles.delete('modo');
+    channels.clear();
+    createRole.mockClear();
+    const result = await restoreSnapshot(guild, snapshot);
+
+    expect(result).toEqual({ roles: 1, channels: 2, failed: 0 });
+    // Le bot n'a pas BanMembers : il ne peut pas redonner cette permission.
+    expect(createRole.mock.calls[0]?.[0]).toMatchObject({
+      name: 'Modo',
+      permissions: PermissionFlagsBits.SendMessages,
+    });
+    expect(createChannel.mock.calls.map(([options]) => options.name)).toEqual([
+      'Discussions',
+      'général',
+    ]);
+    expect(createChannel.mock.calls[1]?.[0]).toMatchObject({
+      parent: 'new-Discussions',
+      topic: 'Bonjour',
+      rateLimitPerUser: 5,
+      permissionOverwrites: [{ id: 'new-Modo' }],
+    });
+  });
+
+  it('continue quand un élément échoue', async () => {
+    const { guild, channels, createChannel } = fakeGuild();
+    await createBackup(guild, 'admin');
+    const [backup] = await getBackups(guild.id);
+    channels.clear();
+    createChannel.mockRejectedValueOnce(new Error('refus'));
+    const snapshot = await getSnapshot(guild.id, backup?.id ?? '');
+    expect(await restoreSnapshot(guild, snapshot)).toEqual({ roles: 0, channels: 1, failed: 1 });
+  });
+
+  it("ne lit pas la sauvegarde d'un autre serveur et ignore les tickets", async () => {
+    const { guild } = fakeGuild();
+    const channelId = snowflake();
+    await prisma.ticket.create({
+      data: { guildId: guild.id, number: 1, channelId, ownerId: 'x', subject: 'x' },
+    });
+    guild.channels.cache.set(channelId, {
+      ...guild.channels.cache.get('txt'),
+      id: channelId,
+    } as never);
+    expect((await createBackup(guild, 'admin')).channels).toBe(2);
+    const [backup] = await getBackups(guild.id);
+    await expect(getSnapshot(snowflake(), backup?.id ?? '')).rejects.toThrow('inconnue');
+  });
+
+  it('sauvegarde une fois par jour, garde les plus récentes et respecte /modules', async () => {
+    const { guild } = fakeGuild();
+    const client = {
+      guilds: { cache: new Collection([[guild.id, guild]]) },
+    } as unknown as Client<true>;
+    await runAutomaticBackups(client);
+    await runAutomaticBackups(client);
+    expect(await getBackups(guild.id)).toHaveLength(1);
+
+    await prisma.backup.createMany({
+      data: Array.from({ length: MAX_AUTOMATIC }, (_, i) => ({
+        guildId: guild.id,
+        automatic: true,
+        data: {},
+        createdAt: new Date(Date.now() - (i + 5) * 86_400_000),
+      })),
+    });
+    const tomorrow = new Date(Date.now() + 25 * 3_600_000);
+    await runAutomaticBackups(client, tomorrow);
+    expect(await getBackups(guild.id)).toHaveLength(MAX_AUTOMATIC);
+
+    await setModuleEnabled(guild.id, BACKUPS_MODULE, false);
+    await prisma.backup.deleteMany({ where: { guildId: guild.id } });
+    await runAutomaticBackups(client, tomorrow);
+    expect(await getBackups(guild.id)).toHaveLength(0);
+  });
+});
