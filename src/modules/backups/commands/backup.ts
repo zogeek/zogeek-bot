@@ -18,31 +18,28 @@ import { findMissing } from '../snapshot';
 
 const backupOption = (option: SlashCommandStringOption) =>
   option
-    .setName('sauvegarde')
+    .setName('backup')
     .setDescription('La sauvegarde concernée')
     .setRequired(true)
     .setAutocomplete(true);
 
-export const sauvegarde: Command = {
+export const backup: Command = {
   data: new SlashCommandBuilder()
-    .setName('sauvegarde')
+    .setName('backup')
     .setDescription('Sauvegarde et restaure les rôles et les salons')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addSubcommand((sub) =>
-      sub.setName('creer').setDescription('Sauvegarde les rôles et les salons maintenant'),
+      sub.setName('create').setDescription('Sauvegarde les rôles et les salons maintenant'),
     )
-    .addSubcommand((sub) => sub.setName('liste').setDescription('Affiche les sauvegardes'))
+    .addSubcommand((sub) => sub.setName('list').setDescription('Affiche les sauvegardes'))
     .addSubcommand((sub) =>
       sub
-        .setName('restaurer')
+        .setName('restore')
         .setDescription('Recrée les rôles et les salons manquants, sans rien supprimer')
         .addStringOption(backupOption),
     )
     .addSubcommand((sub) =>
-      sub
-        .setName('supprimer')
-        .setDescription('Supprime une sauvegarde')
-        .addStringOption(backupOption),
+      sub.setName('delete').setDescription('Supprime une sauvegarde').addStringOption(backupOption),
     ),
   botPermissions: [PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageChannels],
 
@@ -51,12 +48,12 @@ export const sauvegarde: Command = {
     const subcommand = options.getSubcommand();
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    if (subcommand === 'creer') {
+    if (subcommand === 'create') {
       const { roles, channels } = await createBackup(guild, user.id);
       await interaction.editReply(`✅ Sauvegardé : ${roles} rôles et ${channels} salons.`);
       return;
     }
-    if (subcommand === 'liste') {
+    if (subcommand === 'list') {
       const lines = (await getBackups(guildId)).map(
         ({ createdAt, automatic, createdBy }) =>
           `${time(createdAt, TimestampStyles.ShortDateTime)} · ${automatic ? '🤖 automatique' : `👤 <@${createdBy}>`}`,
@@ -67,8 +64,8 @@ export const sauvegarde: Command = {
       return;
     }
 
-    const id = options.getString('sauvegarde', true);
-    if (subcommand === 'supprimer') {
+    const id = options.getString('backup', true);
+    if (subcommand === 'delete') {
       await deleteBackup(guildId, id);
       await interaction.editReply('✅ Sauvegarde supprimée.');
       return;

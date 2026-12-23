@@ -10,7 +10,7 @@ export const clear: Command = {
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
     .addIntegerOption((option) =>
       option
-        .setName('nombre')
+        .setName('count')
         .setDescription('Nombre de messages à supprimer')
         .setRequired(true)
         .setMinValue(1)
@@ -18,7 +18,7 @@ export const clear: Command = {
     )
     .addUserOption((option) =>
       option
-        .setName('utilisateur')
+        .setName('user')
         .setDescription('Seulement les messages de cet utilisateur, parmi les 100 derniers'),
     ),
   botPermissions: [
@@ -30,8 +30,8 @@ export const clear: Command = {
   async execute(interaction) {
     const { channel, options } = interaction;
     if (!channel) throw new UserError('Lance cette commande dans un salon.');
-    const count = options.getInteger('nombre', true);
-    const user = options.getUser('utilisateur');
+    const count = options.getInteger('count', true);
+    const user = options.getUser('user');
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const recent = await channel.messages.fetch({ limit: user ? 100 : count });

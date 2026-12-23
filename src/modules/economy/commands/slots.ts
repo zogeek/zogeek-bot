@@ -22,7 +22,7 @@ export const slots: Command = {
     .setDescription('Machine à sous : deux symboles rapportent 1,5 fois la mise, trois 12 fois')
     .addIntegerOption((option) =>
       option
-        .setName('mise')
+        .setName('bet')
         .setDescription('Coins à parier')
         .setRequired(true)
         .setMinValue(1)
@@ -30,7 +30,7 @@ export const slots: Command = {
     ),
 
   async execute(interaction) {
-    const bet = interaction.options.getInteger('mise', true);
+    const bet = interaction.options.getInteger('bet', true);
     const reels = [0, 0, 0].map(() => SYMBOLS[randomInt(SYMBOLS.length)] ?? SYMBOLS[0]);
     const payout = slotsPayout(reels, bet);
     const { coins } = await settleBet(

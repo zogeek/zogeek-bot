@@ -2,10 +2,10 @@ import { PollLayoutType, SlashCommandBuilder } from 'discord.js';
 
 import type { Command } from '../../../core/module';
 
-const CHOICES = ['choix1', 'choix2', 'choix3', 'choix4', 'choix5'] as const;
+const CHOICES = ['choice1', 'choice2', 'choice3', 'choice4', 'choice5'] as const;
 
 const data = new SlashCommandBuilder()
-  .setName('sondage')
+  .setName('poll')
   .setDescription('Lance un sondage')
   .addStringOption((option) =>
     option.setName('question').setDescription('La question').setRequired(true).setMaxLength(300),
@@ -22,7 +22,7 @@ CHOICES.forEach((name, index) =>
 data
   .addIntegerOption((option) =>
     option
-      .setName('heures')
+      .setName('hours')
       .setDescription('Durée en heures (24 par défaut)')
       .setMinValue(1)
       .setMaxValue(768),
@@ -31,7 +31,7 @@ data
     option.setName('multiple').setDescription('Autoriser plusieurs réponses'),
   );
 
-export const sondage: Command = {
+export const poll: Command = {
   data,
   cooldownSeconds: 30,
 
@@ -44,7 +44,7 @@ export const sondage: Command = {
       poll: {
         question: { text: options.getString('question', true) },
         answers,
-        duration: options.getInteger('heures') ?? 24,
+        duration: options.getInteger('hours') ?? 24,
         allowMultiselect: options.getBoolean('multiple') ?? false,
         layoutType: PollLayoutType.Default,
       },

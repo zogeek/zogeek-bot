@@ -12,11 +12,11 @@ export const inventory: Command = {
     .setName('inventory')
     .setDescription('Affiche ton inventaire')
     .addUserOption((option) =>
-      option.setName('utilisateur').setDescription("Voir l'inventaire d'un autre utilisateur"),
+      option.setName('user').setDescription("Voir l'inventaire d'un autre utilisateur"),
     ),
 
   async execute(interaction) {
-    const target = interaction.options.getUser('utilisateur') ?? interaction.user;
+    const target = interaction.options.getUser('user') ?? interaction.user;
     const rows = await getInventory(target.id, interaction.guildId);
     const lines = rows.slice(0, MAX_LINES).map((row) => `${itemLabel(row.item)} × ${row.quantity}`);
     if (rows.length > MAX_LINES) lines.push(`... et ${rows.length - MAX_LINES} autres objets`);

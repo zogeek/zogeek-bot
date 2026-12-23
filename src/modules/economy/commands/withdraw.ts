@@ -10,7 +10,7 @@ export const withdraw: Command = {
     .setDescription('Retire des coins de ta banque')
     .addIntegerOption((option) =>
       option
-        .setName('montant')
+        .setName('amount')
         .setDescription('Montant à retirer')
         .setRequired(true)
         .setMinValue(1)
@@ -18,7 +18,7 @@ export const withdraw: Command = {
     ),
 
   async execute(interaction) {
-    const amount = interaction.options.getInteger('montant', true);
+    const amount = interaction.options.getInteger('amount', true);
     const user = await economy.withdraw(interaction.user.id, interaction.guildId, amount);
     await interaction.reply(
       `🏦 Tu as retiré **${formatCoins(amount)}** de ta banque !\n` +

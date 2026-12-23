@@ -54,8 +54,17 @@ function fakeInteraction(
     options: {
       getUser: () => ({ id: targetId, username: 'cible' }),
       getMember: () =>
-        targetRank === undefined ? null : { id: targetId, roles: role(targetRank), bannable },
-      getString: (name: string) => (name === 'duree' ? duree : null),
+        targetRank === undefined
+          ? null
+          : {
+              id: targetId,
+              roles: role(targetRank),
+              bannable,
+              user: { bot: false },
+              guild: { name: 'Serveur' },
+              send: () => Promise.reject(new Error('Messages privés fermés')),
+            },
+      getString: (name: string) => (name === 'duration' ? duree : null),
     },
     deferReply: vi.fn(() => Promise.resolve()),
     editReply: vi.fn(() => Promise.resolve()),

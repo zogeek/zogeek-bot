@@ -3,7 +3,7 @@ import { PermissionFlagsBits } from 'discord.js';
 import { UserError } from '../../core/errors';
 import type { BotModule } from '../../core/module';
 import { BACKUPS_MODULE, getSnapshot, runAutomaticBackups } from './backup.service';
-import { sauvegarde } from './commands/sauvegarde';
+import { backup } from './commands/backup';
 import { restoreSnapshot } from './snapshot';
 
 /** Serveurs en cours de restauration : un double clic créerait tout en double. */
@@ -14,7 +14,7 @@ export const backupsModule: BotModule = {
   label: 'Sauvegardes',
   emoji: '💾',
   description: 'Copie quotidienne des rôles et des salons',
-  commands: [sauvegarde],
+  commands: [backup],
   jobs: [{ name: 'sauvegardes automatiques', everyMs: 60 * 60 * 1000, run: runAutomaticBackups }],
   components: [
     {

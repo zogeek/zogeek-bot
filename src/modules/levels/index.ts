@@ -3,7 +3,7 @@ import { GatewayIntentBits } from 'discord.js';
 import { defineEvent, type BotModule } from '../../core/module';
 import { leaderboard } from './commands/leaderboard';
 import { rank } from './commands/rank';
-import { recompenses } from './commands/recompenses';
+import { rewards } from './commands/rewards';
 import { createXpListener } from './message-xp';
 
 export const levelsModule: BotModule = {
@@ -11,8 +11,8 @@ export const levelsModule: BotModule = {
   label: 'Niveaux',
   emoji: '📈',
   description: 'XP par message, niveaux et classement',
-  // Le contenu des messages n'est pas lu : MessageContent est inutile.
+  // Seul l'envoi d'un message compte, pas son texte.
   intents: [GatewayIntentBits.GuildMessages],
-  commands: [rank, leaderboard, recompenses],
+  commands: [rank, leaderboard, rewards],
   events: [defineEvent({ event: 'messageCreate', execute: createXpListener() })],
 };

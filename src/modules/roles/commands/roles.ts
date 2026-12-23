@@ -22,7 +22,7 @@ const data = new SlashCommandBuilder()
   .setDescription('Envoie ici un panneau pour choisir ses rôles')
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
   .addStringOption((option) =>
-    option.setName('titre').setDescription('Titre du panneau').setRequired(true).setMaxLength(200),
+    option.setName('title').setDescription('Titre du panneau').setRequired(true).setMaxLength(200),
   );
 ROLE_OPTIONS.forEach((name, index) =>
   data.addRoleOption((option) =>
@@ -33,7 +33,7 @@ ROLE_OPTIONS.forEach((name, index) =>
   ),
 );
 data.addStringOption((option) =>
-  option.setName('texte').setDescription('Texte du panneau').setMaxLength(1500),
+  option.setName('text').setDescription('Texte du panneau').setMaxLength(1500),
 );
 
 export const roles: Command = {
@@ -60,9 +60,9 @@ export const roles: Command = {
     );
     const embed = new EmbedBuilder()
       .setColor(Colors.primary)
-      .setTitle(options.getString('titre', true))
+      .setTitle(options.getString('title', true))
       .setDescription(
-        options.getString('texte') ?? 'Clique sur un bouton pour prendre ou retirer un rôle.',
+        options.getString('text') ?? 'Clique sur un bouton pour prendre ou retirer un rôle.',
       );
     await channel.send({
       embeds: [embed],

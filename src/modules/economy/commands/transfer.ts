@@ -11,13 +11,13 @@ export const transfer: Command = {
     .setDescription('Transfère des coins à un autre utilisateur')
     .addUserOption((option) =>
       option
-        .setName('utilisateur')
+        .setName('user')
         .setDescription("L'utilisateur à qui envoyer des coins")
         .setRequired(true),
     )
     .addIntegerOption((option) =>
       option
-        .setName('montant')
+        .setName('amount')
         .setDescription('Montant à transférer')
         .setRequired(true)
         .setMinValue(1)
@@ -25,8 +25,8 @@ export const transfer: Command = {
     ),
 
   async execute(interaction) {
-    const recipient = interaction.options.getUser('utilisateur', true);
-    const amount = interaction.options.getInteger('montant', true);
+    const recipient = interaction.options.getUser('user', true);
+    const amount = interaction.options.getInteger('amount', true);
     if (recipient.bot) throw new UserError('Tu ne peux pas envoyer des coins à un bot !');
 
     await transferCoins(interaction.user.id, recipient.id, interaction.guildId, amount);

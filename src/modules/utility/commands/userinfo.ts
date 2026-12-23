@@ -11,12 +11,12 @@ export const userinfo: Command = {
     .setName('userinfo')
     .setDescription("Affiche les informations d'un utilisateur")
     .addUserOption((option) =>
-      option.setName('utilisateur').setDescription("L'utilisateur dont voir les informations"),
+      option.setName('user').setDescription("L'utilisateur dont voir les informations"),
     ),
 
   async execute(interaction) {
-    const target = interaction.options.getUser('utilisateur');
-    const member = target ? interaction.options.getMember('utilisateur') : interaction.member;
+    const target = interaction.options.getUser('user');
+    const member = target ? interaction.options.getMember('user') : interaction.member;
     if (!member) throw new UserError("Cet utilisateur n'est pas sur ce serveur.");
     const { user } = member;
 

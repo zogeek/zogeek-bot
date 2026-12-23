@@ -4,7 +4,7 @@ import { UserError } from '../../core/errors';
 import { getGuildSettings } from '../../core/guild-settings';
 import { defineEvent, type BotModule } from '../../core/module';
 import { assertDistributable } from '../../lib/roles';
-import { securite } from './commands/securite';
+import { security } from './commands/security';
 import { guardJoin } from './join-guard';
 
 export const securityModule: BotModule = {
@@ -14,7 +14,7 @@ export const securityModule: BotModule = {
   description: 'Filtres, anti-raid et vérification',
   // GuildMembers : pour surveiller les arrivées.
   intents: [GatewayIntentBits.GuildMembers],
-  commands: [securite],
+  commands: [security],
   events: [defineEvent({ event: 'guildMemberAdd', execute: guardJoin })],
   components: [
     {

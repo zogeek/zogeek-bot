@@ -8,6 +8,7 @@ Bot Discord modulaire destiné à remplacer les bots du serveur (modération, ti
 - `npm test` : tests Vitest sur un vrai PostgreSQL (`docker compose up -d` d'abord). Un seul fichier : `npx vitest run test/economy.test.ts`.
 - `npm run dev` : lance le bot. **Se connecte à Discord avec le vrai token.**
 - `npm run deploy` : enregistre les commandes slash sur `GUILD_ID`. À relancer quand le `data` d'une commande change, pas quand seul `execute` change.
+- `compose.prod.yaml` et `Dockerfile` : production. **Lance le bot avec le vrai token.**
 - `npx prisma generate` : à lancer après une modification du schéma.
 
 ## Architecture
@@ -31,10 +32,12 @@ Ne pas le refaire dans les commandes :
 
 - **Rôle distribué par le bot** : `assertAssignableRole` quand un membre le choisit, `assertDistributable` ou `roleProblem` au moment de le donner (`src/lib/roles.ts`).
 - **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`.
+- **Sanction** : `sanctionWithNotice` (message privé) autour de `applySanction`.
 - **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules.
 
 ## Conventions
 
+- Noms de commandes, sous-commandes et options en anglais, descriptions en français.
 - Textes affichés en français, en tutoyant l'utilisateur, avec un emoji en tête.
 - `flags: MessageFlags.Ephemeral` pour une réponse privée (`ephemeral: true` est déprécié).
 - Discord exige une réponse sous 3 secondes : `deferReply()` puis `editReply()` pour tout traitement long.
@@ -55,7 +58,7 @@ Ne pas le refaire dans les commandes :
 ## Limites connues
 
 - Une seule instance du bot : le cache des réglages, l'anti-spam, le délai d'XP et l'anti-raid sont en mémoire.
-- `MessageContent` n'est pas demandé : le bot ne lit pas le texte des messages. Les filtres passent par l'AutoMod de Discord, le journal ne montre pas le texte supprimé.
+- Le texte des messages sert au journal et aux archives de tickets, et n'est jamais enregistré en base. Les filtres passent par l'AutoMod de Discord.
 
 ## Secrets
 

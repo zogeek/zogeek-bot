@@ -38,13 +38,13 @@ describe("réglages de l'économie", () => {
   });
 });
 
-describe('/config annonces', () => {
+describe('/config announcements', () => {
   function run(guildId: string, channel: { id: string; canSend: boolean } | null) {
     const reply = vi.fn(() => Promise.resolve());
     const interaction = {
       guildId,
       options: {
-        getSubcommand: () => 'annonces',
+        getSubcommand: () => 'announcements',
         getChannel: () =>
           channel && {
             id: channel.id,

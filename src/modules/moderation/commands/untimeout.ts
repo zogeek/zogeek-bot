@@ -10,14 +10,14 @@ export const untimeout: Command = {
     .setDescription("Met fin à l'exclusion temporaire d'un membre")
     .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
     .addUserOption((option) =>
-      option.setName('utilisateur').setDescription('Le membre exclu').setRequired(true),
+      option.setName('user').setDescription('Le membre exclu').setRequired(true),
     )
     .addStringOption(reasonOption),
   botPermissions: [PermissionFlagsBits.ModerateMembers],
 
   async execute(interaction) {
-    const member = interaction.options.getMember('utilisateur');
-    const reason = interaction.options.getString('raison');
+    const member = interaction.options.getMember('user');
+    const reason = interaction.options.getString('reason');
     if (!member) throw new UserError("Cet utilisateur n'est pas sur ce serveur.");
     assertCanSanction(interaction, member.id, member, 'moderatable');
     if (!member.isCommunicationDisabled()) throw new UserError("Ce membre n'est pas exclu.");

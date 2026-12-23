@@ -12,14 +12,14 @@ export const coinflip: Command = {
     .setDescription('Parie sur pile ou face et double ta mise')
     .addStringOption((option) =>
       option
-        .setName('choix')
+        .setName('choice')
         .setDescription('Pile ou face ?')
         .setRequired(true)
         .addChoices({ name: 'Pile', value: 'pile' }, { name: 'Face', value: 'face' }),
     )
     .addIntegerOption((option) =>
       option
-        .setName('mise')
+        .setName('bet')
         .setDescription('Coins à parier')
         .setRequired(true)
         .setMinValue(1)
@@ -27,8 +27,8 @@ export const coinflip: Command = {
     ),
 
   async execute(interaction) {
-    const choice = interaction.options.getString('choix', true);
-    const bet = interaction.options.getInteger('mise', true);
+    const choice = interaction.options.getString('choice', true);
+    const bet = interaction.options.getInteger('bet', true);
     const result = randomInt(2) === 0 ? 'pile' : 'face';
     const won = result === choice;
     const { coins } = await settleBet(

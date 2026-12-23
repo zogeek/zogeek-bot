@@ -24,14 +24,14 @@ export const configCommand: Command = {
     .setName('config')
     .setDescription('Règle le bot sur ce serveur')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .addSubcommand((sub) => sub.setName('voir').setDescription('Affiche les réglages actuels'))
+    .addSubcommand((sub) => sub.setName('view').setDescription('Affiche les réglages actuels'))
     .addSubcommand((sub) =>
       sub
-        .setName('annonces')
+        .setName('announcements')
         .setDescription('Choisit où annoncer les passages de niveau')
         .addChannelOption((option) =>
           option
-            .setName('salon')
+            .setName('channel')
             .setDescription('Laisse vide pour annoncer dans le salon du message')
             .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
         ),
@@ -42,14 +42,14 @@ export const configCommand: Command = {
         .setDescription('Choisit le salon du journal du serveur')
         .addChannelOption((option) =>
           option
-            .setName('salon')
+            .setName('channel')
             .setDescription('Laisse vide pour arrêter le journal')
             .addChannelTypes(ChannelType.GuildText),
         ),
     )
     .addSubcommand((sub) =>
       sub
-        .setName('economie')
+        .setName('economy')
         .setDescription('Règle les gains de /daily et /work')
         .addIntegerOption((option) =>
           option
@@ -93,7 +93,7 @@ export const configCommand: Command = {
         )
         .addIntegerOption((option) =>
           option
-            .setName('delai')
+            .setName('cooldown')
             .setDescription('Secondes à attendre entre deux gains')
             .setMinValue(0)
             .setMaxValue(MAX_COOLDOWN_SECONDS),
@@ -104,18 +104,18 @@ export const configCommand: Command = {
     const { guildId, options } = interaction;
     const subcommand = options.getSubcommand();
 
-    if (subcommand === 'annonces') {
-      const channel = options.getChannel('salon', false, [
+    if (subcommand === 'announcements') {
+      const channel = options.getChannel('channel', false, [
         ChannelType.GuildText,
         ChannelType.GuildAnnouncement,
       ]);
       if (channel) assertCanSend(channel);
       await updateGuildConfig(guildId, { levelUpChannel: channel?.id ?? null });
     } else if (subcommand === 'logs') {
-      const channel = options.getChannel('salon', false, [ChannelType.GuildText]);
+      const channel = options.getChannel('channel', false, [ChannelType.GuildText]);
       if (channel) assertCanSend(channel, [PermissionFlagsBits.EmbedLinks]);
       await updateGuildConfig(guildId, { logsChannel: channel?.id ?? null });
-    } else if (subcommand === 'economie') {
+    } else if (subcommand === 'economy') {
       const daily = options.getInteger('daily') ?? undefined;
       const workMin = options.getInteger('work-min') ?? undefined;
       const workMax = options.getInteger('work-max') ?? undefined;
@@ -126,7 +126,7 @@ export const configCommand: Command = {
     } else if (subcommand === 'xp') {
       const min = options.getInteger('min') ?? undefined;
       const max = options.getInteger('max') ?? undefined;
-      const seconds = options.getInteger('delai');
+      const seconds = options.getInteger('cooldown');
       if (min === undefined && max === undefined && seconds === null) {
         throw new UserError('Indique au moins un réglage à modifier.');
       }
@@ -164,7 +164,7 @@ export const configCommand: Command = {
         },
       );
     await interaction.reply({
-      content: subcommand === 'voir' ? undefined : '✅ Réglages enregistrés.',
+      content: subcommand === 'view' ? undefined : '✅ Réglages enregistrés.',
       embeds: [embed],
       flags: MessageFlags.Ephemeral,
     });

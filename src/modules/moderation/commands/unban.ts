@@ -14,7 +14,7 @@ export const unban: Command = {
     .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
     .addUserOption((option) =>
       option
-        .setName('utilisateur')
+        .setName('user')
         .setDescription("Colle l'ID de l'utilisateur à débannir")
         .setRequired(true),
     )
@@ -22,8 +22,8 @@ export const unban: Command = {
   botPermissions: [PermissionFlagsBits.BanMembers],
 
   async execute(interaction) {
-    const target = interaction.options.getUser('utilisateur', true);
-    const reason = interaction.options.getString('raison');
+    const target = interaction.options.getUser('user', true);
+    const reason = interaction.options.getString('reason');
 
     await interaction.deferReply();
     await applySanction(

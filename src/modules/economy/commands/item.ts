@@ -17,14 +17,18 @@ export const item: Command = {
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((sub) =>
       sub
-        .setName('definir')
+        .setName('set')
         .setDescription('Crée un objet, ou remplace celui qui porte ce nom')
         .addStringOption((option) =>
-          option.setName('nom').setDescription("Nom de l'objet").setRequired(true).setMaxLength(50),
+          option
+            .setName('name')
+            .setDescription("Nom de l'objet")
+            .setRequired(true)
+            .setMaxLength(50),
         )
         .addIntegerOption((option) =>
           option
-            .setName('prix')
+            .setName('price')
             .setDescription("Prix d'achat")
             .setRequired(true)
             .setMinValue(0)
@@ -32,7 +36,7 @@ export const item: Command = {
         )
         .addIntegerOption((option) =>
           option
-            .setName('revente')
+            .setName('sell-price')
             .setDescription('Prix de revente (0 par défaut : invendable)')
             .setMinValue(0)
             .setMaxValue(MAX_PRICE),
@@ -49,11 +53,11 @@ export const item: Command = {
     )
     .addSubcommand((sub) =>
       sub
-        .setName('retirer')
+        .setName('remove')
         .setDescription('Retire un objet de la vente, sans toucher aux inventaires')
         .addStringOption((option) =>
           option
-            .setName('objet')
+            .setName('item')
             .setDescription("L'objet à retirer")
             .setRequired(true)
             .setAutocomplete(true),
@@ -62,8 +66,8 @@ export const item: Command = {
 
   async execute(interaction) {
     const { guildId, options } = interaction;
-    if (options.getSubcommand() === 'retirer') {
-      await withdrawItem(guildId, options.getString('objet', true));
+    if (options.getSubcommand() === 'remove') {
+      await withdrawItem(guildId, options.getString('item', true));
       await interaction.reply({
         content: "✅ L'objet n'est plus en vente.",
         flags: MessageFlags.Ephemeral,
@@ -73,12 +77,12 @@ export const item: Command = {
 
     const role = options.getRole('role');
     if (role) assertAssignableRole(interaction.member, role);
-    const name = options.getString('nom', true).trim();
+    const name = options.getString('name', true).trim();
     if (!name) throw new UserError("Le nom de l'objet est vide.");
     const saved = await saveItem(guildId, {
       name,
-      price: options.getInteger('prix', true),
-      sellPrice: options.getInteger('revente') ?? 0,
+      price: options.getInteger('price', true),
+      sellPrice: options.getInteger('sell-price') ?? 0,
       description: options.getString('description'),
       emoji: options.getString('emoji'),
       category: role ? ItemCategory.CONSUMABLE : ItemCategory.COLLECTIBLE,

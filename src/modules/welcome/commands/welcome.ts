@@ -16,9 +16,9 @@ import { DEFAULT_WELCOME, fillTemplate } from '../welcome.service';
 
 const VARIABLES = '{membre}, {pseudo}, {serveur}, {nombre}';
 
-export const accueil: Command = {
+export const welcome: Command = {
   data: new SlashCommandBuilder()
-    .setName('accueil')
+    .setName('welcome')
     .setDescription("Règle l'accueil des nouveaux membres")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((sub) =>
@@ -27,22 +27,22 @@ export const accueil: Command = {
         .setDescription('Active le message de bienvenue')
         .addChannelOption((option) =>
           option
-            .setName('salon')
+            .setName('channel')
             .setDescription('Où envoyer les messages')
             .setRequired(true)
             .addChannelTypes(ChannelType.GuildText),
         )
         .addStringOption((option) =>
-          option.setName('texte').setDescription(`Variables : ${VARIABLES}`).setMaxLength(1500),
+          option.setName('text').setDescription(`Variables : ${VARIABLES}`).setMaxLength(1500),
         ),
     )
     .addSubcommand((sub) =>
       sub
-        .setName('depart')
+        .setName('goodbye')
         .setDescription('Règle le message de départ, envoyé dans le même salon')
         .addStringOption((option) =>
           option
-            .setName('texte')
+            .setName('text')
             .setDescription('Laisse vide pour ne plus rien envoyer')
             .setMaxLength(1500),
         ),
@@ -55,9 +55,9 @@ export const accueil: Command = {
           option.setName('role').setDescription('Laisse vide pour ne plus en donner'),
         ),
     )
-    .addSubcommand((sub) => sub.setName('voir').setDescription("Affiche l'accueil actuel"))
+    .addSubcommand((sub) => sub.setName('view').setDescription("Affiche l'accueil actuel"))
     .addSubcommand((sub) =>
-      sub.setName('desactiver').setDescription('Arrête les messages de bienvenue et de départ'),
+      sub.setName('disable').setDescription('Arrête les messages de bienvenue et de départ'),
     ),
 
   async execute(interaction) {
@@ -65,26 +65,26 @@ export const accueil: Command = {
     const subcommand = options.getSubcommand();
 
     if (subcommand === 'message') {
-      const channel = options.getChannel('salon', true, [ChannelType.GuildText]);
+      const channel = options.getChannel('channel', true, [ChannelType.GuildText]);
       assertCanSend(channel);
-      const text = options.getString('texte');
+      const text = options.getString('text');
       const { config } = await getGuildSettings(guildId);
       await updateGuildConfig(guildId, {
         welcomeChannel: channel.id,
         welcomeMessage: text ?? config.welcomeMessage ?? DEFAULT_WELCOME,
       });
-    } else if (subcommand === 'depart') {
-      const text = options.getString('texte');
+    } else if (subcommand === 'goodbye') {
+      const text = options.getString('text');
       const { config } = await getGuildSettings(guildId);
       if (text && !config.welcomeChannel) {
-        throw new UserError("Choisis d'abord un salon avec `/accueil message`.");
+        throw new UserError("Choisis d'abord un salon avec `/welcome message`.");
       }
       await updateGuildConfig(guildId, { goodbyeMessage: text });
     } else if (subcommand === 'role') {
       const role = options.getRole('role');
       if (role) assertAssignableRole(member, role);
       await updateGuildConfig(guildId, { autoRole: role?.id ?? null });
-    } else if (subcommand === 'desactiver') {
+    } else if (subcommand === 'disable') {
       await updateGuildConfig(guildId, {
         welcomeChannel: null,
         welcomeMessage: null,

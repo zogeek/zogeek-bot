@@ -10,11 +10,11 @@ export const balance: Command = {
     .setName('balance')
     .setDescription('Affiche ton solde')
     .addUserOption((option) =>
-      option.setName('utilisateur').setDescription("Voir le solde d'un autre utilisateur"),
+      option.setName('user').setDescription("Voir le solde d'un autre utilisateur"),
     ),
 
   async execute(interaction) {
-    const target = interaction.options.getUser('utilisateur') ?? interaction.user;
+    const target = interaction.options.getUser('user') ?? interaction.user;
     const user = await getOrCreateUser(target.id, interaction.guildId);
 
     const embed = new EmbedBuilder()

@@ -29,14 +29,11 @@ export const sanctions: Command = {
     .setDescription("Affiche l'historique de modération d'un utilisateur")
     .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
     .addUserOption((option) =>
-      option
-        .setName('utilisateur')
-        .setDescription("L'utilisateur concerné (ou son ID)")
-        .setRequired(true),
+      option.setName('user').setDescription("L'utilisateur concerné (ou son ID)").setRequired(true),
     ),
 
   async execute(interaction) {
-    const target = interaction.options.getUser('utilisateur', true);
+    const target = interaction.options.getUser('user', true);
     const history = await getSanctions(interaction.guildId, target.id);
 
     const lines = history.sanctions.map(({ type, createdAt, expiresAt, moderatorId, reason }) => {

@@ -22,6 +22,7 @@ import {
   ticketEmbed,
 } from './ticket.channel';
 import { claimTicket, closeTicket, getTicket, openTicket, reopenTicket } from './ticket.service';
+import { archiveTicket } from './transcript';
 
 type TicketInteraction = ButtonInteraction<'cached'> | ChatInputCommandInteraction<'cached'>;
 
@@ -30,7 +31,7 @@ async function assertStaff(interaction: TicketInteraction): Promise<void> {
   if (!isStaff(interaction.member, config)) throw new UserError("Réservé à l'équipe.");
 }
 
-/** Utilisé par le bouton et par `/ticket fermer`. */
+/** Utilisé par le bouton et par `/ticket close`. */
 export async function closeCurrentTicket(interaction: TicketInteraction): Promise<void> {
   const { channel, user } = interaction;
   assertTextChannel(channel);
@@ -44,6 +45,9 @@ export async function closeCurrentTicket(interaction: TicketInteraction): Promis
     components: [closedButtons()],
   });
 }
+
+/** Suppressions en cours : un double clic ne doit pas envoyer deux archives. */
+const deleting = new Set<string>();
 
 export const ticketComponents: Component[] = [
   {
@@ -125,11 +129,19 @@ export const ticketComponents: Component[] = [
     async execute(interaction) {
       const { channel } = interaction;
       assertTextChannel(channel);
-      await assertStaff(interaction);
-      const ticket = await getTicket(interaction.guildId, channel.id);
-      if (!ticket.closedAt) throw new UserError("Ferme d'abord le ticket.");
-      await interaction.deferUpdate();
-      await channel.delete(`Ticket supprimé par ${interaction.user.tag}`);
+      // Avant tout `await`, sinon deux clics rapprochés passeraient tous les deux.
+      if (deleting.has(channel.id)) throw new UserError('La suppression est déjà en cours.');
+      deleting.add(channel.id);
+      try {
+        await assertStaff(interaction);
+        const ticket = await getTicket(interaction.guildId, channel.id);
+        if (!ticket.closedAt) throw new UserError("Ferme d'abord le ticket.");
+        await interaction.deferUpdate();
+        await archiveTicket(channel, ticket);
+        await channel.delete(`Ticket supprimé par ${interaction.user.tag}`);
+      } finally {
+        deleting.delete(channel.id);
+      }
     },
   },
 ];

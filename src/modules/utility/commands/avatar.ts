@@ -7,10 +7,10 @@ export const avatar: Command = {
   data: new SlashCommandBuilder()
     .setName('avatar')
     .setDescription("Affiche l'avatar d'un utilisateur en grand")
-    .addUserOption((option) => option.setName('utilisateur').setDescription('Toi par défaut')),
+    .addUserOption((option) => option.setName('user').setDescription('Toi par défaut')),
 
   async execute(interaction) {
-    const user = interaction.options.getUser('utilisateur') ?? interaction.user;
+    const user = interaction.options.getUser('user') ?? interaction.user;
     const embed = new EmbedBuilder()
       .setColor(Colors.primary)
       .setTitle(`🖼️ Avatar de ${user.username}`)

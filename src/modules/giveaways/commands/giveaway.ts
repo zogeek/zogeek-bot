@@ -30,24 +30,24 @@ export const giveaway: Command = {
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((sub) =>
       sub
-        .setName('creer')
+        .setName('create')
         .setDescription('Lance un giveaway dans ce salon')
         .addStringOption((option) =>
           option
-            .setName('lot')
+            .setName('prize')
             .setDescription('Ce qui est à gagner')
             .setRequired(true)
             .setMaxLength(200),
         )
         .addStringOption((option) =>
           option
-            .setName('duree')
+            .setName('duration')
             .setDescription('Exemples : 30m, 12h, 7j')
             .setRequired(true)
             .setMaxLength(30),
         )
         .addIntegerOption((option) =>
-          option.setName('gagnants').setDescription('1 par défaut').setMinValue(1).setMaxValue(20),
+          option.setName('winners').setDescription('1 par défaut').setMinValue(1).setMaxValue(20),
         )
         .addRoleOption((option) =>
           option.setName('role').setDescription('Rôle requis pour participer'),
@@ -55,19 +55,19 @@ export const giveaway: Command = {
     )
     .addSubcommand((sub) =>
       sub
-        .setName('terminer')
+        .setName('end')
         .setDescription('Termine un giveaway maintenant')
         .addStringOption(giveawayOption),
     )
     .addSubcommand((sub) =>
       sub
-        .setName('relancer')
+        .setName('reroll')
         .setDescription('Tire de nouveaux gagnants')
         .addStringOption(giveawayOption),
     )
     .addSubcommand((sub) =>
       sub
-        .setName('annuler')
+        .setName('cancel')
         .setDescription('Annule un giveaway en cours, sans gagnant')
         .addStringOption(giveawayOption),
     ),
@@ -77,10 +77,10 @@ export const giveaway: Command = {
     const subcommand = options.getSubcommand();
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    if (subcommand === 'creer') {
+    if (subcommand === 'create') {
       if (!channel) throw new UserError('Lance cette commande dans un salon.');
       assertCanSend(channel, [PermissionFlagsBits.EmbedLinks]);
-      const duration = readDuration(options.getString('duree', true), MINUTE_MS, 60 * DAY_MS);
+      const duration = readDuration(options.getString('duration', true), MINUTE_MS, 60 * DAY_MS);
       const role = options.getRole('role');
       const endsAt = new Date(Date.now() + duration);
 
@@ -91,8 +91,8 @@ export const giveaway: Command = {
             guildId,
             channelId: channel.id,
             hostId: user.id,
-            prize: options.getString('lot', true),
-            winnerCount: options.getInteger('gagnants') ?? 1,
+            prize: options.getString('prize', true),
+            winnerCount: options.getInteger('winners') ?? 1,
             requiredRole: role && role.id !== guildId ? role.id : null,
             endsAt,
           },
@@ -110,7 +110,7 @@ export const giveaway: Command = {
     }
 
     const current = await getGiveaway(guildId, options.getString('giveaway', true));
-    if (subcommand === 'relancer') {
+    if (subcommand === 'reroll') {
       const winners = await rerollGiveaway(current, eligibility(guild, current));
       const target = guild.channels.cache.get(current.channelId);
       if (target?.isSendable()) {
@@ -124,7 +124,7 @@ export const giveaway: Command = {
     }
 
     if (!isRunning(current)) throw new UserError('Ce giveaway est déjà terminé.');
-    if (subcommand === 'terminer') {
+    if (subcommand === 'end') {
       await prisma.$transaction(async (tx) => {
         const endsAt = new Date();
         await tx.giveaway.update({ where: { id: current.id }, data: { endsAt } });
@@ -152,7 +152,7 @@ export const giveaway: Command = {
   },
 
   async autocomplete(interaction) {
-    const running = interaction.options.getSubcommand() !== 'relancer';
+    const running = interaction.options.getSubcommand() !== 'reroll';
     const search = interaction.options.getFocused().toLowerCase();
     const giveaways = await getGiveaways(interaction.guildId, 100);
     await interaction.respond(

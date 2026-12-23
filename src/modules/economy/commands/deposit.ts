@@ -10,7 +10,7 @@ export const deposit: Command = {
     .setDescription('Dépose des coins dans ta banque')
     .addIntegerOption((option) =>
       option
-        .setName('montant')
+        .setName('amount')
         .setDescription('Montant à déposer')
         .setRequired(true)
         .setMinValue(1)
@@ -18,7 +18,7 @@ export const deposit: Command = {
     ),
 
   async execute(interaction) {
-    const amount = interaction.options.getInteger('montant', true);
+    const amount = interaction.options.getInteger('amount', true);
     const user = await economy.deposit(interaction.user.id, interaction.guildId, amount);
     await interaction.reply(
       `🏦 Tu as déposé **${formatCoins(amount)}** dans ta banque !\n` +

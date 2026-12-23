@@ -23,19 +23,19 @@ export const modulesCommand: Command = {
     .setName('modules')
     .setDescription('Active ou désactive les modules du bot sur ce serveur')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .addSubcommand((sub) => sub.setName('liste').setDescription("Affiche l'état des modules"))
+    .addSubcommand((sub) => sub.setName('list').setDescription("Affiche l'état des modules"))
     .addSubcommand((sub) =>
-      sub.setName('activer').setDescription('Active un module').addStringOption(moduleOption),
+      sub.setName('enable').setDescription('Active un module').addStringOption(moduleOption),
     )
     .addSubcommand((sub) =>
-      sub.setName('desactiver').setDescription('Désactive un module').addStringOption(moduleOption),
+      sub.setName('disable').setDescription('Désactive un module').addStringOption(moduleOption),
     ),
 
   async execute(interaction) {
     const { modules } = interaction.client.registry;
     const subcommand = interaction.options.getSubcommand();
 
-    if (subcommand === 'liste') {
+    if (subcommand === 'list') {
       const { disabledModules } = await getGuildSettings(interaction.guildId);
       const lines = [...modules.values()].map((module) => {
         const state = module.core ? '🔒' : disabledModules.has(module.name) ? '🔴' : '🟢';
@@ -54,7 +54,7 @@ export const modulesCommand: Command = {
     if (!module) throw new UserError('Ce module est inconnu. Choisis-en un dans la liste.');
     if (module.core) throw new UserError(`Le module **${module.label}** est toujours actif.`);
 
-    const enabled = subcommand === 'activer';
+    const enabled = subcommand === 'enable';
     await setModuleEnabled(interaction.guildId, module.name, enabled);
     await interaction.reply({
       content: `✅ Module **${module.label}** ${enabled ? 'activé' : 'désactivé'}.`,

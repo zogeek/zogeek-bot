@@ -26,19 +26,19 @@ import {
 } from '../automod';
 import { raidDetector } from '../join-guard';
 
-export const securite: Command = {
+export const security: Command = {
   data: new SlashCommandBuilder()
-    .setName('securite')
+    .setName('security')
     .setDescription('Protège le serveur contre le spam et les raids')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .addSubcommand((sub) => sub.setName('voir').setDescription('Affiche les protections actives'))
+    .addSubcommand((sub) => sub.setName('view').setDescription('Affiche les protections actives'))
     .addSubcommand((sub) =>
       sub
-        .setName('filtre')
+        .setName('filter')
         .setDescription("Active ou désactive un filtre de l'AutoMod de Discord")
         .addStringOption((option) =>
           option
-            .setName('nom')
+            .setName('name')
             .setDescription('Le filtre')
             .setRequired(true)
             .addChoices(
@@ -46,16 +46,16 @@ export const securite: Command = {
             ),
         )
         .addBooleanOption((option) =>
-          option.setName('actif').setDescription('Activer le filtre ?').setRequired(true),
+          option.setName('enabled').setDescription('Activer le filtre ?').setRequired(true),
         ),
     )
     .addSubcommand((sub) =>
       sub
-        .setName('mots')
+        .setName('words')
         .setDescription('Remplace la liste des mots interdits')
         .addStringOption((option) =>
           option
-            .setName('liste')
+            .setName('list')
             .setDescription('Séparés par des virgules, * accepté. Laisse vide pour tout retirer')
             .setMaxLength(4000),
         ),
@@ -66,7 +66,7 @@ export const securite: Command = {
         .setDescription('Expulse les vagues de nouveaux membres')
         .addIntegerOption((option) =>
           option
-            .setName('arrivees')
+            .setName('joins')
             .setDescription("Nombre d'arrivées qui déclenche l'alerte, 0 pour désactiver")
             .setRequired(true)
             .setMinValue(0)
@@ -74,22 +74,22 @@ export const securite: Command = {
         )
         .addIntegerOption((option) =>
           option
-            .setName('secondes')
+            .setName('seconds')
             .setDescription('Sur combien de secondes (10 par défaut)')
             .setMinValue(2)
             .setMaxValue(300),
         ),
     )
     .addSubcommand((sub) =>
-      sub.setName('calme').setDescription('Arrête une alerte anti-raid en cours'),
+      sub.setName('calm').setDescription('Arrête une alerte anti-raid en cours'),
     )
     .addSubcommand((sub) =>
       sub
-        .setName('age')
+        .setName('account-age')
         .setDescription('Expulse les comptes Discord trop récents')
         .addIntegerOption((option) =>
           option
-            .setName('jours')
+            .setName('days')
             .setDescription('Âge minimum du compte, 0 pour désactiver')
             .setRequired(true)
             .setMinValue(0)
@@ -112,32 +112,32 @@ export const securite: Command = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     switch (options.getSubcommand()) {
-      case 'filtre':
+      case 'filter':
         await setFilter(
           guild,
-          options.getString('nom', true) as FilterName,
-          options.getBoolean('actif', true),
+          options.getString('name', true) as FilterName,
+          options.getBoolean('enabled', true),
         );
         break;
-      case 'mots':
-        await setForbiddenWords(guild, parseWords(options.getString('liste') ?? ''));
+      case 'words':
+        await setForbiddenWords(guild, parseWords(options.getString('list') ?? ''));
         break;
       case 'antiraid': {
-        const raidJoins = options.getInteger('arrivees', true);
+        const raidJoins = options.getInteger('joins', true);
         if (raidJoins === 1) throw new UserError('Il faut au moins 2 arrivées pour un raid.');
         if (raidJoins > 0) assertCanKick(me?.permissions.has(PermissionFlagsBits.KickMembers));
         await updateGuildConfig(guildId, {
           raidJoins,
-          raidSeconds: options.getInteger('secondes') ?? 10,
+          raidSeconds: options.getInteger('seconds') ?? 10,
         });
         raidDetector.reset(guildId);
         break;
       }
-      case 'calme':
+      case 'calm':
         raidDetector.reset(guildId);
         break;
-      case 'age': {
-        const minAccountAgeDays = options.getInteger('jours', true);
+      case 'account-age': {
+        const minAccountAgeDays = options.getInteger('days', true);
         if (minAccountAgeDays > 0) {
           assertCanKick(me?.permissions.has(PermissionFlagsBits.KickMembers));
         }

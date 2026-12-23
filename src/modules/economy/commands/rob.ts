@@ -14,11 +14,11 @@ export const rob: Command = {
     .setName('rob')
     .setDescription("Tente de voler le portefeuille d'un membre (sa banque est à l'abri)")
     .addUserOption((option) =>
-      option.setName('utilisateur').setDescription('Ta victime').setRequired(true),
+      option.setName('user').setDescription('Ta victime').setRequired(true),
     ),
 
   async execute(interaction) {
-    const victim = interaction.options.getMember('utilisateur');
+    const victim = interaction.options.getMember('user');
     if (!victim) throw new UserError("Cet utilisateur n'est pas sur ce serveur.");
     if (victim.user.bot) throw new UserError('Tu ne peux pas voler un bot !');
 

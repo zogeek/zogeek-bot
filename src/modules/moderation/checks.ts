@@ -10,7 +10,7 @@ type Action = 'bannable' | 'kickable' | 'moderatable';
 
 /** Le journal d'audit de Discord limite la raison à 512 caractères, modérateur compris. */
 export const reasonOption = (option: SlashCommandStringOption) =>
-  option.setName('raison').setDescription('Raison de la sanction').setMaxLength(400);
+  option.setName('reason').setDescription('Raison de la sanction').setMaxLength(400);
 
 export const auditReason = (
   interaction: ChatInputCommandInteraction<'cached'>,

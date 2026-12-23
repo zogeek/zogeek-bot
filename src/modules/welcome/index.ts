@@ -1,7 +1,7 @@
 import { GatewayIntentBits } from 'discord.js';
 
 import { defineEvent, type BotModule } from '../../core/module';
-import { accueil } from './commands/accueil';
+import { welcome } from './commands/welcome';
 import { giveAutoRole, sendWelcome } from './welcome.service';
 
 export const welcomeModule: BotModule = {
@@ -11,7 +11,7 @@ export const welcomeModule: BotModule = {
   description: 'Bienvenue, départs et rôle automatique',
   // GuildMembers : arrivées et départs.
   intents: [GatewayIntentBits.GuildMembers],
-  commands: [accueil],
+  commands: [welcome],
   events: [
     // Deux écouteurs : un message refusé ne doit pas empêcher de donner le rôle.
     defineEvent({ event: 'guildMemberAdd', execute: giveAutoRole }),

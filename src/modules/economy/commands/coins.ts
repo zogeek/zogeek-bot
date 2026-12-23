@@ -10,11 +10,11 @@ import { MAX_AMOUNT, moveCoins } from '../economy.service';
 const withOptions = (sub: SlashCommandSubcommandBuilder) =>
   sub
     .addUserOption((option) =>
-      option.setName('utilisateur').setDescription('Le membre concerné').setRequired(true),
+      option.setName('user').setDescription('Le membre concerné').setRequired(true),
     )
     .addIntegerOption((option) =>
       option
-        .setName('montant')
+        .setName('amount')
         .setDescription('Nombre de coins')
         .setRequired(true)
         .setMinValue(1)
@@ -27,19 +27,19 @@ export const coins: Command = {
     .setDescription('Ajoute ou retire des coins à un membre')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((sub) =>
-      withOptions(sub.setName('ajouter').setDescription('Donne des coins à un membre')),
+      withOptions(sub.setName('add').setDescription('Donne des coins à un membre')),
     )
     .addSubcommand((sub) =>
       withOptions(
-        sub.setName('retirer').setDescription("Retire des coins du portefeuille d'un membre"),
+        sub.setName('remove').setDescription("Retire des coins du portefeuille d'un membre"),
       ),
     ),
 
   async execute(interaction) {
-    const target = interaction.options.getUser('utilisateur', true);
-    const amount = interaction.options.getInteger('montant', true);
+    const target = interaction.options.getUser('user', true);
+    const amount = interaction.options.getInteger('amount', true);
     if (target.bot) throw new UserError("Les bots n'ont pas de portefeuille !");
-    const add = interaction.options.getSubcommand() === 'ajouter';
+    const add = interaction.options.getSubcommand() === 'add';
 
     const user = await moveCoins(
       target.id,

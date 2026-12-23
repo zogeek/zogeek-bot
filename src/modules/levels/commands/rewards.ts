@@ -12,20 +12,20 @@ import { getRewards, removeReward, setReward } from '../reward.service';
 
 const levelOption = (option: SlashCommandIntegerOption) =>
   option
-    .setName('niveau')
+    .setName('level')
     .setDescription('Niveau à atteindre')
     .setRequired(true)
     .setMinValue(1)
     .setMaxValue(1000);
 
-export const recompenses: Command = {
+export const rewards: Command = {
   data: new SlashCommandBuilder()
-    .setName('recompenses')
+    .setName('rewards')
     .setDescription('Gère les rôles donnés selon le niveau')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((sub) =>
       sub
-        .setName('definir')
+        .setName('set')
         .setDescription('Donne un rôle à partir de ce niveau')
         .addIntegerOption(levelOption)
         .addRoleOption((option) =>
@@ -34,22 +34,22 @@ export const recompenses: Command = {
     )
     .addSubcommand((sub) =>
       sub
-        .setName('retirer')
+        .setName('remove')
         .setDescription("Supprime la récompense d'un niveau")
         .addIntegerOption(levelOption),
     )
-    .addSubcommand((sub) => sub.setName('liste').setDescription('Affiche les récompenses')),
+    .addSubcommand((sub) => sub.setName('list').setDescription('Affiche les récompenses')),
   botPermissions: [PermissionFlagsBits.ManageRoles],
 
   async execute(interaction) {
     const { guildId, options } = interaction;
     const subcommand = options.getSubcommand();
-    if (subcommand === 'definir') {
+    if (subcommand === 'set') {
       const role = options.getRole('role', true);
       assertAssignableRole(interaction.member, role);
-      await setReward(guildId, options.getInteger('niveau', true), role.id);
-    } else if (subcommand === 'retirer') {
-      await removeReward(guildId, options.getInteger('niveau', true));
+      await setReward(guildId, options.getInteger('level', true), role.id);
+    } else if (subcommand === 'remove') {
+      await removeReward(guildId, options.getInteger('level', true));
     }
 
     const rewards = await getRewards(guildId);

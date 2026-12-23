@@ -17,7 +17,7 @@ export async function createBackup(guild: Guild, createdBy: string | null) {
     const count = await prisma.backup.count({ where: { guildId: guild.id, automatic: false } });
     if (count >= MAX_MANUAL) {
       throw new UserError(
-        `Tu as déjà ${MAX_MANUAL} sauvegardes. Supprimes-en une avec \`/sauvegarde supprimer\`.`,
+        `Tu as déjà ${MAX_MANUAL} sauvegardes. Supprimes-en une avec \`/backup delete\`.`,
       );
     }
   }

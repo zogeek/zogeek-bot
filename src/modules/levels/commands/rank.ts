@@ -13,11 +13,11 @@ export const rank: Command = {
     .setName('rank')
     .setDescription('Affiche ton niveau et ta place dans le classement')
     .addUserOption((option) =>
-      option.setName('utilisateur').setDescription("Voir le niveau d'un autre utilisateur"),
+      option.setName('user').setDescription("Voir le niveau d'un autre utilisateur"),
     ),
 
   async execute(interaction) {
-    const target = interaction.options.getUser('utilisateur') ?? interaction.user;
+    const target = interaction.options.getUser('user') ?? interaction.user;
     if (target.bot) throw new UserError("Les bots ne gagnent pas d'XP !");
 
     const { user, rank: position } = await getRank(target.id, interaction.guildId);

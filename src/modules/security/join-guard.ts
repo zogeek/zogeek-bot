@@ -31,7 +31,7 @@ export async function guardJoin(member: GuildMember): Promise<void> {
           .setDescription(
             `${kick.length} arrivées en moins de ${config.raidSeconds} s. ` +
               'Les nouveaux membres sont expulsés tant que la vague continue. ' +
-              'Fausse alerte : `/securite calme`.',
+              'Fausse alerte : `/security calm`.',
           ),
       );
     }

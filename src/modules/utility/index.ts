@@ -4,9 +4,9 @@ import type { BotModule } from '../../core/module';
 import { avatar } from './commands/avatar';
 import { help } from './commands/help';
 import { ping } from './commands/ping';
-import { rappel } from './commands/rappel';
+import { reminder } from './commands/reminder';
 import { serverinfo } from './commands/serverinfo';
-import { sondage } from './commands/sondage';
+import { poll } from './commands/poll';
 import { userinfo } from './commands/userinfo';
 import { reminderTask } from './reminder.service';
 
@@ -18,6 +18,6 @@ export const utilityModule: BotModule = {
   core: true,
   // GuildMembers : pour compter les humains et les bots dans /serverinfo.
   intents: [GatewayIntentBits.GuildMembers],
-  commands: [help, ping, serverinfo, userinfo, avatar, sondage, rappel],
+  commands: [help, ping, serverinfo, userinfo, avatar, poll, reminder],
   tasks: [reminderTask],
 };

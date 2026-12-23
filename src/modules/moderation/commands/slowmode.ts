@@ -11,7 +11,7 @@ export const slowmode: Command = {
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
     .addIntegerOption((option) =>
       option
-        .setName('secondes')
+        .setName('seconds')
         .setDescription('Délai entre deux messages, 0 pour désactiver')
         .setRequired(true)
         .setMinValue(0)
@@ -20,7 +20,7 @@ export const slowmode: Command = {
   botPermissions: [PermissionFlagsBits.ManageChannels],
 
   async execute(interaction) {
-    const seconds = interaction.options.getInteger('secondes', true);
+    const seconds = interaction.options.getInteger('seconds', true);
     if (!interaction.channel) throw new UserError('Lance cette commande dans un salon.');
     await interaction.channel.setRateLimitPerUser(seconds, `Par ${interaction.user.tag}`);
     await interaction.reply(

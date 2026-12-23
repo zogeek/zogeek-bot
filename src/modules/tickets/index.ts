@@ -1,3 +1,5 @@
+import { GatewayIntentBits } from 'discord.js';
+
 import { defineEvent, type BotModule } from '../../core/module';
 import { ticket } from './commands/ticket';
 import { tickets } from './commands/tickets';
@@ -9,6 +11,8 @@ export const ticketsModule: BotModule = {
   label: 'Tickets',
   emoji: '🎫',
   description: "Demandes d'aide dans un salon privé",
+  // Sans MessageContent, l'archive d'un ticket serait vide.
+  intents: [GatewayIntentBits.MessageContent],
   commands: [ticket, tickets],
   components: ticketComponents,
   events: [

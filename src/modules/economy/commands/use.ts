@@ -13,7 +13,7 @@ export const use: Command = {
     .setDescription('Utilise un objet de ton inventaire')
     .addStringOption((option) =>
       option
-        .setName('objet')
+        .setName('item')
         .setDescription("L'objet à utiliser")
         .setRequired(true)
         .setAutocomplete(true),
@@ -22,7 +22,7 @@ export const use: Command = {
 
   async execute(interaction) {
     const { guild, member } = interaction;
-    const itemId = interaction.options.getString('objet', true);
+    const itemId = interaction.options.getString('item', true);
     await interaction.deferReply();
     const item = await useItem(member.id, guild.id, itemId, async (roleId) => {
       const role = guild.roles.cache.get(roleId);
