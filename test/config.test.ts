@@ -1,0 +1,56 @@
+import type { ChatInputCommandInteraction } from 'discord.js';
+import { describe, expect, it, vi } from 'vitest';
+
+import { UserError } from '../src/core/errors';
+import { getGuildSettings } from '../src/core/guild-settings';
+import { configCommand } from '../src/modules/admin/commands/config';
+import { updateXpSettings } from '../src/modules/admin/config.service';
+import { snowflake } from './helpers';
+
+const configOf = async (guildId: string) => (await getGuildSettings(guildId)).config;
+
+describe("réglages d'XP", () => {
+  it('ne modifie que les réglages donnés', async () => {
+    const guildId = snowflake();
+    await updateXpSettings(guildId, { max: 40 });
+    await updateXpSettings(guildId, { cooldownMs: 0 });
+    expect(await configOf(guildId)).toMatchObject({ xpMin: 15, xpMax: 40, xpCooldown: 0 });
+  });
+
+  it('refuse un minimum au-dessus du maximum déjà enregistré', async () => {
+    const guildId = snowflake();
+    await expect(updateXpSettings(guildId, { min: 26 })).rejects.toThrow(UserError);
+    await expect(updateXpSettings(guildId, { max: 14 })).rejects.toThrow(UserError);
+    expect(await configOf(guildId)).toMatchObject({ xpMin: 15, xpMax: 25 });
+  });
+});
+
+describe('/config annonces', () => {
+  function run(guildId: string, channel: { id: string; canSend: boolean } | null) {
+    const reply = vi.fn(() => Promise.resolve());
+    const interaction = {
+      guildId,
+      guild: { members: { me: {} } },
+      options: {
+        getSubcommand: () => 'annonces',
+        getChannel: () =>
+          channel && { id: channel.id, permissionsFor: () => ({ has: () => channel.canSend }) },
+      },
+      reply,
+    } as unknown as ChatInputCommandInteraction<'cached'>;
+    return configCommand.execute(interaction);
+  }
+
+  it('enregistre le salon, refuse un salon interdit au bot, puis revient au défaut', async () => {
+    const guildId = snowflake();
+    const id = snowflake();
+    await run(guildId, { id, canSend: true });
+    expect((await configOf(guildId)).levelUpChannel).toBe(id);
+
+    await expect(run(guildId, { id: snowflake(), canSend: false })).rejects.toThrow(UserError);
+    expect((await configOf(guildId)).levelUpChannel).toBe(id);
+
+    await run(guildId, null);
+    expect((await configOf(guildId)).levelUpChannel).toBeNull();
+  });
+});

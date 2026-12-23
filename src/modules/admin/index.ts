@@ -1,4 +1,5 @@
 import type { BotModule } from '../../core/module';
+import { configCommand } from './commands/config';
 import { modulesCommand } from './commands/modules';
 
 export const adminModule: BotModule = {
@@ -7,5 +8,5 @@ export const adminModule: BotModule = {
   emoji: '⚙️',
   description: 'Configuration du bot',
   core: true,
-  commands: [modulesCommand],
+  commands: [configCommand, modulesCommand],
 };
