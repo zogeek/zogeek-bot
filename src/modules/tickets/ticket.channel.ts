@@ -1,0 +1,109 @@
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ChannelType,
+  EmbedBuilder,
+  OverwriteType,
+  PermissionFlagsBits,
+  type Guild,
+  type GuildMember,
+  type TextChannel,
+} from 'discord.js';
+
+import { customId } from '../../core/custom-id';
+import { UserError } from '../../core/errors';
+import type { GuildConfig } from '../../generated/prisma/client';
+import { Colors } from '../../lib/colors';
+
+/** Limite de Discord. */
+const MAX_CHANNELS_PER_CATEGORY = 50;
+
+const MEMBER_ACCESS = [
+  PermissionFlagsBits.ViewChannel,
+  PermissionFlagsBits.SendMessages,
+  PermissionFlagsBits.ReadMessageHistory,
+];
+
+const button = (id: string, label: string, emoji: string, style: ButtonStyle) =>
+  new ButtonBuilder()
+    .setCustomId(customId('tickets', id))
+    .setLabel(label)
+    .setEmoji(emoji)
+    .setStyle(style);
+
+export const openedButtons = () =>
+  new ActionRowBuilder<ButtonBuilder>().addComponents(
+    button('claim', 'Prendre en charge', '🙋', ButtonStyle.Primary),
+    button('close', 'Fermer', '🔒', ButtonStyle.Secondary),
+  );
+
+export const closedButtons = () =>
+  new ActionRowBuilder<ButtonBuilder>().addComponents(
+    button('reopen', 'Rouvrir', '🔓', ButtonStyle.Secondary),
+    button('delete', 'Supprimer le salon', '🗑️', ButtonStyle.Danger),
+  );
+
+export function isStaff(member: GuildMember, config: GuildConfig): boolean {
+  return (
+    member.permissions.has(PermissionFlagsBits.ManageChannels) ||
+    (config.ticketRole !== null && member.roles.cache.has(config.ticketRole))
+  );
+}
+
+export async function createTicketChannel(
+  guild: Guild,
+  owner: GuildMember,
+  config: GuildConfig,
+  number: number,
+): Promise<TextChannel> {
+  const category = config.ticketCategory
+    ? guild.channels.cache.get(config.ticketCategory)
+    : undefined;
+  const parent =
+    category?.type === ChannelType.GuildCategory &&
+    category.children.cache.size < MAX_CHANNELS_PER_CATEGORY
+      ? category.id
+      : undefined;
+  const role = config.ticketRole ? guild.roles.cache.get(config.ticketRole) : undefined;
+
+  return guild.channels.create({
+    name: `ticket-${String(number).padStart(4, '0')}`,
+    type: ChannelType.GuildText,
+    parent,
+    reason: `Ticket de ${owner.user.tag}`,
+    permissionOverwrites: [
+      { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+      { id: owner.id, type: OverwriteType.Member, allow: MEMBER_ACCESS },
+      {
+        id: guild.client.user.id,
+        type: OverwriteType.Member,
+        allow: [...MEMBER_ACCESS, PermissionFlagsBits.ManageChannels],
+      },
+      ...(role ? [{ id: role.id, allow: MEMBER_ACCESS }] : []),
+    ],
+  });
+}
+
+/** Montre ou cache le salon aux membres invités (le staff y accède par son rôle). */
+export async function setParticipantsAccess(channel: TextChannel, visible: boolean): Promise<void> {
+  const participants = [...channel.permissionOverwrites.cache.values()].filter(
+    ({ id, type }) => type === OverwriteType.Member && id !== channel.client.user.id,
+  );
+  for (const { id } of participants) {
+    await channel.permissionOverwrites.edit(id, { ViewChannel: visible });
+  }
+}
+
+export function ticketEmbed(subject: string, owner: GuildMember): EmbedBuilder {
+  return new EmbedBuilder()
+    .setColor(Colors.primary)
+    .setTitle('🎫 Nouveau ticket')
+    .setDescription(`**Sujet :** ${subject}\n\nExplique ta demande ici, l'équipe va te répondre.`)
+    .setFooter({ text: `Ouvert par ${owner.user.username}` });
+}
+
+export function assertTextChannel(channel: unknown): asserts channel is TextChannel {
+  const type = (channel as { type?: ChannelType } | null)?.type;
+  if (type !== ChannelType.GuildText) throw new UserError("Ce salon n'est pas un ticket.");
+}

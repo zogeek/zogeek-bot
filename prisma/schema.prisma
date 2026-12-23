@@ -5,8 +5,10 @@
 // Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
 
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  engineType   = "client"
+  moduleFormat = "cjs"
 }
 
 datasource db {
@@ -47,7 +49,8 @@ model User {
 // Items disponibles
 model Item {
   id          String   @id @default(cuid())
-  name        String   @unique
+  guildId     String?  // Serveur propriétaire (vide pour un ancien objet commun)
+  name        String
   description String?
   price       Int
   sellPrice   Int
@@ -57,10 +60,14 @@ model Item {
   // Propriétés spéciales
   usable      Boolean  @default(false)
   tradeable   Boolean  @default(true)
+  available   Boolean  @default(true) // En vente dans la boutique
+  roleId      String?  // Rôle donné par /use
   
   createdAt   DateTime @default(now())
   
   inventory   InventoryItem[]
+
+  @@unique([guildId, name])
 }
 
 enum ItemCategory {
@@ -115,6 +122,10 @@ enum TransactionType {
   TRANSFER_RECEIVE
   GAMBLE_WIN
   GAMBLE_LOSE
+  SELL_SHOP
+  CRIME
+  ROB
+  ADMIN
 }
 
 // Configuration du serveur
@@ -128,16 +139,29 @@ model GuildConfig {
   welcomeChannel  String?
   
   // Système XP
-  xpEnabled       Boolean @default(true)
   xpMin           Int     @default(15)
   xpMax           Int     @default(25)
   xpCooldown      Int     @default(60000)
   
   // Système économie
-  economyEnabled  Boolean @default(true)
   dailyAmount     Int     @default(500)
   workMinAmount   Int     @default(100)
   workMaxAmount   Int     @default(300)
+
+  // Accueil
+  welcomeMessage  String?
+  goodbyeMessage  String?
+  autoRole        String?
+
+  // Tickets
+  ticketCategory  String?
+  ticketRole      String?
+
+  // Sécurité (0 : protection désactivée)
+  verifiedRole      String?
+  raidJoins         Int   @default(0)
+  raidSeconds       Int   @default(10)
+  minAccountAgeDays Int   @default(0)
   
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -160,4 +184,131 @@ enum CooldownType {
   WORK
   CRIME
   ROB
+}
+
+// Modules désactivés par serveur. Sans ligne ici, un module est actif.
+model DisabledModule {
+  guildId   String
+  module    String
+
+  createdAt DateTime @default(now())
+
+  @@id([guildId, module])
+}
+
+// Tâches à exécuter à une date donnée, conservées après un redémarrage
+// (fin de giveaway, fin de bannissement temporaire, rappel...).
+model ScheduledTask {
+  id          String    @id @default(cuid())
+  type        String
+  key         String    // Identifie la tâche au sein de son type
+  guildId     String?
+  payload     Json
+  runAt       DateTime
+
+  // Exécution
+  attempts    Int       @default(0)
+  lockedUntil DateTime?
+  failedAt    DateTime?
+  lastError   String?
+
+  createdAt   DateTime  @default(now())
+
+  @@unique([type, key])
+  @@index([failedAt, runAt])
+}
+
+// Historique de modération. Les utilisateurs sont désignés par leur ID Discord :
+// on peut bannir quelqu'un qui n'a pas de profil sur le serveur.
+model Sanction {
+  id          String       @id @default(cuid())
+  guildId     String
+  userId      String
+  moderatorId String
+  type        SanctionType
+  reason      String?
+  expiresAt   DateTime?    // Fin d'un bannissement temporaire ou d'une exclusion temporaire
+
+  createdAt   DateTime     @default(now())
+
+  @@index([guildId, userId, createdAt(sort: Desc)])
+}
+
+enum SanctionType {
+  WARN
+  TIMEOUT
+  KICK
+  BAN
+  UNBAN
+}
+
+// Rôle donné à partir d'un niveau
+model LevelReward {
+  guildId   String
+  level     Int
+  roleId    String
+
+  @@id([guildId, level])
+}
+
+model Ticket {
+  id        String    @id @default(cuid())
+  guildId   String
+  number    Int       // Numéro affiché, propre au serveur
+  channelId String    @unique
+  ownerId   String
+  subject   String
+  claimedBy String?
+
+  createdAt DateTime  @default(now())
+  closedAt  DateTime?
+  closedBy  String?
+
+  @@unique([guildId, number])
+  @@index([guildId, ownerId])
+}
+
+model Giveaway {
+  id           String    @id @default(cuid())
+  guildId      String
+  channelId    String
+  messageId    String?
+  hostId       String
+  prize        String
+  winnerCount  Int
+  requiredRole String?
+  endsAt       DateTime
+
+  // Résultat
+  winnerIds    String[]
+  drawnAt      DateTime?
+  announcedAt  DateTime?
+
+  createdAt    DateTime  @default(now())
+
+  entries      GiveawayEntry[]
+
+  @@index([guildId, createdAt(sort: Desc)])
+}
+
+model GiveawayEntry {
+  giveawayId String
+  userId     String
+
+  giveaway   Giveaway @relation(fields: [giveawayId], references: [id], onDelete: Cascade)
+
+  @@id([giveawayId, userId])
+}
+
+// Copie des rôles et des salons d'un serveur
+model Backup {
+  id        String   @id @default(cuid())
+  guildId   String
+  automatic Boolean  @default(false)
+  createdBy String?
+  data      Json
+
+  createdAt DateTime @default(now())
+
+  @@index([guildId, createdAt(sort: Desc)])
 }

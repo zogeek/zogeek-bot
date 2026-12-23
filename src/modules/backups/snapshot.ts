@@ -1,0 +1,215 @@
+import {
+  ChannelType,
+  OverwriteType,
+  PermissionFlagsBits,
+  PermissionsBitField,
+  type Guild,
+  type GuildChannelCreateOptions,
+} from 'discord.js';
+import { z } from 'zod';
+
+import { logger } from '../../core/logger';
+
+const SAVED_TYPES = [
+  ChannelType.GuildCategory,
+  ChannelType.GuildText,
+  ChannelType.GuildVoice,
+  ChannelType.GuildAnnouncement,
+  ChannelType.GuildForum,
+  ChannelType.GuildStageVoice,
+] as const;
+
+const permissions = z.string().regex(/^\d+$/);
+
+export const snapshotSchema = z.object({
+  roles: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      color: z.number(),
+      hoist: z.boolean(),
+      mentionable: z.boolean(),
+      permissions,
+    }),
+  ),
+  channels: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      type: z.literal(SAVED_TYPES),
+      parentId: z.string().nullable(),
+      topic: z.string().nullable(),
+      nsfw: z.boolean(),
+      slowmode: z.number(),
+      userLimit: z.number(),
+      overwrites: z.array(
+        z.object({
+          id: z.string(),
+          type: z.enum(OverwriteType),
+          allow: permissions,
+          deny: permissions,
+        }),
+      ),
+    }),
+  ),
+});
+export type Snapshot = z.infer<typeof snapshotSchema>;
+type SavedChannel = Snapshot['channels'][number];
+
+/** Copie les rôles et les salons. Les messages et les membres ne sont pas sauvegardés. */
+export function takeSnapshot(guild: Guild, ignoredChannels: ReadonlySet<string>): Snapshot {
+  const roles = [...guild.roles.cache.values()]
+    // Les rôles gérés appartiennent à un bot ou aux boosts : impossible de les recréer.
+    .filter((role) => role.id !== guild.id && !role.managed)
+    .sort((a, b) => b.position - a.position)
+    .map((role) => ({
+      id: role.id,
+      name: role.name,
+      color: role.colors.primaryColor,
+      hoist: role.hoist,
+      mentionable: role.mentionable,
+      permissions: role.permissions.bitfield.toString(),
+    }));
+
+  const channels: SavedChannel[] = [];
+  for (const channel of guild.channels.cache.values()) {
+    if (channel.isThread() || ignoredChannels.has(channel.id)) continue;
+    const type = SAVED_TYPES.find((saved) => saved === channel.type);
+    if (type === undefined) continue;
+    channels.push({
+      id: channel.id,
+      name: channel.name,
+      type,
+      parentId: channel.parentId,
+      topic: 'topic' in channel ? channel.topic : null,
+      nsfw: 'nsfw' in channel ? channel.nsfw : false,
+      slowmode: 'rateLimitPerUser' in channel ? (channel.rateLimitPerUser ?? 0) : 0,
+      userLimit: 'userLimit' in channel ? channel.userLimit : 0,
+      overwrites: [...channel.permissionOverwrites.cache.values()].map((overwrite) => ({
+        id: overwrite.id,
+        type: overwrite.type,
+        allow: overwrite.allow.bitfield.toString(),
+        deny: overwrite.deny.bitfield.toString(),
+      })),
+    });
+  }
+  return { roles, channels };
+}
+
+/** Ce qui manque sur le serveur. Un élément renommé garde son ID : il ne manque pas. */
+export function findMissing(guild: Guild, snapshot: Snapshot) {
+  const roleIds = new Map<string, string>([[guild.id, guild.id]]);
+  const roles = snapshot.roles.filter((saved) => {
+    const existing =
+      guild.roles.cache.get(saved.id) ??
+      guild.roles.cache.find((role) => role.name === saved.name && !role.managed);
+    if (existing) roleIds.set(saved.id, existing.id);
+    return !existing;
+  });
+
+  const savedNames = new Map(snapshot.channels.map((channel) => [channel.id, channel.name]));
+  const channelIds = new Map<string, string>();
+  const channels = snapshot.channels.filter((saved) => {
+    const parentName = saved.parentId ? savedNames.get(saved.parentId) : undefined;
+    const existing =
+      guild.channels.cache.get(saved.id) ??
+      guild.channels.cache.find(
+        (channel) =>
+          channel.name === saved.name &&
+          channel.type === saved.type &&
+          channel.parent?.name === parentName,
+      );
+    if (existing) channelIds.set(saved.id, existing.id);
+    return !existing;
+  });
+  return { roles, channels, roleIds, channelIds };
+}
+
+/** Recrée ce qui manque. Ne supprime et ne modifie jamais l'existant. */
+export async function restoreSnapshot(
+  guild: Guild,
+  snapshot: Snapshot,
+): Promise<{ roles: number; channels: number; failed: number }> {
+  const missing = findMissing(guild, snapshot);
+  const { roleIds, channelIds } = missing;
+  const result = { roles: 0, channels: 0, failed: 0 };
+  const reason = "Restauration d'une sauvegarde";
+
+  // Le bot ne peut pas donner une permission qu'il n'a pas lui-même.
+  const own = guild.members.me?.permissions ?? new PermissionsBitField();
+  const allowed = (bits: string) =>
+    own.has(PermissionFlagsBits.Administrator) ? BigInt(bits) : BigInt(bits) & own.bitfield;
+
+  const attempt = async (name: string, create: () => Promise<void>) => {
+    try {
+      await create();
+    } catch (error) {
+      result.failed++;
+      logger.warn({ err: error, guildId: guild.id, name }, 'Élément non restauré');
+    }
+  };
+
+  // Un nouveau rôle arrive tout en bas : créer du plus haut au plus bas garde l'ordre.
+  for (const role of missing.roles) {
+    await attempt(role.name, async () => {
+      const created = await guild.roles.create({
+        name: role.name,
+        colors: { primaryColor: role.color },
+        hoist: role.hoist,
+        mentionable: role.mentionable,
+        permissions: allowed(role.permissions),
+        reason,
+      });
+      roleIds.set(role.id, created.id);
+      result.roles++;
+    });
+  }
+
+  // Les catégories d'abord : les autres salons s'y rangent.
+  const ordered = [...missing.channels].sort(
+    (a, b) =>
+      Number(b.type === ChannelType.GuildCategory) - Number(a.type === ChannelType.GuildCategory),
+  );
+  for (const channel of ordered) {
+    await attempt(channel.name, async () => {
+      const created = await guild.channels.create(
+        channelOptions(guild, channel, { roleIds, channelIds, allowed, reason }),
+      );
+      channelIds.set(channel.id, created.id);
+      result.channels++;
+    });
+  }
+  return result;
+}
+
+function channelOptions(
+  guild: Guild,
+  channel: SavedChannel,
+  context: {
+    roleIds: ReadonlyMap<string, string>;
+    channelIds: ReadonlyMap<string, string>;
+    allowed: (bits: string) => bigint;
+    reason: string;
+  },
+): GuildChannelCreateOptions {
+  const { roleIds, channelIds, allowed, reason } = context;
+  const overwrites = channel.overwrites.flatMap(({ id, type, allow, deny }) => {
+    const target =
+      type === OverwriteType.Role ? roleIds.get(id) : guild.members.cache.has(id) ? id : undefined;
+    if (target) return [{ id: target, type, allow: allowed(allow), deny: allowed(deny) }];
+    return [];
+  });
+  const isVoice =
+    channel.type === ChannelType.GuildVoice || channel.type === ChannelType.GuildStageVoice;
+  const isCategory = channel.type === ChannelType.GuildCategory;
+  return {
+    name: channel.name,
+    type: channel.type,
+    parent: channel.parentId ? channelIds.get(channel.parentId) : undefined,
+    permissionOverwrites: overwrites,
+    reason,
+    ...(!isCategory && { nsfw: channel.nsfw, rateLimitPerUser: channel.slowmode }),
+    ...(!isCategory && !isVoice && { topic: channel.topic ?? undefined }),
+    ...(isVoice && { userLimit: channel.userLimit }),
+  };
+}

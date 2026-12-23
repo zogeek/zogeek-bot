@@ -1,0 +1,10 @@
+# Tout est exclu sauf ce dont l'image a besoin : .env ne peut pas s'y retrouver.
+*
+!package.json
+!package-lock.json
+!prisma.config.ts
+!prisma
+!tsconfig.json
+!tsconfig.build.json
+!src
+src/generated

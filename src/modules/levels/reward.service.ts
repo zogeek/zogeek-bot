@@ -1,0 +1,47 @@
+import type { GuildMember } from 'discord.js';
+
+import { UserError } from '../../core/errors';
+import { logger } from '../../core/logger';
+import { prisma } from '../../database/client';
+import type { LevelReward } from '../../generated/prisma/client';
+import { roleProblem } from '../../lib/roles';
+
+export const MAX_REWARDS = 25;
+
+export function getRewards(guildId: string): Promise<LevelReward[]> {
+  return prisma.levelReward.findMany({ where: { guildId }, orderBy: { level: 'asc' } });
+}
+
+export async function setReward(guildId: string, level: number, roleId: string): Promise<void> {
+  const others = await prisma.levelReward.count({ where: { guildId, level: { not: level } } });
+  if (others >= MAX_REWARDS) {
+    throw new UserError(`Un serveur est limité à ${MAX_REWARDS} récompenses.`);
+  }
+  await prisma.levelReward.upsert({
+    where: { guildId_level: { guildId, level } },
+    create: { guildId, level, roleId },
+    update: { roleId },
+  });
+}
+
+export async function removeReward(guildId: string, level: number): Promise<void> {
+  const { count } = await prisma.levelReward.deleteMany({ where: { guildId, level } });
+  if (count === 0) throw new UserError(`Il n'y a pas de récompense au niveau ${level}.`);
+}
+
+/** Donne au membre tous les rôles mérités à ce niveau qu'il n'a pas encore. */
+export async function giveRewards(member: GuildMember, level: number): Promise<void> {
+  const rewards = await prisma.levelReward.findMany({
+    where: { guildId: member.guild.id, level: { lte: level } },
+  });
+  const missing = rewards
+    .map((reward) => member.guild.roles.cache.get(reward.roleId))
+    .filter((role) => role !== undefined)
+    .filter((role) => !member.roles.cache.has(role.id) && roleProblem(role) === null);
+  if (missing.length === 0) return;
+  try {
+    await member.roles.add(missing, `Niveau ${level}`);
+  } catch (error) {
+    logger.warn({ err: error, guildId: member.guild.id }, 'Récompense de niveau non donnée');
+  }
+}

@@ -1,0 +1,81 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { UserError } from '../src/core/errors';
+import { prisma } from '../src/database/client';
+import {
+  claimTicket,
+  closeTicket,
+  forgetChannel,
+  openTicket,
+  reopenTicket,
+} from '../src/modules/tickets/ticket.service';
+import { race, snowflake } from './helpers';
+
+function setup() {
+  const guildId = snowflake();
+  const deleted = vi.fn(() => Promise.resolve());
+  const createChannel = vi.fn((_number: number) =>
+    Promise.resolve({ id: snowflake(), delete: deleted }),
+  );
+  const open = (ownerId: string, channelExists = true) =>
+    openTicket({
+      guildId,
+      ownerId,
+      subject: 'aide',
+      channelExists: () => channelExists,
+      createChannel,
+    });
+  return { guildId, open, createChannel, deleted };
+}
+
+describe('tickets', () => {
+  it("n'ouvre qu'un ticket par membre, même en cliquant plusieurs fois", async () => {
+    const { open, createChannel } = setup();
+    const ownerId = snowflake();
+    expect(await race(8, () => open(ownerId))).toBe(1);
+    expect(createChannel).toHaveBeenCalledOnce();
+  });
+
+  it('numérote sans doublon des ouvertures simultanées', async () => {
+    const { open } = setup();
+    const tickets = await Promise.all(Array.from({ length: 6 }, () => open(snowflake())));
+    expect(tickets.map((ticket) => ticket.number).sort()).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('laisse rouvrir un ticket quand le salon a disparu', async () => {
+    const { open } = setup();
+    const [a, b] = [snowflake(), snowflake()];
+    await open(a);
+    expect((await open(a, false)).number).toBe(2);
+
+    const ticket = await open(b);
+    await forgetChannel(ticket.channelId);
+    expect((await open(b)).number).toBe(4);
+  });
+
+  it("supprime le salon si l'enregistrement échoue", async () => {
+    const { open, createChannel, deleted } = setup();
+    const { channelId } = await open(snowflake());
+    createChannel.mockResolvedValueOnce({ id: channelId, delete: deleted });
+    await expect(open(snowflake())).rejects.toThrow();
+    expect(deleted).toHaveBeenCalledOnce();
+  });
+
+  it('ferme, prend en charge et rouvre une seule fois', async () => {
+    const { open } = setup();
+    const ticket = await open(snowflake());
+    const ok = () => Promise.resolve();
+    expect(await race(5, () => claimTicket(ticket, snowflake()))).toBe(1);
+
+    await expect(
+      closeTicket(ticket, 'x', () => Promise.reject(new Error('Discord'))),
+    ).rejects.toThrow('Discord');
+    expect(await race(5, () => closeTicket(ticket, 'x', ok))).toBe(1);
+    await expect(claimTicket(ticket, 'y')).rejects.toThrow(UserError);
+    expect(await race(5, () => reopenTicket(ticket, ok))).toBe(1);
+    expect(await prisma.ticket.findUnique({ where: { id: ticket.id } })).toMatchObject({
+      closedAt: null,
+      closedBy: null,
+    });
+  });
+});

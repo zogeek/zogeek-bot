@@ -1,0 +1,65 @@
+import { EmbedBuilder, GatewayIntentBits, TimestampStyles, time } from 'discord.js';
+
+import { defineEvent, type BotModule } from '../../core/module';
+import { Colors } from '../../lib/colors';
+import { describeEntry } from './audit-entry';
+import { describeDeletedMessage } from './deleted-message';
+import { LOGS_MODULE, sendLog } from './log.service';
+
+export const logsModule: BotModule = {
+  name: LOGS_MODULE,
+  label: 'Journal',
+  emoji: '📜',
+  description: 'Journal du serveur dans un salon (`/config logs`)',
+  // GuildModeration : journal d'audit. MessageContent : texte des messages supprimés.
+  intents: [
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildModeration,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+  ],
+  events: [
+    defineEvent({
+      // Discord ne l'envoie que si le bot a la permission « Voir les logs du serveur ».
+      event: 'guildAuditLogEntryCreate',
+      async execute(entry, guild) {
+        const embed = describeEntry(entry, guild.client.user.id);
+        if (embed) await sendLog(guild, embed);
+      },
+    }),
+    defineEvent({
+      event: 'guildMemberAdd',
+      async execute(member) {
+        await sendLog(
+          member.guild,
+          new EmbedBuilder()
+            .setColor(Colors.success)
+            .setTitle('📥 Arrivée')
+            .setDescription(
+              `${member} (\`${member.id}\`)\nCompte créé ${time(member.user.createdAt, TimestampStyles.RelativeTime)}`,
+            ),
+        );
+      },
+    }),
+    defineEvent({
+      event: 'guildMemberRemove',
+      async execute(member) {
+        await sendLog(
+          member.guild,
+          new EmbedBuilder()
+            .setColor(Colors.danger)
+            .setTitle('📤 Départ')
+            .setDescription(`${member} (\`${member.id}\`)`),
+        );
+      },
+    }),
+    defineEvent({
+      event: 'messageDelete',
+      async execute(message) {
+        // Un message trop ancien n'est pas en mémoire : son auteur est inconnu.
+        if (!message.inGuild() || message.partial || message.author.bot) return;
+        await sendLog(message.guild, describeDeletedMessage(message));
+      },
+    }),
+  ],
+};

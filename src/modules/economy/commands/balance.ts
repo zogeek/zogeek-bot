@@ -1,0 +1,37 @@
+import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
+
+import type { Command } from '../../../core/module';
+import { getOrCreateUser } from '../../../database/users';
+import { Colors } from '../../../lib/colors';
+import { formatCoins } from '../../../lib/format';
+
+export const balance: Command = {
+  data: new SlashCommandBuilder()
+    .setName('balance')
+    .setDescription('Affiche ton solde')
+    .addUserOption((option) =>
+      option.setName('user').setDescription("Voir le solde d'un autre utilisateur"),
+    ),
+
+  async execute(interaction) {
+    const target = interaction.options.getUser('user') ?? interaction.user;
+    const user = await getOrCreateUser(target.id, interaction.guildId);
+
+    const embed = new EmbedBuilder()
+      .setColor(Colors.gold)
+      .setTitle(`💰 Solde de ${target.username}`)
+      .setThumbnail(target.displayAvatarURL())
+      .addFields(
+        { name: '💵 Portefeuille', value: formatCoins(user.coins), inline: true },
+        {
+          name: '🏦 Banque',
+          value: `${formatCoins(user.bank)} / ${formatCoins(user.bankLimit)}`,
+          inline: true,
+        },
+        { name: '💎 Total', value: formatCoins(user.coins + user.bank), inline: true },
+      )
+      .setTimestamp();
+
+    await interaction.reply({ embeds: [embed] });
+  },
+};

@@ -1,0 +1,87 @@
+# zogeek-bot
+
+Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
+
+## Fonctionnalités
+
+| Module            | Commandes                                                                                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🔧 Utilitaires    | `/help` `/ping` `/serverinfo` `/userinfo` `/avatar` `/poll` `/reminder`                                                                                                               |
+| 💰 Économie       | `/balance` `/daily` `/work` `/deposit` `/withdraw` `/transfer` `/history` `/richest` `/shop` `/buy` `/sell` `/use` `/inventory` `/coinflip` `/slots` `/crime` `/rob` `/item` `/coins` |
+| 📈 Niveaux        | `/rank` `/leaderboard` `/rewards`                                                                                                                                                     |
+| 🎉 Giveaways      | `/giveaway`                                                                                                                                                                           |
+| 🎫 Tickets        | `/ticket` `/tickets`                                                                                                                                                                  |
+| 👋 Accueil        | `/welcome`                                                                                                                                                                            |
+| 🎭 Rôles          | `/roles`                                                                                                                                                                              |
+| 🛡️ Modération     | `/warn` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                                           |
+| 🔐 Sécurité       | `/security`                                                                                                                                                                           |
+| 📜 Journal        | `/config logs`                                                                                                                                                                        |
+| 💾 Sauvegardes    | `/backup`                                                                                                                                                                             |
+| ⚙️ Administration | `/config` `/modules`                                                                                                                                                                  |
+
+Chaque module, sauf Utilitaires et Administration, se désactive par serveur avec `/modules`.
+
+## Installation
+
+Il faut Node.js 22 ou plus, et Docker pour la base locale.
+
+```bash
+cp .env.example .env     # puis remplir les valeurs
+docker compose up -d     # PostgreSQL local, port 5433
+npm install
+npm run db:migrate       # crée ou met à jour les tables
+npm run deploy           # enregistre les commandes sur le serveur GUILD_ID
+npm run dev
+```
+
+Dans le [portail développeur Discord](https://discord.com/developers/applications), activer **Server Members Intent** et **Message Content Intent** (onglet _Bot_). Sans eux, le bot ne peut pas se connecter.
+
+Permissions à donner au bot : gérer le serveur, les rôles, les salons et les messages, bannir, expulser, exclure temporairement, voir les logs du serveur, voir les salons, envoyer des messages, intégrer des liens, joindre des fichiers, lire l'historique. Son rôle doit être placé au-dessus de ceux qu'il gère.
+
+### Premiers réglages
+
+1. `/config logs` pour le journal, `/welcome message` pour la bienvenue.
+2. `/tickets settings`, puis `/tickets panel` dans le salon d'aide.
+3. `/security filter` et `/security antiraid`. Rien n'est activé par défaut.
+4. `/item set` pour remplir la boutique, `/rewards set` pour les rôles de niveau.
+
+### Base créée avant les migrations
+
+Si la base contient déjà les tables de l'ancienne version, faire une sauvegarde, puis lancer une seule fois :
+
+```bash
+npx prisma migrate resolve --applied 0_init
+npm run db:migrate
+```
+
+## Commandes utiles
+
+| Commande                | Effet                                                   |
+| ----------------------- | ------------------------------------------------------- |
+| `npm run dev:watch`     | Lance le bot et le redémarre à chaque modification      |
+| `npm run check`         | Vérifie les types, ESLint et le formatage               |
+| `npm test`              | Lance les tests, sur une base séparée (`zogeek_test`)   |
+| `npm run deploy:global` | Déploie les commandes sur tous les serveurs             |
+| `npm run build`         | Compile dans `dist/`, à lancer ensuite avec `npm start` |
+
+## Mise en production
+
+Avec Docker, sur un serveur où `.env` est rempli (`DATABASE_URL` y est ignorée) :
+
+```bash
+docker compose -f compose.prod.yaml up -d --build                               # lance ou met à jour
+docker compose -f compose.prod.yaml run --rm bot node dist/deploy-commands.js   # si une commande a changé
+docker compose -f compose.prod.yaml logs -f bot
+```
+
+Les migrations s'appliquent toutes seules avant le démarrage du bot. Sauvegarder la base avant chaque mise à jour :
+
+```bash
+docker compose -f compose.prod.yaml exec -T postgres pg_dump -U zogeek -Fc zogeek_bot > "zogeek-$(date +%F).dump"
+```
+
+Ne lancer qu'une seule instance du bot par token : arrêter `npm run dev` avant de démarrer la production, ou utiliser une deuxième application Discord pour le développement.
+
+### Données personnelles
+
+Le bot lit les messages. Le texte d'un message supprimé et l'archive d'un ticket sont envoyés dans le salon du journal : le réserver à l'équipe. Rien de tout cela n'est enregistré dans la base.

@@ -1,0 +1,203 @@
+import { DiscordAPIError, type ChatInputCommandInteraction, type Client } from 'discord.js';
+import { describe, expect, it, vi } from 'vitest';
+
+import { UserError } from '../src/core/errors';
+import { Scheduler } from '../src/core/scheduler';
+import { prisma } from '../src/database/client';
+import { SanctionType } from '../src/generated/prisma/client';
+import { DAY_MS, parseDuration } from '../src/lib/duration';
+import { ban } from '../src/modules/moderation/commands/ban';
+import { unban } from '../src/modules/moderation/commands/unban';
+import { applySanction, getSanctions } from '../src/modules/moderation/sanction.service';
+import { unbanKey, unbanTask } from '../src/modules/moderation/unban.task';
+import { snowflake } from './helpers';
+
+const unknownBan = () =>
+  new DiscordAPIError({ code: 10026, message: 'Unknown Ban' }, 10026, 404, 'DELETE', '', {});
+const findTask = (guildId: string, userId: string) =>
+  prisma.scheduledTask.findUnique({
+    where: { type_key: { type: unbanTask.type, key: unbanKey(guildId, userId) } },
+  });
+const newBan = (expiresAt?: Date) => ({
+  guildId: snowflake(),
+  userId: snowflake(),
+  moderatorId: snowflake(),
+  type: SanctionType.BAN,
+  reason: 'spam',
+  expiresAt,
+});
+const later = () => new Date(Date.now() + DAY_MS);
+
+/** Imite un modérateur de rang 5 qui vise un membre de rang `targetRank`. */
+function fakeInteraction(
+  options: { targetRank?: number; targetId?: string; bannable?: boolean; duree?: string } = {},
+) {
+  const { targetRank, targetId = snowflake(), bannable = true, duree = null } = options;
+  const role = (position: number) => ({
+    highest: {
+      position,
+      comparePositionTo: (other: { position: number }) => position - other.position,
+    },
+  });
+  const fake = {
+    guildId: snowflake(),
+    user: { id: snowflake(), tag: 'modo' },
+    member: { roles: role(5) },
+    client: { user: { id: snowflake() } },
+    guild: {
+      ownerId: snowflake(),
+      bans: {
+        create: vi.fn(() => Promise.resolve()),
+        remove: vi.fn(() => Promise.resolve()),
+      },
+    },
+    options: {
+      getUser: () => ({ id: targetId, username: 'cible' }),
+      getMember: () =>
+        targetRank === undefined
+          ? null
+          : {
+              id: targetId,
+              roles: role(targetRank),
+              bannable,
+              user: { bot: false },
+              guild: { name: 'Serveur' },
+              send: () => Promise.reject(new Error('Messages privés fermés')),
+            },
+      getString: (name: string) => (name === 'duration' ? duree : null),
+    },
+    deferReply: vi.fn(() => Promise.resolve()),
+    editReply: vi.fn(() => Promise.resolve()),
+  };
+  return {
+    fake,
+    targetId,
+    interaction: fake as unknown as ChatInputCommandInteraction<'cached'>,
+  };
+}
+
+describe('sanctions', () => {
+  it('programme le débannissement, puis l’annule si le bannissement devient définitif', async () => {
+    const temporary = newBan(later());
+    const { guildId, userId } = temporary;
+    await applySanction(temporary);
+    expect((await findTask(guildId, userId))?.runAt).toEqual(temporary.expiresAt);
+
+    await applySanction({ ...temporary, expiresAt: undefined });
+    expect(await findTask(guildId, userId)).toBeNull();
+    expect((await getSanctions(guildId, userId)).total).toBe(2);
+  });
+
+  it("n'enregistre rien si Discord refuse, et garde l'ancien débannissement", async () => {
+    const temporary = newBan(later());
+    const { guildId, userId } = temporary;
+    await applySanction(temporary);
+
+    const refused = applySanction({ ...temporary, expiresAt: undefined }, () =>
+      Promise.reject(new Error('Missing Permissions')),
+    );
+    await expect(refused).rejects.toThrow('Missing Permissions');
+    expect(await findTask(guildId, userId)).not.toBeNull();
+    expect((await getSanctions(guildId, userId)).total).toBe(1);
+  });
+
+  it('garde une seule tâche pour des bannissements simultanés', async () => {
+    const temporary = newBan(later());
+    const { guildId, userId } = temporary;
+    await Promise.all(Array.from({ length: 5 }, () => applySanction(temporary)));
+    expect(await prisma.scheduledTask.count({ where: { guildId } })).toBe(1);
+    expect((await getSanctions(guildId, userId, 3)).sanctions).toHaveLength(3);
+  });
+});
+
+describe('fin du bannissement temporaire', () => {
+  const run = (remove: () => Promise<unknown>) =>
+    unbanTask.run(
+      { userId: snowflake() },
+      {
+        client: {
+          guilds: { fetch: () => Promise.resolve({ bans: { remove } }) },
+        } as unknown as Client<true>,
+        guildId: snowflake(),
+        attempt: 1,
+      },
+    );
+
+  it('accepte un membre déjà débanni, mais signale les autres erreurs', async () => {
+    await expect(run(() => Promise.reject(unknownBan()))).resolves.toBeUndefined();
+    await expect(run(() => Promise.reject(new Error('panne')))).rejects.toThrow('panne');
+  });
+
+  it('débannit à échéance par le planificateur', async () => {
+    const expired = newBan(new Date(Date.now() - 1000));
+    await applySanction(expired);
+    // Type propre à ce test : ne pas exécuter les tâches des autres fichiers de test.
+    const type = `test.${expired.guildId}`;
+    await prisma.scheduledTask.updateMany({ where: { guildId: expired.guildId }, data: { type } });
+    const remove = vi.fn(() => Promise.resolve());
+    const client = {
+      guilds: { fetch: () => Promise.resolve({ bans: { remove } }) },
+    } as unknown as Client<true>;
+
+    await new Scheduler(client, new Map([[type, unbanTask]]), []).runDueTasks();
+    expect(remove).toHaveBeenCalledWith(expired.userId, expect.any(String));
+    expect(await prisma.scheduledTask.count({ where: { type } })).toBe(0);
+  });
+});
+
+describe('/ban et /unban', () => {
+  it('bannit un membre de rang inférieur ou un utilisateur absent du serveur', async () => {
+    for (const targetRank of [4, undefined]) {
+      const { fake, targetId, interaction } = fakeInteraction({ targetRank, duree: '7j' });
+      await ban.execute(interaction);
+      expect(fake.guild.bans.create).toHaveBeenCalledWith(targetId, {
+        reason: expect.any(String) as string,
+      });
+      expect(await findTask(fake.guildId, targetId)).not.toBeNull();
+    }
+  });
+
+  it('refuse un rang égal ou supérieur, un rôle trop haut pour le bot et une durée invalide', async () => {
+    for (const options of [
+      { targetRank: 5 },
+      { targetRank: 6 },
+      { targetRank: 4, bannable: false },
+      { targetRank: 4, duree: 'demain' },
+      { targetRank: 4, duree: '5s' },
+      { targetRank: 4, duree: '366j' },
+    ]) {
+      const { fake, targetId, interaction } = fakeInteraction(options);
+      await expect(ban.execute(interaction)).rejects.toThrow(UserError);
+      expect(fake.guild.bans.create).not.toHaveBeenCalled();
+      expect((await getSanctions(fake.guildId, targetId)).total).toBe(0);
+    }
+  });
+
+  it('refuse de viser soi-même, le bot ou le propriétaire', async () => {
+    for (const pick of ['user', 'bot', 'owner'] as const) {
+      const { fake, interaction } = fakeInteraction();
+      const id = { user: fake.user.id, bot: fake.client.user.id, owner: fake.guild.ownerId }[pick];
+      fake.options.getUser = () => ({ id, username: 'cible' });
+      await expect(ban.execute(interaction)).rejects.toThrow(UserError);
+      expect(fake.guild.bans.create).not.toHaveBeenCalled();
+    }
+  });
+
+  it("explique qu'un utilisateur n'est pas banni, sans remplir l'historique", async () => {
+    const { fake, targetId, interaction } = fakeInteraction();
+    fake.guild.bans.remove.mockRejectedValueOnce(unknownBan());
+    await expect(unban.execute(interaction)).rejects.toThrow("n'est pas banni");
+    expect((await getSanctions(fake.guildId, targetId)).total).toBe(0);
+  });
+});
+
+describe('parseDuration', () => {
+  it('lit les durées et refuse le reste', () => {
+    expect(parseDuration('30m')).toBe(30 * 60_000);
+    expect(parseDuration('1j 12H')).toBe(1.5 * DAY_MS);
+    expect(parseDuration('7d')).toBe(7 * DAY_MS);
+    for (const text of ['', '10', 'h', '-5m', '1.5h', '2 semaines']) {
+      expect(parseDuration(text)).toBeNull();
+    }
+  });
+});

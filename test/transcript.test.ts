@@ -1,0 +1,142 @@
+import {
+  ChannelType,
+  Collection,
+  type AttachmentBuilder,
+  type ButtonInteraction,
+  type Message,
+} from 'discord.js';
+import { describe, expect, it, vi } from 'vitest';
+
+import { setModuleEnabled, updateGuildConfig } from '../src/core/guild-settings';
+import { prisma } from '../src/database/client';
+import { describeDeletedMessage } from '../src/modules/logs/deleted-message';
+import { ticketComponents } from '../src/modules/tickets/components';
+import { snowflake } from './helpers';
+
+const fakeMessage = (id: number, content: string) => ({
+  id: String(id),
+  content,
+  createdAt: new Date(Date.UTC(2026, 0, 1, 12, 0)),
+  author: { username: 'membre' },
+  embeds: [],
+  attachments: new Collection([['1', { name: 'capture.png' }]]),
+});
+
+/** Ticket fermé de `count` messages, avec un journal où le bot peut écrire ou non. */
+async function setup(count: number, canSend = true) {
+  const [guildId, channelId, logId] = [snowflake(), snowflake(), snowflake()];
+  await updateGuildConfig(guildId, { logsChannel: logId });
+  await prisma.ticket.create({
+    data: { guildId, channelId, number: 1, ownerId: '1', subject: 'aide', closedAt: new Date() },
+  });
+  const all = Array.from({ length: count }, (_, i) => fakeMessage(i + 1, `message ${i + 1}`));
+  // Comme Discord : du plus récent au plus ancien.
+  const fetch = vi.fn(({ limit, before }: { limit: number; before?: string }) => {
+    const older = all.filter(({ id }) => !before || Number(id) < Number(before));
+    return Promise.resolve(
+      new Collection(
+        older
+          .reverse()
+          .slice(0, limit)
+          .map((message) => [message.id, message]),
+      ),
+    );
+  });
+  const send = vi.fn((_message: { files: AttachmentBuilder[] }) => Promise.resolve());
+  const guild = { id: guildId, members: { me: {} }, channels: { cache: new Map() } };
+  guild.channels.cache.set(logId, {
+    guild,
+    send,
+    isSendable: () => true,
+    permissionsFor: () => ({ has: () => canSend }),
+  });
+  const channel = {
+    id: channelId,
+    name: 'ticket-0001',
+    type: ChannelType.GuildText,
+    guild,
+    messages: { fetch },
+    delete: vi.fn(() => Promise.resolve()),
+  };
+  const interaction = {
+    guildId,
+    channel,
+    user: { tag: 'modo' },
+    member: { permissions: { has: () => true } },
+    deferUpdate: () => Promise.resolve(),
+  } as unknown as ButtonInteraction<'cached'>;
+  const button = ticketComponents.find(({ id }) => id === 'delete');
+  if (button?.kind !== 'button') throw new Error('Bouton introuvable');
+  return { guildId, channel, send, remove: () => button.execute(interaction, []) };
+}
+
+describe('archive des tickets', () => {
+  it('envoie tous les messages dans le bon ordre avant de supprimer le salon', async () => {
+    const { channel, send, remove } = await setup(250);
+    await remove();
+    const file = send.mock.calls[0]?.[0].files[0]?.attachment as Buffer;
+    const lines = file.toString('utf8').split('\n');
+    expect(lines.filter((line) => line.includes('membre'))).toHaveLength(250);
+    expect(lines[0]).toBe('[2026-01-01 12:00 UTC] membre : message 1');
+    expect(lines.at(-2)).toContain('message 250');
+    expect(lines.at(-1)).toBe('[fichier : capture.png]');
+    expect(send.mock.invocationCallOrder[0]).toBeLessThan(
+      channel.delete.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("garde les 2000 derniers messages d'un long ticket", async () => {
+    const { send, remove } = await setup(2100);
+    await remove();
+    const text = (send.mock.calls[0]?.[0].files[0]?.attachment as Buffer).toString('utf8');
+    expect(text).toContain('seuls les 2000 derniers');
+    expect(text).not.toContain('message 100\n');
+    expect(text).toContain('message 101\n');
+  });
+
+  it("garde le salon si l'archive ne peut pas être envoyée", async () => {
+    const refused = await setup(1, false);
+    await expect(refused.remove()).rejects.toThrow('Je ne peux pas écrire');
+    expect(refused.channel.delete).not.toHaveBeenCalled();
+
+    const failing = await setup(1);
+    failing.send.mockRejectedValueOnce(new Error('panne'));
+    await expect(failing.remove()).rejects.toThrow('panne');
+    expect(failing.channel.delete).not.toHaveBeenCalled();
+    // L'échec ne bloque pas un nouvel essai.
+    await failing.remove();
+    expect(failing.channel.delete).toHaveBeenCalledOnce();
+  });
+
+  it('ignore un double clic', async () => {
+    const { channel, send, remove } = await setup(1);
+    const results = await Promise.allSettled([remove(), remove()]);
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(send).toHaveBeenCalledOnce();
+    expect(channel.delete).toHaveBeenCalledOnce();
+  });
+
+  it('supprime sans archive si le journal est désactivé', async () => {
+    const { guildId, channel, send, remove } = await setup(1);
+    await setModuleEnabled(guildId, 'logs', false);
+    await remove();
+    expect(send).not.toHaveBeenCalled();
+    expect(channel.delete).toHaveBeenCalledOnce();
+  });
+});
+
+describe('message supprimé', () => {
+  it('montre le texte et les fichiers, sous les limites de Discord', () => {
+    const message = {
+      content: 'x'.repeat(4000),
+      author: '<@1>',
+      channel: '<#2>',
+      attachments: new Collection(
+        Array.from({ length: 10 }, (_, i) => [String(i), { name: 'f'.repeat(200) }]),
+      ),
+    } as unknown as Message<true>;
+    const embed = describeDeletedMessage(message).toJSON();
+    expect(embed.description).toContain('xxx');
+    expect(embed.fields).toHaveLength(1);
+  });
+});

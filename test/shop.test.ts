@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+
+import { UserError } from '../src/core/errors';
+import { prisma } from '../src/database/client';
+import { ItemCategory } from '../src/generated/prisma/client';
+import { slotsPayout } from '../src/modules/economy/commands/slots';
+import { getRichest } from '../src/modules/economy/economy.service';
+import { commitCrime, rob, settleBet } from '../src/modules/economy/game.service';
+import { getItemQuantity } from '../src/modules/economy/item.service';
+import {
+  buyItem,
+  getShop,
+  saveItem,
+  sellItem,
+  useItem,
+  withdrawItem,
+} from '../src/modules/economy/shop.service';
+import { createUser, findUser, race, snowflake } from './helpers';
+
+const input = {
+  name: 'Épée',
+  description: null,
+  emoji: null,
+  price: 30,
+  sellPrice: 10,
+  category: ItemCategory.COLLECTIBLE,
+  roleId: null as string | null,
+};
+
+describe('boutique', () => {
+  it("n'achète pas à crédit et ne vend pas deux fois le même objet", async () => {
+    const guildId = snowflake();
+    const { userId, id } = await createUser(guildId, { coins: 100 });
+    const item = await saveItem(guildId, input);
+
+    expect(await race(10, () => buyItem(userId, guildId, item.id, 1))).toBe(3);
+    expect((await findUser(guildId, userId)).coins).toBe(10);
+    expect(await race(10, () => sellItem(userId, guildId, item.id, 1))).toBe(3);
+    expect((await findUser(guildId, userId)).coins).toBe(40);
+    expect(await getItemQuantity(userId, guildId, item.id)).toBe(0);
+    const sum = await prisma.transaction.aggregate({
+      where: { userId: id },
+      _sum: { amount: true },
+    });
+    expect(sum._sum.amount).toBe(-60);
+  });
+
+  it("refuse l'objet d'un autre serveur ou retiré de la vente", async () => {
+    const [guildId, other] = [snowflake(), snowflake()];
+    const { userId } = await createUser(guildId, { coins: 100 });
+    const foreign = await saveItem(other, input);
+    await expect(buyItem(userId, guildId, foreign.id, 1)).rejects.toThrow(UserError);
+
+    const item = await saveItem(guildId, input);
+    await withdrawItem(guildId, item.id);
+    await expect(buyItem(userId, guildId, item.id, 1)).rejects.toThrow(UserError);
+    expect(await getShop(guildId)).toEqual([]);
+    // Redéfinir le même nom remet le même objet en vente.
+    expect((await saveItem(guildId, input)).id).toBe(item.id);
+  });
+
+  it("garde l'objet si le rôle ne peut pas être donné", async () => {
+    const guildId = snowflake();
+    const { userId } = await createUser(guildId, { coins: 100 });
+    const item = await saveItem(guildId, { ...input, roleId: snowflake() });
+    await buyItem(userId, guildId, item.id, 1);
+
+    await expect(
+      useItem(userId, guildId, item.id, () => Promise.reject(new Error('refus'))),
+    ).rejects.toThrow('refus');
+    expect(await getItemQuantity(userId, guildId, item.id)).toBe(1);
+    expect(await race(5, () => useItem(userId, guildId, item.id, () => Promise.resolve()))).toBe(1);
+  });
+});
+
+describe('jeux', () => {
+  it('ne laisse pas parier plus que son solde, même en rafale', async () => {
+    const guildId = snowflake();
+    const { userId } = await createUser(guildId, { coins: 100 });
+    expect(await race(10, () => settleBet(userId, guildId, 40, 0, 'test'))).toBe(2);
+    expect((await findUser(guildId, userId)).coins).toBe(20);
+    await expect(settleBet(userId, guildId, 40, 80, 'test')).rejects.toThrow(UserError);
+  });
+
+  it('paie les machines à sous', () => {
+    expect(slotsPayout(['a', 'a', 'a'], 10)).toBe(120);
+    expect(slotsPayout(['a', 'b', 'a'], 10)).toBe(15);
+    expect(slotsPayout(['a', 'b', 'c'], 10)).toBe(0);
+  });
+
+  it("limite l'amende d'un crime au portefeuille, une fois par délai", async () => {
+    const guildId = snowflake();
+    const { userId } = await createUser(guildId, { coins: 50 });
+    expect(await race(5, () => commitCrime(userId, guildId, -200))).toBe(1);
+    expect((await findUser(guildId, userId)).coins).toBe(0);
+  });
+
+  it('vole sans créer ni perdre de coins', async () => {
+    const guildId = snowflake();
+    const [thief, victim] = await Promise.all([
+      createUser(guildId, { coins: 1000 }),
+      createUser(guildId, { coins: 1000, bank: 500 }),
+    ]);
+    const done = await Promise.all([
+      race(5, () => rob(thief.userId, victim.userId, guildId, true, 0.2)),
+      race(5, () => rob(victim.userId, thief.userId, guildId, false, 0.1)),
+    ]);
+    expect(done).toEqual([1, 1]);
+    const [a, b] = await Promise.all([
+      findUser(guildId, thief.userId),
+      findUser(guildId, victim.userId),
+    ]);
+    expect(a.coins + b.coins).toBe(2000);
+    expect(b.bank).toBe(500);
+    expect(
+      (await getRichest(guildId)).map((row) => Number(row.total)).reduce((x, y) => x + y),
+    ).toBe(2500);
+  });
+
+  it('refuse de voler un membre sans argent, sans consommer le délai', async () => {
+    const guildId = snowflake();
+    const [thief, victim] = await Promise.all([
+      createUser(guildId, { coins: 500 }),
+      createUser(guildId),
+    ]);
+    await expect(rob(thief.userId, victim.userId, guildId, true, 0.2)).rejects.toThrow(UserError);
+    expect(await prisma.cooldown.count({ where: { guildId } })).toBe(0);
+  });
+});

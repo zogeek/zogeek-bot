@@ -1,0 +1,65 @@
+# zogeek-bot
+
+Bot Discord modulaire destiné à remplacer les bots du serveur (modération, tickets, giveaways, niveaux, économie, sécurité, sauvegardes). TypeScript en CommonJS, discord.js v14, Prisma 6, PostgreSQL, npm.
+
+## Commandes
+
+- `npm run check` : types, ESLint et formatage. `npm run format` corrige le formatage.
+- `npm test` : tests Vitest sur un vrai PostgreSQL (`docker compose up -d` d'abord). Un seul fichier : `npx vitest run test/economy.test.ts`.
+- `npm run dev` : lance le bot. **Se connecte à Discord avec le vrai token.**
+- `npm run deploy` : enregistre les commandes slash sur `GUILD_ID`. À relancer quand le `data` d'une commande change, pas quand seul `execute` change.
+- `compose.prod.yaml` et `Dockerfile` : production. **Lance le bot avec le vrai token.**
+- `npx prisma generate` : à lancer après une modification du schéma.
+
+## Architecture
+
+- `src/core/` : mécanique commune (répartition des interactions, événements, planificateur, réglages par serveur). Aucune fonctionnalité ici.
+- `src/modules/<module>/` : une fonctionnalité. `index.ts` déclare un `BotModule` (commandes, composants, événements, tâches, intents), `commands/` contient l'interface Discord, `*.service.ts` la logique et l'accès à la base.
+- `src/modules/index.ts` : seul endroit où un module s'enregistre. `/help`, `/modules`, le déploiement et les intents en découlent.
+- `src/database/` : client Prisma et profils des membres (`getOrCreateUser`, `lockUsers`).
+
+## Ce que le cœur fait déjà
+
+Ne pas le refaire dans les commandes :
+
+- **Erreurs** : lever `UserError('message en français')` pour un refus, l'utilisateur le voit en privé. Toute autre erreur est journalisée et masquée. Pas de `try/catch` pour afficher une erreur.
+- **Serveur uniquement** : `interaction.guildId` et `interaction.member` sont toujours définis.
+- **Module désactivé** : commandes, composants et événements sont filtrés par serveur. Les tâches programmées s'exécutent quand même (un bannissement temporaire doit se terminer).
+- **Anti-spam et permissions du bot** : champs `cooldownSeconds` et `botPermissions` de la commande.
+- **Boutons, menus, formulaires durables** : les déclarer dans `components` avec `customId(module, id, ...args)`. Pour un composant temporaire géré par un collecteur, prendre un customId qui ne commence pas par `<module>:`.
+- **Action différée** (fin de giveaway, débannissement, rappel) : `defineTask` + `scheduleTask`, jamais `setTimeout`. `run` peut être rejoué après un crash et doit le supporter.
+- **Réglages par serveur** : `getGuildSettings` et `updateGuildConfig`. Ne pas écrire dans `GuildConfig` autrement, le cache serait faux.
+
+- **Rôle distribué par le bot** : `assertAssignableRole` quand un membre le choisit, `assertDistributable` ou `roleProblem` au moment de le donner (`src/lib/roles.ts`).
+- **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`.
+- **Sanction** : `sanctionWithNotice` (message privé) autour de `applySanction`.
+- **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules.
+
+## Conventions
+
+- Noms de commandes, sous-commandes et options en anglais, descriptions en français.
+- Textes affichés en français, en tutoyant l'utilisateur, avec un emoji en tête.
+- `flags: MessageFlags.Ephemeral` pour une réponse privée (`ephemeral: true` est déprécié).
+- Discord exige une réponse sous 3 secondes : `deferReply()` puis `editReply()` pour tout traitement long.
+- Journaliser avec `logger`, pas `console`.
+- Commande sensible : `setDefaultMemberPermissions`. Un bouton n'hérite pas des permissions de la commande : les vérifier dans son `execute`.
+- N'ajouter un intent que dans le module qui s'en sert. `MessageContent`, `GuildMembers` et `GuildPresences` s'activent aussi dans le portail développeur.
+
+## Base de données
+
+- `User.id` (interne) n'est pas `User.userId` (ID Discord). Les services prennent l'ID Discord et le `guildId` ; les relations pointent vers `User.id`.
+- Modifier un solde, un inventaire ou de l'XP : `prisma.$transaction`, puis `lockUsers` avec **tous** les profils concernés en un seul appel, puis vérifier et écrire avec `tx`. Lire le solde avant le verrou permettrait de dépenser deux fois les mêmes coins.
+- Tout mouvement de coins gagnés, dépensés ou transférés crée une `Transaction` dans la même transaction.
+- Changement de schéma : ajouter un dossier dans `prisma/migrations/` et ne jamais modifier une migration existante. Demander avant toute commande qui modifie la base pointée par `.env` (`npm run db:migrate`, `prisma migrate`, `prisma db`).
+- Action Discord liée à une écriture (bannir, créer un salon, donner un rôle) : l'appeler en dernier dans la transaction, pour que rien ne soit enregistré si Discord refuse (voir `applySanction`).
+- Les fichiers de test tournent en parallèle sur la même base : ne jamais vider une table entière, filtrer sur un `guildId` unique.
+- Toute logique qui touche à des soldes ou à un verrou a un test d'accès simultanés (`race` dans `test/helpers.ts`).
+
+## Limites connues
+
+- Une seule instance du bot : le cache des réglages, l'anti-spam, le délai d'XP et l'anti-raid sont en mémoire.
+- Le texte des messages sert au journal et aux archives de tickets, et n'est jamais enregistré en base. Les filtres passent par l'AutoMod de Discord.
+
+## Secrets
+
+Ne jamais lire ni afficher `.env`. Déclarer toute nouvelle variable dans `src/config/env.ts` et `.env.example`, sans sa valeur.

@@ -1,0 +1,69 @@
+import {
+  AttachmentBuilder,
+  EmbedBuilder,
+  PermissionFlagsBits,
+  type Message,
+  type TextChannel,
+} from 'discord.js';
+
+import type { Ticket } from '../../generated/prisma/client';
+import { assertCanSend } from '../../lib/channels';
+import { Colors } from '../../lib/colors';
+import { getLogChannel } from '../logs/log.service';
+
+/** Au-delà, seuls les messages les plus récents sont gardés. */
+const MAX_MESSAGES = 2000;
+const PAGE_SIZE = 100;
+
+/**
+ * Envoie la conversation dans le journal. Lève une erreur si l'envoi échoue : le salon
+ * ne doit pas être supprimé sans son archive. Renvoie `false` si le journal est désactivé.
+ */
+export async function archiveTicket(channel: TextChannel, ticket: Ticket): Promise<boolean> {
+  const logChannel = await getLogChannel(channel.guild);
+  if (!logChannel) return false;
+  assertCanSend(logChannel, [PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles]);
+
+  const { messages, complete } = await fetchMessages(channel);
+  const header = complete ? [] : [`(seuls les ${messages.length} derniers messages sont gardés)`];
+  const text = [...header, ...messages.map(formatMessage)].join('\n');
+  await logChannel.send({
+    embeds: [
+      new EmbedBuilder()
+        .setColor(Colors.primary)
+        .setTitle(`🎫 Archive du ticket n°${ticket.number}`)
+        .setDescription(
+          `**Sujet :** ${ticket.subject}\n**Ouvert par :** <@${ticket.ownerId}>\n**Messages :** ${messages.length}`,
+        )
+        .setTimestamp(),
+    ],
+    files: [new AttachmentBuilder(Buffer.from(text, 'utf8'), { name: `${channel.name}.txt` })],
+    allowedMentions: { parse: [] },
+  });
+  return true;
+}
+
+/** Du plus ancien au plus récent. */
+async function fetchMessages(
+  channel: TextChannel,
+): Promise<{ messages: Message<true>[]; complete: boolean }> {
+  const messages: Message<true>[] = [];
+  while (messages.length < MAX_MESSAGES) {
+    const page = await channel.messages.fetch({ limit: PAGE_SIZE, before: messages.at(-1)?.id });
+    messages.push(...page.values());
+    if (page.size < PAGE_SIZE) return { messages: messages.reverse(), complete: true };
+  }
+  return { messages: messages.reverse(), complete: false };
+}
+
+export function formatMessage(message: Message): string {
+  const date = message.createdAt.toISOString().slice(0, 16).replace('T', ' ');
+  const parts = [
+    message.content,
+    ...message.embeds.map((embed) =>
+      [embed.title, embed.description].filter((text) => text !== null).join(' - '),
+    ),
+    ...message.attachments.map((file) => `[fichier : ${file.name}]`),
+  ].filter((part) => part !== '');
+  return `[${date} UTC] ${message.author.username} : ${parts.join('\n') || '(sans texte)'}`;
+}
