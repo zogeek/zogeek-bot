@@ -1,0 +1,56 @@
+# Production : le bot et sa base. `docker compose -f compose.prod.yaml up -d --build`
+name: zogeek-bot-prod
+
+x-bot: &bot
+  build: .
+  image: zogeek-bot
+  init: true
+  env_file: .env
+  environment:
+    NODE_ENV: production
+    # Remplace la valeur de .env, qui vise la base de développement.
+    DATABASE_URL: postgresql://zogeek:zogeek@postgres:5432/zogeek_bot
+  logging: &logging
+    options:
+      max-size: 10m
+      max-file: '3'
+
+services:
+  # Aucun port ouvert : la base n'est joignable que par les conteneurs de ce fichier.
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: zogeek
+      POSTGRES_PASSWORD: zogeek
+      POSTGRES_DB: zogeek_bot
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U zogeek -d zogeek_bot']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  # Met la base à jour, puis s'arrête. Le bot ne démarre que si elle a réussi.
+  migrate:
+    <<: *bot
+    command: npx prisma migrate deploy
+    # N'a pas besoin du token Discord.
+    env_file: []
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  bot:
+    <<: *bot
+    restart: unless-stopped
+    # Laisse au bot le temps de s'arrêter proprement (10 s au maximum).
+    stop_grace_period: 15s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
