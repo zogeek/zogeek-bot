@@ -49,7 +49,8 @@ model User {
 // Items disponibles
 model Item {
   id          String   @id @default(cuid())
-  name        String   @unique
+  guildId     String?  // Serveur propriétaire (vide pour un ancien objet commun)
+  name        String
   description String?
   price       Int
   sellPrice   Int
@@ -59,10 +60,14 @@ model Item {
   // Propriétés spéciales
   usable      Boolean  @default(false)
   tradeable   Boolean  @default(true)
+  available   Boolean  @default(true) // En vente dans la boutique
+  roleId      String?  // Rôle donné par /use
   
   createdAt   DateTime @default(now())
   
   inventory   InventoryItem[]
+
+  @@unique([guildId, name])
 }
 
 enum ItemCategory {
@@ -117,6 +122,10 @@ enum TransactionType {
   TRANSFER_RECEIVE
   GAMBLE_WIN
   GAMBLE_LOSE
+  SELL_SHOP
+  CRIME
+  ROB
+  ADMIN
 }
 
 // Configuration du serveur
@@ -138,6 +147,21 @@ model GuildConfig {
   dailyAmount     Int     @default(500)
   workMinAmount   Int     @default(100)
   workMaxAmount   Int     @default(300)
+
+  // Accueil
+  welcomeMessage  String?
+  goodbyeMessage  String?
+  autoRole        String?
+
+  // Tickets
+  ticketCategory  String?
+  ticketRole      String?
+
+  // Sécurité (0 : protection désactivée)
+  verifiedRole      String?
+  raidJoins         Int   @default(0)
+  raidSeconds       Int   @default(10)
+  minAccountAgeDays Int   @default(0)
   
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -216,4 +240,75 @@ enum SanctionType {
   KICK
   BAN
   UNBAN
+}
+
+// Rôle donné à partir d'un niveau
+model LevelReward {
+  guildId   String
+  level     Int
+  roleId    String
+
+  @@id([guildId, level])
+}
+
+model Ticket {
+  id        String    @id @default(cuid())
+  guildId   String
+  number    Int       // Numéro affiché, propre au serveur
+  channelId String    @unique
+  ownerId   String
+  subject   String
+  claimedBy String?
+
+  createdAt DateTime  @default(now())
+  closedAt  DateTime?
+  closedBy  String?
+
+  @@unique([guildId, number])
+  @@index([guildId, ownerId])
+}
+
+model Giveaway {
+  id           String    @id @default(cuid())
+  guildId      String
+  channelId    String
+  messageId    String?
+  hostId       String
+  prize        String
+  winnerCount  Int
+  requiredRole String?
+  endsAt       DateTime
+
+  // Résultat
+  winnerIds    String[]
+  drawnAt      DateTime?
+  announcedAt  DateTime?
+
+  createdAt    DateTime  @default(now())
+
+  entries      GiveawayEntry[]
+
+  @@index([guildId, createdAt(sort: Desc)])
+}
+
+model GiveawayEntry {
+  giveawayId String
+  userId     String
+
+  giveaway   Giveaway @relation(fields: [giveawayId], references: [id], onDelete: Cascade)
+
+  @@id([giveawayId, userId])
+}
+
+// Copie des rôles et des salons d'un serveur
+model Backup {
+  id        String   @id @default(cuid())
+  guildId   String
+  automatic Boolean  @default(false)
+  createdBy String?
+  data      Json
+
+  createdAt DateTime @default(now())
+
+  @@index([guildId, createdAt(sort: Desc)])
 }

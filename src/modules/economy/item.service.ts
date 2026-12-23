@@ -70,7 +70,7 @@ export async function getItemQuantity(
 
 // `ownerId` est le User.id interne, pas l'ID Discord. Le profil doit être verrouillé.
 
-async function give(
+export async function give(
   tx: Prisma.TransactionClient,
   ownerId: string,
   itemId: string,
@@ -83,7 +83,7 @@ async function give(
   });
 }
 
-async function take(
+export async function take(
   tx: Prisma.TransactionClient,
   ownerId: string,
   itemId: string,

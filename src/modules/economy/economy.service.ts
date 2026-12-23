@@ -145,8 +145,17 @@ export async function getTransactionHistory(
   });
 }
 
+/** Membres les plus riches, banque comprise. */
+export function getRichest(guildId: string, limit = 10) {
+  return prisma.$queryRaw<{ userId: string; total: bigint }[]>`
+    SELECT "userId", "coins"::bigint + "bank" AS "total" FROM "User"
+    WHERE "guildId" = ${guildId} AND "coins"::bigint + "bank" > 0
+    ORDER BY "total" DESC, "userId"
+    LIMIT ${limit}`;
+}
+
 /** À appeler sur un solde verrouillé. */
-function assertBalance(coins: number, change: number): void {
+export function assertBalance(coins: number, change: number): void {
   if (coins + change < 0) throw new UserError(`Tu n'as que ${formatCoins(coins)}.`);
   if (coins + change > MAX_AMOUNT) throw new UserError('Tu as atteint le solde maximum.');
 }
