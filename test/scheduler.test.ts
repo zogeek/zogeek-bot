@@ -1,5 +1,5 @@
 import type { Client } from 'discord.js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { defineTask, type TaskDefinition } from '../src/core/module';
@@ -22,8 +22,6 @@ function setup(run: TaskDefinition<{ value: number }>['run']) {
   const find = () => prisma.scheduledTask.findFirst({ where: { type: task.type } });
   return { task, create, find };
 }
-
-beforeEach(() => prisma.scheduledTask.deleteMany());
 
 describe('Scheduler', () => {
   it('exécute une tâche échue une seule fois, même avec deux instances', async () => {

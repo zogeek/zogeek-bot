@@ -1,0 +1,73 @@
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder,
+  MessageFlags,
+  PermissionFlagsBits,
+  SlashCommandBuilder,
+} from 'discord.js';
+
+import { UserError } from '../../../core/errors';
+import { customId } from '../../../core/custom-id';
+import type { Command } from '../../../core/module';
+import { assertCanSend } from '../../../lib/channels';
+import { Colors } from '../../../lib/colors';
+import { assertAssignableRole } from '../../../lib/roles';
+
+const ROLE_OPTIONS = ['role1', 'role2', 'role3', 'role4', 'role5'] as const;
+
+const data = new SlashCommandBuilder()
+  .setName('roles')
+  .setDescription('Envoie ici un panneau pour choisir ses rôles')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+  .addStringOption((option) =>
+    option.setName('titre').setDescription('Titre du panneau').setRequired(true).setMaxLength(200),
+  );
+ROLE_OPTIONS.forEach((name, index) =>
+  data.addRoleOption((option) =>
+    option
+      .setName(name)
+      .setDescription(`Rôle ${index + 1}`)
+      .setRequired(index === 0),
+  ),
+);
+data.addStringOption((option) =>
+  option.setName('texte').setDescription('Texte du panneau').setMaxLength(1500),
+);
+
+export const roles: Command = {
+  data,
+  botPermissions: [PermissionFlagsBits.ManageRoles],
+
+  async execute(interaction) {
+    const { options, member, channel } = interaction;
+    if (!channel) throw new UserError('Lance cette commande dans un salon.');
+    assertCanSend(channel, [PermissionFlagsBits.EmbedLinks]);
+
+    const chosen = new Map(
+      ROLE_OPTIONS.map((name) => options.getRole(name))
+        .filter((role) => role !== null)
+        .map((role) => [role.id, role]),
+    );
+    for (const role of chosen.values()) assertAssignableRole(member, role);
+
+    const buttons = [...chosen.values()].map((role) =>
+      new ButtonBuilder()
+        .setCustomId(customId('roles', 'toggle', role.id))
+        .setLabel(role.name.slice(0, 80))
+        .setStyle(ButtonStyle.Secondary),
+    );
+    const embed = new EmbedBuilder()
+      .setColor(Colors.primary)
+      .setTitle(options.getString('titre', true))
+      .setDescription(
+        options.getString('texte') ?? 'Clique sur un bouton pour prendre ou retirer un rôle.',
+      );
+    await channel.send({
+      embeds: [embed],
+      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(buttons)],
+    });
+    await interaction.reply({ content: '✅ Panneau envoyé.', flags: MessageFlags.Ephemeral });
+  },
+};

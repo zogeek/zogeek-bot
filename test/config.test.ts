@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { UserError } from '../src/core/errors';
 import { getGuildSettings } from '../src/core/guild-settings';
 import { configCommand } from '../src/modules/admin/commands/config';
-import { updateXpSettings } from '../src/modules/admin/config.service';
+import { updateEconomySettings, updateXpSettings } from '../src/modules/admin/config.service';
 import { snowflake } from './helpers';
 
 const configOf = async (guildId: string) => (await getGuildSettings(guildId)).config;
@@ -25,16 +25,32 @@ describe("réglages d'XP", () => {
   });
 });
 
+describe("réglages de l'économie", () => {
+  it('garde des bornes cohérentes pour /work', async () => {
+    const guildId = snowflake();
+    await expect(updateEconomySettings(guildId, { workMin: 301 })).rejects.toThrow(UserError);
+    await updateEconomySettings(guildId, { workMin: 400, workMax: 500 });
+    expect(await configOf(guildId)).toMatchObject({
+      dailyAmount: 500,
+      workMinAmount: 400,
+      workMaxAmount: 500,
+    });
+  });
+});
+
 describe('/config annonces', () => {
   function run(guildId: string, channel: { id: string; canSend: boolean } | null) {
     const reply = vi.fn(() => Promise.resolve());
     const interaction = {
       guildId,
-      guild: { members: { me: {} } },
       options: {
         getSubcommand: () => 'annonces',
         getChannel: () =>
-          channel && { id: channel.id, permissionsFor: () => ({ has: () => channel.canSend }) },
+          channel && {
+            id: channel.id,
+            guild: { members: { me: {} } },
+            permissionsFor: () => ({ has: () => channel.canSend }),
+          },
       },
       reply,
     } as unknown as ChatInputCommandInteraction<'cached'>;

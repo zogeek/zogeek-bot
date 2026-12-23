@@ -1,8 +1,10 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { SanctionType } from '../../../generated/prisma/client';
+import { Colors } from '../../../lib/colors';
+import { sendLog } from '../../logs/log.service';
 import { assertCanSanction, reasonLine, reasonOption } from '../checks';
 import { applySanction } from '../sanction.service';
 
@@ -31,5 +33,15 @@ export const warn: Command = {
       reason,
     });
     await interaction.reply(`⚠️ ${member}, tu as reçu un avertissement.${reasonLine(reason)}`);
+    // Les autres sanctions apparaissent déjà dans le journal d'audit de Discord.
+    await sendLog(
+      interaction.guild,
+      new EmbedBuilder()
+        .setColor(Colors.warning)
+        .setTitle('⚠️ Avertissement')
+        .setDescription(
+          `**Cible :** ${member}\n**Par :** ${interaction.user}\n**Raison :** ${reason}`,
+        ),
+    );
   },
 };

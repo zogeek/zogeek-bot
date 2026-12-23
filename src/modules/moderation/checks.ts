@@ -5,8 +5,6 @@ import type {
 } from 'discord.js';
 
 import { UserError } from '../../core/errors';
-import { parseDuration } from '../../lib/duration';
-import { formatDuration } from '../../lib/format';
 
 type Action = 'bannable' | 'kickable' | 'moderatable';
 
@@ -50,17 +48,4 @@ export function assertCanSanction(
       'Je ne peux pas agir sur ce membre : mon rôle doit être au-dessus du sien.',
     );
   }
-}
-
-export function readDuration(text: string, minMs: number, maxMs: number): number {
-  const duration = parseDuration(text);
-  if (duration === null) {
-    throw new UserError('Durée invalide. Exemples : `30m`, `2h`, `7j`, `1j 12h`.');
-  }
-  if (duration < minMs || duration > maxMs) {
-    throw new UserError(
-      `La durée doit être entre ${formatDuration(minMs)} et ${formatDuration(maxMs)}.`,
-    );
-  }
-  return duration;
 }

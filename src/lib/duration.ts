@@ -1,3 +1,6 @@
+import { UserError } from '../core/errors';
+import { formatDuration } from './format';
+
 export const MINUTE_MS = 60_000;
 export const DAY_MS = 24 * 60 * MINUTE_MS;
 
@@ -18,4 +21,18 @@ export function parseDuration(text: string): number | null {
     total += Number(value) * (UNITS[unit ?? ''] ?? 0);
   }
   return total;
+}
+
+/** Comme `parseDuration`, mais explique à l'utilisateur ce qui ne va pas. */
+export function readDuration(text: string, minMs: number, maxMs: number): number {
+  const duration = parseDuration(text);
+  if (duration === null) {
+    throw new UserError('Durée invalide. Exemples : `30m`, `2h`, `7j`, `1j 12h`.');
+  }
+  if (duration < minMs || duration > maxMs) {
+    throw new UserError(
+      `La durée doit être entre ${formatDuration(minMs)} et ${formatDuration(maxMs)}.`,
+    );
+  }
+  return duration;
 }

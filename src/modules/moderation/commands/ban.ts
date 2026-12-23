@@ -2,8 +2,8 @@ import { PermissionFlagsBits, SlashCommandBuilder, TimestampStyles, time } from 
 
 import type { Command } from '../../../core/module';
 import { SanctionType } from '../../../generated/prisma/client';
-import { DAY_MS, MINUTE_MS } from '../../../lib/duration';
-import { assertCanSanction, auditReason, readDuration, reasonLine, reasonOption } from '../checks';
+import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
+import { assertCanSanction, auditReason, reasonLine, reasonOption } from '../checks';
 import { applySanction } from '../sanction.service';
 
 export const ban: Command = {

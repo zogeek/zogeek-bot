@@ -6,6 +6,7 @@ import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
 import { RateLimiter } from '../../core/rate-limiter';
 import { addXp } from './level.service';
+import { giveRewards } from './reward.service';
 
 /** Donne de l'XP pour un message, au plus une fois par `xpCooldown` et par membre. */
 export function createXpListener(): (message: Message) => Promise<void> {
@@ -21,7 +22,9 @@ export function createXpListener(): (message: Message) => Promise<void> {
 
     const xp = randomInt(config.xpMin, config.xpMax + 1);
     const { user, levelUp } = await addXp(author.id, guildId, xp);
-    if (levelUp) await announce(message, user.level, config.levelUpChannel);
+    if (!levelUp) return;
+    await announce(message, user.level, config.levelUpChannel);
+    if (message.member) await giveRewards(message.member, user.level);
   };
 }
 

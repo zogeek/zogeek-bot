@@ -19,3 +19,22 @@ export async function updateXpSettings(
     xpCooldown: changes.cooldownMs ?? config.xpCooldown,
   });
 }
+
+export async function updateEconomySettings(
+  guildId: string,
+  changes: { daily?: number; workMin?: number; workMax?: number },
+): Promise<void> {
+  const { config } = await getGuildSettings(guildId);
+  const workMinAmount = changes.workMin ?? config.workMinAmount;
+  const workMaxAmount = changes.workMax ?? config.workMaxAmount;
+  if (workMinAmount > workMaxAmount) {
+    throw new UserError(
+      `Le minimum de /work (${workMinAmount}) ne peut pas dépasser le maximum (${workMaxAmount}).`,
+    );
+  }
+  await updateGuildConfig(guildId, {
+    dailyAmount: changes.daily ?? config.dailyAmount,
+    workMinAmount,
+    workMaxAmount,
+  });
+}

@@ -3,9 +3,9 @@ import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { SanctionType } from '../../../generated/prisma/client';
-import { DAY_MS, MINUTE_MS } from '../../../lib/duration';
+import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
 import { formatDuration } from '../../../lib/format';
-import { assertCanSanction, auditReason, readDuration, reasonLine, reasonOption } from '../checks';
+import { assertCanSanction, auditReason, reasonLine, reasonOption } from '../checks';
 import { applySanction } from '../sanction.service';
 
 /** Maximum accepté par Discord. */

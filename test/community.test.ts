@@ -1,0 +1,185 @@
+import {
+  AuditLogEvent,
+  DiscordAPIError,
+  PermissionFlagsBits,
+  PermissionsBitField,
+  type Client,
+  type GuildAuditLogsEntry,
+  type GuildMember,
+  type Role,
+} from 'discord.js';
+import { describe, expect, it, vi } from 'vitest';
+
+import { UserError } from '../src/core/errors';
+import { updateGuildConfig } from '../src/core/guild-settings';
+import { assertAssignableRole, roleProblem } from '../src/lib/roles';
+import { giveRewards, setReward } from '../src/modules/levels/reward.service';
+import { describeEntry } from '../src/modules/logs/audit-entry';
+import {
+  MAX_REMINDERS,
+  createReminder,
+  deleteReminder,
+  getReminders,
+  reminderTask,
+} from '../src/modules/utility/reminder.service';
+import { fillTemplate, sendWelcome } from '../src/modules/welcome/welcome.service';
+import { snowflake } from './helpers';
+
+function fakeRole(overrides: Record<string, unknown> = {}, permissions: bigint[] = []) {
+  return {
+    id: snowflake(),
+    guild: { id: 'serveur', ownerId: 'proprio' },
+    managed: false,
+    editable: true,
+    permissions: new PermissionsBitField(permissions),
+    ...overrides,
+  } as unknown as Role;
+}
+
+describe('rôles distribués', () => {
+  it('refuse les rôles dangereux, gérés, trop hauts ou @everyone', () => {
+    expect(roleProblem(fakeRole())).toBeNull();
+    expect(roleProblem(fakeRole({}, [PermissionFlagsBits.Administrator]))).toContain('sensibles');
+    expect(roleProblem(fakeRole({}, [PermissionFlagsBits.BanMembers]))).toContain('sensibles');
+    expect(roleProblem(fakeRole({ managed: true }))).not.toBeNull();
+    expect(roleProblem(fakeRole({ editable: false }))).not.toBeNull();
+    expect(roleProblem(fakeRole({ id: 'serveur' }))).not.toBeNull();
+  });
+
+  it('empêche de distribuer un rôle au-dessus du sien, sauf au propriétaire', () => {
+    const member = (id: string, difference: number) =>
+      ({
+        id,
+        roles: { highest: { comparePositionTo: () => difference } },
+      }) as unknown as GuildMember;
+    expect(() => assertAssignableRole(member('modo', 0), fakeRole())).toThrow(UserError);
+    expect(() => assertAssignableRole(member('modo', 1), fakeRole())).not.toThrow();
+    expect(() => assertAssignableRole(member('proprio', -1), fakeRole())).not.toThrow();
+  });
+
+  it('donne les récompenses manquantes jusqu’au niveau atteint', async () => {
+    const guildId = snowflake();
+    const roles = [1, 5, 10].map((level) => ({ level, role: fakeRole() }));
+    for (const { level, role } of roles) await setReward(guildId, level, role.id);
+    const add = vi.fn(() => Promise.resolve());
+    const member = {
+      guild: {
+        id: guildId,
+        roles: { cache: new Map(roles.map(({ role }) => [role.id, role])) },
+      },
+      roles: { cache: new Map([[roles[0]?.role.id, true]]), add },
+    } as unknown as GuildMember;
+
+    await giveRewards(member, 7);
+    expect(add).toHaveBeenCalledExactlyOnceWith([roles[1]?.role], 'Niveau 7');
+  });
+});
+
+describe('accueil', () => {
+  const makeMember = (send = vi.fn(() => Promise.resolve())) => {
+    const guildId = snowflake();
+    const channelId = snowflake();
+    const member = {
+      id: '42',
+      user: { username: 'zoé' },
+      guild: {
+        id: guildId,
+        name: 'Le {membre}',
+        memberCount: 7,
+        channels: { cache: new Map([[channelId, { isSendable: () => true, send }]]) },
+      },
+    } as unknown as GuildMember;
+    return { member, guildId, channelId, send };
+  };
+
+  it('remplace les variables une seule fois et laisse les inconnues', () => {
+    const { member } = makeMember();
+    expect(fillTemplate('{membre} {pseudo} {serveur} {nombre} {x}', member)).toBe(
+      '<@42> zoé Le {membre} 7 {x}',
+    );
+  });
+
+  it("n'envoie que les messages configurés", async () => {
+    const { member, guildId, channelId, send } = makeMember();
+    await sendWelcome(member, 'welcomeMessage');
+    expect(send).not.toHaveBeenCalled();
+    await updateGuildConfig(guildId, { welcomeChannel: channelId, welcomeMessage: 'Salut' });
+    await sendWelcome(member, 'welcomeMessage');
+    await sendWelcome(member, 'goodbyeMessage');
+    expect(send).toHaveBeenCalledOnce();
+  });
+});
+
+describe('journal', () => {
+  const entry = (overrides: Record<string, unknown>) =>
+    ({
+      action: AuditLogEvent.MemberBanAdd,
+      executorId: '1',
+      targetId: '2',
+      targetType: 'User',
+      reason: 'spam',
+      changes: [],
+      ...overrides,
+    }) as unknown as GuildAuditLogsEntry;
+
+  it('décrit une action et nomme un salon supprimé', () => {
+    const banned = describeEntry(entry({}), 'bot')?.data.description;
+    expect(banned).toContain('<@2>');
+    expect(banned).toContain('spam');
+    const deleted = entry({
+      action: AuditLogEvent.ChannelDelete,
+      targetType: 'Channel',
+      changes: [{ key: 'name', old: 'général' }],
+    });
+    expect(describeEntry(deleted, 'bot')?.data.description).toContain('**général**');
+  });
+
+  it('ignore les salons créés par le bot, mais pas ses bannissements', () => {
+    const own = { executorId: 'bot' };
+    expect(describeEntry(entry({ ...own, action: AuditLogEvent.ChannelCreate }), 'bot')).toBeNull();
+    expect(describeEntry(entry(own), 'bot')).not.toBeNull();
+  });
+});
+
+describe('rappels', () => {
+  const reminder = (guildId: string, userId: string) => ({
+    guildId,
+    userId,
+    channelId: snowflake(),
+    text: 'boire',
+    runAt: new Date(Date.now() + 60_000),
+  });
+
+  it('limite le nombre de rappels et ne montre que les siens', async () => {
+    const [guildId, userId, other] = [snowflake(), snowflake(), snowflake()];
+    for (let i = 0; i < MAX_REMINDERS; i++) await createReminder(reminder(guildId, userId));
+    await expect(createReminder(reminder(guildId, userId))).rejects.toThrow(UserError);
+    await createReminder(reminder(guildId, other));
+
+    const [mine] = await getReminders(guildId, userId);
+    await expect(deleteReminder(guildId, other, mine?.key ?? '')).rejects.toThrow(UserError);
+    await deleteReminder(guildId, userId, mine?.key ?? '');
+    expect(await getReminders(guildId, userId)).toHaveLength(MAX_REMINDERS - 1);
+  });
+
+  it('écrit en privé si le salon a disparu, et réessaie après une panne', async () => {
+    const send = vi.fn(() => Promise.resolve());
+    const run = (error: Error) =>
+      reminderTask.run(
+        { userId: '1', channelId: '2', text: 'x' },
+        {
+          client: {
+            channels: { fetch: () => Promise.reject(error) },
+            users: { send },
+          } as unknown as Client<true>,
+          guildId: null,
+          attempt: 1,
+        },
+      );
+    await run(
+      new DiscordAPIError({ code: 10003, message: 'Unknown Channel' }, 10003, 404, 'GET', '', {}),
+    );
+    expect(send).toHaveBeenCalledOnce();
+    await expect(run(new Error('réseau'))).rejects.toThrow('réseau');
+  });
+});

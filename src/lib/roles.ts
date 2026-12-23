@@ -16,17 +16,27 @@ const SENSITIVE = [
   PermissionFlagsBits.MentionEveryone,
 ];
 
-/** Vérifie qu'un rôle peut être distribué par le bot à la demande de `member`. */
-export function assertAssignableRole(member: GuildMember, role: Role): void {
+/** Raison pour laquelle le bot ne doit pas distribuer ce rôle, ou `null` si tout va bien. */
+export function roleProblem(role: Role): string | null {
   if (role.id === role.guild.id || role.managed) {
-    throw new UserError(`Le rôle ${role} ne peut pas être distribué.`);
+    return `Le rôle ${role} ne peut pas être distribué.`;
   }
-  if (!role.editable) {
-    throw new UserError(`Je ne peux pas donner ${role} : mon rôle doit être au-dessus.`);
-  }
+  if (!role.editable) return `Je ne peux pas donner ${role} : mon rôle doit être au-dessus.`;
   if (role.permissions.any(SENSITIVE)) {
-    throw new UserError(`${role} donne des permissions sensibles, je refuse de le distribuer.`);
+    return `${role} donne des permissions sensibles, je refuse de le distribuer.`;
   }
+  return null;
+}
+
+/** À revérifier au moment de donner le rôle : ses permissions ont pu changer. */
+export function assertDistributable(role: Role): void {
+  const problem = roleProblem(role);
+  if (problem) throw new UserError(problem);
+}
+
+/** Vérifie que `member` a le droit de faire distribuer ce rôle par le bot. */
+export function assertAssignableRole(member: GuildMember, role: Role): void {
+  assertDistributable(role);
   if (member.id !== role.guild.ownerId && member.roles.highest.comparePositionTo(role) <= 0) {
     throw new UserError(`${role} est égal ou supérieur à ton rôle le plus haut.`);
   }

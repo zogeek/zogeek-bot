@@ -10,11 +10,13 @@ import {
 import { UserError } from '../../../core/errors';
 import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
+import { assertCanSend } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
-import { formatDuration } from '../../../lib/format';
-import { updateXpSettings } from '../config.service';
+import { formatCoins, formatDuration } from '../../../lib/format';
+import { updateEconomySettings, updateXpSettings } from '../config.service';
 
 const MAX_XP = 1000;
+const MAX_REWARD = 1_000_000;
 const MAX_COOLDOWN_SECONDS = 3600;
 
 export const configCommand: Command = {
@@ -32,6 +34,43 @@ export const configCommand: Command = {
             .setName('salon')
             .setDescription('Laisse vide pour annoncer dans le salon du message')
             .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('logs')
+        .setDescription('Choisit le salon du journal du serveur')
+        .addChannelOption((option) =>
+          option
+            .setName('salon')
+            .setDescription('Laisse vide pour arrêter le journal')
+            .addChannelTypes(ChannelType.GuildText),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('economie')
+        .setDescription('Règle les gains de /daily et /work')
+        .addIntegerOption((option) =>
+          option
+            .setName('daily')
+            .setDescription('Récompense quotidienne')
+            .setMinValue(1)
+            .setMaxValue(MAX_REWARD),
+        )
+        .addIntegerOption((option) =>
+          option
+            .setName('work-min')
+            .setDescription('Gain minimum de /work')
+            .setMinValue(1)
+            .setMaxValue(MAX_REWARD),
+        )
+        .addIntegerOption((option) =>
+          option
+            .setName('work-max')
+            .setDescription('Gain maximum de /work')
+            .setMinValue(1)
+            .setMaxValue(MAX_REWARD),
         ),
     )
     .addSubcommand((sub) =>
@@ -70,17 +109,20 @@ export const configCommand: Command = {
         ChannelType.GuildText,
         ChannelType.GuildAnnouncement,
       ]);
-      const me = interaction.guild.members.me;
-      if (
-        channel &&
-        me &&
-        !channel
-          .permissionsFor(me)
-          .has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])
-      ) {
-        throw new UserError(`Je ne peux pas écrire dans ${channel}. Vérifie mes permissions.`);
-      }
+      if (channel) assertCanSend(channel);
       await updateGuildConfig(guildId, { levelUpChannel: channel?.id ?? null });
+    } else if (subcommand === 'logs') {
+      const channel = options.getChannel('salon', false, [ChannelType.GuildText]);
+      if (channel) assertCanSend(channel, [PermissionFlagsBits.EmbedLinks]);
+      await updateGuildConfig(guildId, { logsChannel: channel?.id ?? null });
+    } else if (subcommand === 'economie') {
+      const daily = options.getInteger('daily') ?? undefined;
+      const workMin = options.getInteger('work-min') ?? undefined;
+      const workMax = options.getInteger('work-max') ?? undefined;
+      if (daily === undefined && workMin === undefined && workMax === undefined) {
+        throw new UserError('Indique au moins un réglage à modifier.');
+      }
+      await updateEconomySettings(guildId, { daily, workMin, workMax });
     } else if (subcommand === 'xp') {
       const min = options.getInteger('min') ?? undefined;
       const max = options.getInteger('max') ?? undefined;
@@ -106,11 +148,19 @@ export const configCommand: Command = {
             ? channelMention(config.levelUpChannel)
             : 'Dans le salon du message',
         },
+        {
+          name: '📜 Journal',
+          value: config.logsChannel ? channelMention(config.logsChannel) : 'Désactivé',
+        },
         { name: '✨ XP par message', value: `${config.xpMin} à ${config.xpMax}`, inline: true },
         {
           name: '⏰ Délai entre deux gains',
           value: config.xpCooldown > 0 ? formatDuration(config.xpCooldown) : 'Aucun',
           inline: true,
+        },
+        {
+          name: '💰 Économie',
+          value: `/daily : ${formatCoins(config.dailyAmount)}\n/work : ${config.workMinAmount} à ${formatCoins(config.workMaxAmount)}`,
         },
       );
     await interaction.reply({
