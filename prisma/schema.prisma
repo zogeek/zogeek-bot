@@ -193,3 +193,27 @@ model ScheduledTask {
   @@unique([type, key])
   @@index([failedAt, runAt])
 }
+
+// Historique de modération. Les utilisateurs sont désignés par leur ID Discord :
+// on peut bannir quelqu'un qui n'a pas de profil sur le serveur.
+model Sanction {
+  id          String       @id @default(cuid())
+  guildId     String
+  userId      String
+  moderatorId String
+  type        SanctionType
+  reason      String?
+  expiresAt   DateTime?    // Fin d'un bannissement temporaire ou d'une exclusion temporaire
+
+  createdAt   DateTime     @default(now())
+
+  @@index([guildId, userId, createdAt(sort: Desc)])
+}
+
+enum SanctionType {
+  WARN
+  TIMEOUT
+  KICK
+  BAN
+  UNBAN
+}
