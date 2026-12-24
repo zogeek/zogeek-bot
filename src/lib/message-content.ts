@@ -1,4 +1,6 @@
-import type { Attachment, Message } from 'discord.js';
+import { cleanContent, type Attachment, type Message } from 'discord.js';
+
+import { formatDateTime } from './format';
 
 /** Titre et texte des embeds, sans leurs champs. */
 export const embedTexts = ({ embeds }: Pick<Message, 'embeds'>): string[] =>
@@ -30,3 +32,15 @@ export const messageFiles = ({ attachments, messageSnapshots }: Message): Attach
   [attachments, ...messageSnapshots.map((forwarded) => forwarded.attachments)].flatMap((files) => [
     ...files.values(),
   ]);
+
+/**
+ * Pour un fichier texte, où Discord n'affiche plus rien : « <@123> » devient « @zoe », et une date
+ * « <t:123:R> » s'écrit en entier. Une mention inconnue garde son numéro.
+ */
+export function plainText(text: string, channel: Message['channel']): string {
+  return cleanContent(text, channel).replace(
+    // Au-delà de 12 chiffres, la date n'existe pas et sa mise en forme échouerait.
+    /<t:(-?\d{1,12})(?::[a-zA-Z])?>/g,
+    (_match, seconds: string) => formatDateTime(new Date(Number(seconds) * 1000)),
+  );
+}
