@@ -14,6 +14,8 @@ import { assertAllowedText } from '../../security/blocked-text';
 import { suggestionMessage } from '../suggestion.message';
 import { createSuggestion } from '../suggestion.service';
 
+const COOLDOWN_SECONDS = 60;
+
 export const suggest: Command = {
   data: new SlashCommandBuilder()
     .setName('suggest')
@@ -26,12 +28,12 @@ export const suggest: Command = {
         .setMinLength(10)
         .setMaxLength(1500),
     ),
-  cooldownSeconds: 60,
+  cooldownSeconds: COOLDOWN_SECONDS,
 
   async execute(interaction) {
     const content = interaction.options.getString('text', true);
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    await keepDraft(interaction, content, () => publish(interaction, content));
+    await keepDraft(interaction, content, () => publish(interaction, content), COOLDOWN_SECONDS);
   },
 };
 

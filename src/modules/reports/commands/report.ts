@@ -3,6 +3,8 @@ import { MessageFlags, SlashCommandBuilder } from 'discord.js';
 import type { Command } from '../../../core/module';
 import { submitReport } from '../submit';
 
+const COOLDOWN_SECONDS = 30;
+
 export const report: Command = {
   data: new SlashCommandBuilder()
     .setName('report')
@@ -21,14 +23,15 @@ export const report: Command = {
         .setMinLength(5)
         .setMaxLength(1000),
     ),
-  cooldownSeconds: 30,
+  cooldownSeconds: COOLDOWN_SECONDS,
 
   async execute(interaction) {
     const { options } = interaction;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    await submitReport(interaction, {
+    const submission = {
       target: options.getUser('user', true),
       reason: options.getString('reason', true),
-    });
+    };
+    await submitReport(interaction, submission, COOLDOWN_SECONDS);
   },
 };

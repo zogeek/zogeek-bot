@@ -2,6 +2,7 @@ import { EmbedBuilder, MessageFlags, SlashCommandBuilder, TimestampStyles, time 
 
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
+import { keepDraft } from '../../../lib/draft';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
 import { formatDelay, truncate } from '../../../lib/format';
 import { matches } from '../../../lib/search';
@@ -53,17 +54,22 @@ export const reminder: Command = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     if (subcommand === 'create') {
-      const delay = readDuration(options.getString('in', true), MINUTE_MS, 365 * DAY_MS);
-      const runAt = new Date(Date.now() + delay);
       const text = options.getString('text', true);
-      if (channel) await assertAllowedText(member, channel, [text]);
-      await createReminder({ guildId, channelId, userId: user.id, text, runAt });
-      content = `✅ C'est noté, je te le rappelle ${time(runAt, TimestampStyles.RelativeTime)}. Pour changer d'avis : \`/reminder delete\`.`;
-      if (channel && (await goesPrivate(channel, user.id))) {
-        content +=
-          '\nℹ️ Il arrivera en message privé, car toi ou moi ne pouvons pas écrire dans ce salon. Garde tes messages privés ouverts.';
-      }
-    } else if (subcommand === 'delete') {
+      await keepDraft(interaction, text, async () => {
+        const delay = readDuration(options.getString('in', true), MINUTE_MS, 365 * DAY_MS);
+        const runAt = new Date(Date.now() + delay);
+        if (channel) await assertAllowedText(member, channel, [text]);
+        await createReminder({ guildId, channelId, userId: user.id, text, runAt });
+        const created = `✅ C'est noté, je te le rappelle ${time(runAt, TimestampStyles.RelativeTime)}. Pour changer d'avis : \`/reminder delete\`.`;
+        const inPrivate =
+          channel && (await goesPrivate(channel, user.id))
+            ? '\nℹ️ Il arrivera en message privé, car toi ou moi ne pouvons pas écrire dans ce salon. Garde tes messages privés ouverts.'
+            : '';
+        await interaction.editReply({ content: created + inPrivate });
+      });
+      return;
+    }
+    if (subcommand === 'delete') {
       await deleteReminder(guildId, user.id, options.getString('reminder', true));
       content = '✅ Rappel supprimé.';
     } else {
