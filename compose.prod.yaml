@@ -9,20 +9,21 @@ x-bot: &bot
   environment:
     NODE_ENV: production
     # Remplace la valeur de .env, qui vise la base de développement.
-    DATABASE_URL: postgresql://zogeek:zogeek@postgres:5432/zogeek_bot
+    DATABASE_URL: postgresql://zogeek:${POSTGRES_PASSWORD:-zogeek}@postgres:5432/zogeek_bot
   logging: &logging
     options:
       max-size: 10m
       max-file: '3'
 
 services:
-  # Aucun port ouvert : la base n'est joignable que par les conteneurs de ce fichier.
+  # Aucun port ouvert : la base n'est joignable que par ces conteneurs et depuis la machine hôte.
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: zogeek
-      POSTGRES_PASSWORD: zogeek
+      # Lu dans .env. Ne sert qu'à la création de la base : voir le README pour le changer.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-zogeek}
       POSTGRES_DB: zogeek_bot
     volumes:
       - postgres-data:/var/lib/postgresql/data

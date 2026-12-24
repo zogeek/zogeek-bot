@@ -74,6 +74,12 @@ docker compose -f compose.prod.yaml run --rm bot node dist/deploy-commands.js   
 docker compose -f compose.prod.yaml logs -f bot
 ```
 
+Avant le premier lancement, mettre dans `.env` un `POSTGRES_PASSWORD` au hasard (`openssl rand -hex 24`) : sinon, n'importe quel compte de la machine peut lire et modifier la base. Sur une installation existante, changer d'abord le mot de passe de la base, puis mettre le même dans `.env` et relancer :
+
+```bash
+docker compose -f compose.prod.yaml exec postgres psql -U zogeek zogeek_bot -c '\password'
+```
+
 Les migrations s'appliquent toutes seules avant le démarrage du bot. Sauvegarder la base avant chaque mise à jour :
 
 ```bash
@@ -84,4 +90,4 @@ Ne lancer qu'une seule instance du bot par token : arrêter `npm run dev` avant 
 
 ### Données personnelles
 
-Le bot lit les messages. Le texte d'un message supprimé et l'archive d'un ticket sont envoyés dans le salon du journal : le réserver à l'équipe. Rien de tout cela n'est enregistré dans la base.
+Le bot lit les messages. Le texte d'un message supprimé et l'archive d'un ticket sont envoyés dans le salon du journal : le réserver à l'équipe. Si ce salon est visible par tous, le bot masque le texte des salons privés et refuse d'archiver les tickets. Rien de tout cela n'est enregistré dans la base.

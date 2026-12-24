@@ -25,7 +25,7 @@ Ne pas le refaire dans les commandes :
 - **Erreurs** : lever `UserError('message en français')` pour un refus, l'utilisateur le voit en privé. Toute autre erreur est journalisée et masquée. Pas de `try/catch` pour afficher une erreur.
 - **Serveur uniquement** : `interaction.guildId` et `interaction.member` sont toujours définis.
 - **Module désactivé** : commandes, composants et événements sont filtrés par serveur. Les tâches programmées s'exécutent quand même (un bannissement temporaire doit se terminer) ; un événement qui les accompagne déclare `evenIfDisabled`.
-- **Anti-spam et permissions du bot** : champs `cooldownSeconds` et `botPermissions` de la commande.
+- **Anti-spam et permissions du bot** : champs `cooldownSeconds` et `botPermissions` de la commande. Les boutons, menus et formulaires sont limités ensemble à 5 par membre toutes les 10 secondes.
 - **Boutons, menus, formulaires durables** : les déclarer dans `components` avec `customId(module, id, ...args)`. Pour un composant temporaire géré par un collecteur, prendre un customId qui ne commence pas par `<module>:`.
 - **Action différée** (fin de giveaway, débannissement, rappel) : `defineTask` + `scheduleTask`, jamais `setTimeout`. `run` peut être rejoué après un crash et doit le supporter.
 - **Réglages par serveur** : `getGuildSettings` et `updateGuildConfig`. Ne pas écrire dans `GuildConfig` autrement, le cache serait faux.
@@ -33,7 +33,7 @@ Ne pas le refaire dans les commandes :
 - **Rôle distribué par le bot** : `assertAssignableRole` quand un membre le choisit, `assertDistributable` ou `roleProblem` au moment de le donner (`src/lib/roles.ts`).
 - **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`.
 - **Sanction** : `sanctionWithNotice` (message privé) autour de `applySanction`.
-- **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules.
+- **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules. Avant d'y recopier le contenu d'un salon, vérifier `wouldExpose` : le journal peut être visible par tous.
 
 ## Conventions
 
