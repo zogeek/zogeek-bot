@@ -10,6 +10,7 @@ import {
 } from 'discord.js';
 
 import { explainDiscordError } from '../lib/discord-errors';
+import { draftEmbed, typedText } from '../lib/draft';
 import { formatDuration } from '../lib/format';
 import { missingPermissions } from '../lib/permissions';
 import { parseCustomId } from './custom-id';
@@ -194,8 +195,16 @@ async function replyWithError(interaction: RepliableInteraction, error: unknown)
       `Référence : \`${reference}\``;
   }
 
-  const message = { content, allowedMentions: { parse: [] } };
   try {
+    // Discord a déjà vidé la commande ou fermé le formulaire. Jamais dans une réponse publique, ni
+    // après une réponse : l'action a sans doute abouti.
+    const isPrivate = !interaction.deferred || interaction.ephemeral === true;
+    const draft = isPrivate && !interaction.replied ? typedText(interaction) : null;
+    const message = {
+      content,
+      allowedMentions: { parse: [] },
+      ...(draft && { embeds: [draftEmbed(draft)] }),
+    };
     if (interaction.deferred && !interaction.replied && interaction.ephemeral !== null) {
       // Après deferReply : remplacer le message d'attente.
       await interaction.editReply(message);

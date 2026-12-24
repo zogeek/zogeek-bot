@@ -46,6 +46,12 @@ export function explainDiscordError(error: unknown): string | null {
   if (hasCode(error, [RESTJSONErrorCodes.MaximumNumberOfGuildChannelsReached])) {
     return "Ce serveur a atteint le nombre maximum de salons permis par Discord. L'équipe doit en supprimer avant de réessayer.";
   }
+  if (hasCode(error, [RESTJSONErrorCodes.TwoFactorAuthenticationIsRequired])) {
+    return "Ce serveur demande l'authentification à deux facteurs pour modérer, et le compte Discord qui possède le bot ne l'a pas activée. Préviens la personne qui gère le bot : elle doit l'activer dans Paramètres utilisateur > Mon compte.";
+  }
+  if (hasCode(error, [RESTJSONErrorCodes.MaximumNumberOfNonGuildMemberBansHasBeenExceeded])) {
+    return "Ce serveur a atteint le nombre maximum de bannissements de personnes absentes permis par Discord. L'équipe doit en lever dans Paramètres du serveur > Bannissements avant de réessayer.";
+  }
   if ((error instanceof DiscordAPIError || error instanceof HTTPError) && error.status >= 500) {
     return 'Discord a un problème en ce moment. Réessaie dans quelques minutes.';
   }
