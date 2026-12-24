@@ -1,7 +1,6 @@
 import { DAY_MS } from '../../lib/duration';
+import { parisInstant, parisParts } from '../../lib/paris-time';
 
-/** Les dates et l'heure d'annonce suivent l'heure de Paris, quel que soit le fuseau de la machine. */
-const TIME_ZONE = 'Europe/Paris';
 export const MONTHS = [
   'janvier',
   'février',
@@ -27,47 +26,15 @@ interface Today extends Birthdate {
   hour: number;
 }
 
-const format = new Intl.DateTimeFormat('en-US', {
-  timeZone: TIME_ZONE,
-  hourCycle: 'h23',
-  year: 'numeric',
-  month: 'numeric',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: 'numeric',
-  second: 'numeric',
-});
-
-function localParts(date: Date) {
-  const parts = new Map(format.formatToParts(date).map(({ type, value }) => [type, Number(value)]));
-  const get = (type: Intl.DateTimeFormatPartTypes) => parts.get(type) ?? 0;
-  return {
-    year: get('year'),
-    month: get('month'),
-    day: get('day'),
-    hour: get('hour'),
-    minute: get('minute'),
-    second: get('second'),
-  };
-}
-
 export function today(now = new Date()): Today {
-  const { year, month, day, hour } = localParts(now);
+  const { year, month, day, hour } = parisParts(now);
   return { year, month, day, hour };
 }
 
 /** Prochain minuit à Paris, changement d'heure compris. */
 export function nextMidnight(now = new Date()): Date {
-  const { year, month, day } = localParts(now);
-  const midnight = Date.UTC(year, month - 1, day + 1);
-  const offset = (at: number) => {
-    const local = localParts(new Date(at));
-    const { hour, minute, second } = local;
-    return Date.UTC(local.year, local.month - 1, local.day, hour, minute, second) - at;
-  };
-  const wholeSeconds = Math.floor(now.getTime() / 1000) * 1000;
-  // Le décalage de maintenant donne une approximation, celui de minuit le résultat exact.
-  return new Date(midnight - offset(midnight - offset(wholeSeconds)));
+  const { year, month, day } = parisParts(now);
+  return parisInstant({ year, month, day: day + 1 });
 }
 
 const isLeap = (year: number) => new Date(Date.UTC(year, 1, 29)).getUTCMonth() === 1;

@@ -31,6 +31,7 @@ Ne pas le refaire dans les commandes :
 - **Réglages par serveur** : `getGuildSettings` et `updateGuildConfig`. Ne pas écrire dans `GuildConfig` autrement, le cache serait faux.
 
 - **Rôle distribué par le bot** : `assertAssignableRole` quand un membre le choisit, `assertDistributable` ou `roleProblem` au moment de le donner (`src/lib/roles.ts`).
+- **Rôle donné pour une durée** : `giveTempRole` (`src/modules/roles/temp-role.service.ts`), qui gère la fin, le départ du membre et le retrait à la main.
 - **Plusieurs rôles à un membre** : `roles.add(role)` un par un. Avec une liste, discord.js renvoie tous les rôles depuis son cache et annule un changement fait au même moment.
 - **Listes longues** : `paginate`, `pagedMessage` et `pageButton` (`src/lib/pagination.ts`). Déclarer le `pageButton` dans `components`, et trier avec un second critère unique pour qu'aucune ligne ne change de page.
 - **Commande de réglage** : répondre avec `settingsMessage` (`src/lib/settings.ts`), qui montre ce qui vient de changer puis l'état complet. Une liste va dans `description` : un champ est limité à 1024 caractères. Afficher un salon ou un rôle enregistré avec `channelSetting` et `roleSetting`, qui signalent celui qui a été supprimé ou que le bot ne peut plus utiliser.
@@ -39,6 +40,7 @@ Ne pas le refaire dans les commandes :
 - **Commande qui agit sur tout le serveur** : si sa permission peut se donner dans un seul salon (« Gérer les messages », les rôles ou les salons), commencer par `assertServerWide` (`src/lib/permissions.ts`).
 - **Permission manquante, membre absent** : `missingPermissions` et `permissionNames` (noms français de Discord) dans `src/lib/permissions.ts`, `requireMember` dans `src/lib/members.ts`.
 - **Permissions réglées dans un salon** : Discord refuse à un bot de régler une permission qu'il n'a pas lui-même sur le serveur. Le vérifier avant, et le dire (`ticketProblem`, `hubProblem`).
+- **Date ou heure choisie par un membre** : `parisInstant` et `parisParts` (`src/lib/paris-time.ts`), changement d'heure compris. Enregistrer aussi l'heure voulue pour une répétition : ajouter 24 h la décalerait.
 - **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`. Pour un salon choisi il y a longtemps, `fetchChannel`, et `wakeThread` avant de modifier un message : c'est peut-être un fil archivé.
 - **Texte d'un membre publié par le bot** : `assertAllowedText` (`src/modules/security/blocked-text.ts`) avant de le publier. L'AutoMod de Discord ne filtre pas les messages d'un bot. Passer `maxWaitMs` si la commande n'a pas encore répondu.
 - **Sanction** : `sanctionWithNotice` (message privé) autour de `applySanction`. Ajouter sa `note` à la réponse : elle dit au modérateur si le membre n'a pas pu être prévenu.

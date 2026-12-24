@@ -294,6 +294,20 @@ model LevelReward {
   @@id([guildId, level])
 }
 
+// Rôle donné pour une durée avec /temprole. Sans ligne ici, un rôle est gardé pour toujours.
+model TempRole {
+  guildId   String
+  userId    String
+  roleId    String
+  givenBy   String
+  expiresAt DateTime
+
+  createdAt DateTime @default(now())
+
+  @@id([guildId, userId, roleId])
+  @@index([guildId, expiresAt])
+}
+
 model Ticket {
   id        String    @id @default(cuid())
   guildId   String
@@ -429,6 +443,36 @@ model Birthday {
 
   @@id([guildId, userId])
   @@index([guildId, month, day])
+}
+
+// Annonce programmée par l'équipe, une fois ou répétée
+model Announcement {
+  id        String             @id @default(cuid())
+  guildId   String
+  channelId String
+  roleId    String?            // Rôle à mentionner. ID du serveur pour @everyone
+  content   String
+  repeat    AnnouncementRepeat @default(ONCE)
+
+  // Heure choisie, à Paris : la relire dans `nextRunAt` la décalerait après un changement d'heure
+  minute    Int                // Minutes depuis minuit
+  day       Int                // Jour du mois voulu : 31 donne le 28 en février, puis de nouveau le 31
+  nextRunAt DateTime?          // Vide : arrêtée, voir `problem`
+  problem   String?            // Pourquoi la dernière publication n'a pas eu lieu
+
+  createdBy String
+  version   Int                @default(1) // Augmente à chaque modification du texte
+  createdAt DateTime           @default(now())
+
+  @@index([guildId, nextRunAt])
+}
+
+enum AnnouncementRepeat {
+  ONCE
+  DAILY
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
 }
 
 // Copie des rôles et des salons d'un serveur
