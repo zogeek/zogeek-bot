@@ -1,0 +1,133 @@
+import {
+  OverwriteType,
+  PermissionFlagsBits,
+  PermissionsBitField,
+  type Guild,
+  type VoiceChannel,
+} from 'discord.js';
+
+const {
+  Administrator,
+  Connect,
+  ManageChannels,
+  ManageRoles,
+  MoveMembers,
+  SendMessages,
+  Speak,
+  Stream,
+  ViewChannel,
+} = PermissionFlagsBits;
+
+export const MEMBER_ACCESS = ViewChannel | Connect;
+const BOT_ACCESS = MEMBER_ACCESS | ManageChannels | MoveMembers;
+/** Un membre qui a l'un de ces pouvoirs fait partie de l'équipe. */
+export const STAFF = ManageChannels | MoveMembers;
+
+/** Interdictions à ne jamais perdre en copiant un salon, par exemple celles d'un rôle muet. */
+const PROTECTED = MEMBER_ACCESS | Speak | Stream | SendMessages;
+
+export interface Overwrite {
+  id: string;
+  type: OverwriteType;
+  allow: bigint;
+  deny: bigint;
+}
+
+export function readOverwrites(channel: VoiceChannel): Overwrite[] {
+  return [...channel.permissionOverwrites.cache.values()].map(({ id, type, allow, deny }) => ({
+    id,
+    type,
+    allow: allow.bitfield,
+    deny: deny.bitfield,
+  }));
+}
+
+/** Autorise `bits` à cette cible, en gardant ses autres permissions. */
+function grant(
+  overwrites: Overwrite[],
+  id: string,
+  type: OverwriteType,
+  bits: bigint,
+): Overwrite[] {
+  const current = overwrites.find((overwrite) => overwrite.id === id);
+  return [
+    ...overwrites.filter((overwrite) => overwrite.id !== id),
+    { id, type, allow: (current?.allow ?? 0n) | bits, deny: (current?.deny ?? 0n) & ~bits },
+  ];
+}
+
+/** Discord refuse qu'un bot règle une permission qu'il n'a pas lui-même sur le serveur. */
+export function grantable(guild: Guild): bigint {
+  const own = guild.members.me?.permissions ?? new PermissionsBitField();
+  if (own.has(Administrator)) return PermissionsBitField.All;
+  return own.bitfield & ~ManageRoles;
+}
+
+const copy = (hub: Overwrite[], allowed: bigint): Overwrite[] =>
+  hub.map((overwrite) => ({
+    ...overwrite,
+    allow: overwrite.allow & allowed,
+    deny: overwrite.deny & allowed,
+  }));
+
+/** Permissions d'un nouveau salon : celles du salon de création, plus l'accès du membre. */
+export function initialOverwrites(
+  hub: Overwrite[],
+  options: { ownerId: string; botId: string; allowed: bigint },
+): Overwrite[] {
+  const { ownerId, botId, allowed } = options;
+  const withOwner = grant(copy(hub, allowed), ownerId, OverwriteType.Member, MEMBER_ACCESS);
+  return grant(withOwner, botId, OverwriteType.Member, BOT_ACCESS);
+}
+
+/** Ferme le salon à tous les rôles, sauf à ceux de l'équipe. Les membres invités gardent l'accès. */
+export function lockedOverwrites(
+  current: Overwrite[],
+  everyoneId: string,
+  staffRoles: string[],
+): Overwrite[] {
+  const everyone = current.some(({ id }) => id === everyoneId)
+    ? current
+    : [...current, { id: everyoneId, type: OverwriteType.Role, allow: 0n, deny: 0n }];
+  const closed = everyone.map((overwrite) =>
+    overwrite.type === OverwriteType.Role
+      ? { ...overwrite, allow: overwrite.allow & ~Connect, deny: overwrite.deny | Connect }
+      : overwrite,
+  );
+  return staffRoles.reduce((all, id) => grant(all, id, OverwriteType.Role, Connect), closed);
+}
+
+/** Rend aux rôles les permissions du salon de création, et garde celles des membres. */
+export function unlockedOverwrites(
+  current: Overwrite[],
+  hub: Overwrite[],
+  allowed: bigint,
+): Overwrite[] {
+  return [
+    ...copy(hub, allowed).filter(({ type }) => type === OverwriteType.Role),
+    ...current.filter(({ type }) => type === OverwriteType.Member),
+  ];
+}
+
+export function staffRoles(guild: Guild): string[] {
+  return guild.roles.cache
+    .filter((role) => role.id !== guild.id && !role.managed && role.permissions.any(STAFF))
+    .map((role) => role.id);
+}
+
+/** Raison pour laquelle le bot ne peut pas créer de salons à partir de celui-ci, ou `null`. */
+export function hubProblem(hub: VoiceChannel): string | null {
+  const { me } = hub.guild.members;
+  if (!me) return 'Je ne retrouve pas mes permissions sur ce serveur.';
+  // Sur le serveur : Discord refuse sinon de les régler dans le nouveau salon.
+  const denied = readOverwrites(hub).reduce((bits, { deny }) => bits | deny, 0n) & PROTECTED;
+  const missing = me.permissions.missing(BOT_ACCESS | ManageRoles | denied);
+  if (missing.length > 0) {
+    return `Il me manque des permissions sur le serveur : ${missing.join(', ')}.`;
+  }
+  const missingHere = hub.permissionsFor(me).missing(BOT_ACCESS);
+  if (missingHere.length > 0) {
+    return `Il me manque des permissions dans ${hub} : ${missingHere.join(', ')}.`;
+  }
+  return null;
+}

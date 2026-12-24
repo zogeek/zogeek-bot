@@ -1,6 +1,24 @@
-import { PermissionFlagsBits, type GuildBasedChannel, type PermissionResolvable } from 'discord.js';
+import {
+  ChannelType,
+  PermissionFlagsBits,
+  type GuildBasedChannel,
+  type PermissionResolvable,
+} from 'discord.js';
 
 import { UserError } from '../core/errors';
+
+/** Limite de Discord. */
+const MAX_CHANNELS_PER_CATEGORY = 50;
+
+/** ID de la catégorie où créer un salon, ou `undefined` si elle est pleine ou n'existe plus. */
+export function categoryWithRoom(
+  category: GuildBasedChannel | null | undefined,
+): string | undefined {
+  return category?.type === ChannelType.GuildCategory &&
+    category.children.cache.size < MAX_CHANNELS_PER_CATEGORY
+    ? category.id
+    : undefined;
+}
 
 /** Refuse un salon où le bot ne pourrait pas envoyer ses messages. */
 export function assertCanSend(

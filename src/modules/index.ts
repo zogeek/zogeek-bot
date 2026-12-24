@@ -8,8 +8,10 @@ import { moderationModule } from './moderation';
 import { logsModule } from './logs';
 import { rolesModule } from './roles';
 import { securityModule } from './security';
+import { suggestionsModule } from './suggestions';
 import { ticketsModule } from './tickets';
 import { utilityModule } from './utility';
+import { voiceModule } from './voice';
 import { welcomeModule } from './welcome';
 
 /** Seul endroit où un module s'enregistre. L'ordre est celui de /help. */
@@ -18,7 +20,9 @@ export const modules: BotModule[] = [
   economyModule,
   levelsModule,
   giveawaysModule,
+  suggestionsModule,
   ticketsModule,
+  voiceModule,
   welcomeModule,
   rolesModule,
   moderationModule,

@@ -162,6 +162,12 @@ model GuildConfig {
   raidJoins         Int   @default(0)
   raidSeconds       Int   @default(10)
   minAccountAgeDays Int   @default(0)
+
+  // Salons vocaux temporaires
+  voiceHub          String? // Salon à rejoindre pour en créer un
+  voiceName         String? // Modèle de nom, vide pour celui par défaut
+
+  suggestionsChannel String?
   
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -298,6 +304,57 @@ model GiveawayEntry {
   giveaway   Giveaway @relation(fields: [giveawayId], references: [id], onDelete: Cascade)
 
   @@id([giveawayId, userId])
+}
+
+// Salon vocal créé pour un membre, supprimé quand il se vide
+model TempVoice {
+  channelId String   @id
+  guildId   String
+  ownerId   String
+  hubId     String   // Ses permissions servent de modèle
+
+  createdAt DateTime @default(now())
+
+  @@unique([guildId, ownerId]) // Un seul salon par membre
+}
+
+model Suggestion {
+  id        String           @id @default(cuid())
+  guildId   String
+  number    Int              // Numéro affiché, propre au serveur
+  channelId String
+  messageId String?
+  authorId  String
+  content   String
+  status    SuggestionStatus @default(PENDING)
+
+  // Décision de l'équipe
+  answer    String?
+  decidedBy String?
+  decidedAt DateTime?
+
+  createdAt DateTime         @default(now())
+
+  votes     SuggestionVote[]
+
+  @@unique([guildId, number])
+  @@index([guildId, status])
+}
+
+enum SuggestionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model SuggestionVote {
+  suggestionId String
+  userId       String
+  up           Boolean    // Pour ou contre
+
+  suggestion   Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+
+  @@id([suggestionId, userId])
 }
 
 // Copie des rôles et des salons d'un serveur
