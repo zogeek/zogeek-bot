@@ -58,8 +58,9 @@ export const coins: Command = {
       }
       throw error;
     });
+    const done = `${add ? 'ajouté' : 'retiré'}${amount > 1 ? 's' : ''}`;
     await interaction.reply({
-      content: `✅ ${formatCoins(amount)} ${add ? 'ajoutés' : 'retirés'}. Portefeuille de ${target} : **${formatCoins(user.coins)}**.`,
+      content: `✅ ${formatCoins(amount)} ${done}. Portefeuille de ${target} : **${formatCoins(user.coins)}**.`,
       flags: MessageFlags.Ephemeral,
     });
   },

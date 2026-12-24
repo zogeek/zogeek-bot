@@ -39,7 +39,7 @@ export function formatNumber(value: number): string {
 }
 
 export function formatCoins(amount: number): string {
-  return `${formatNumber(amount)} coins`;
+  return plural(amount, 'coin');
 }
 
 /** « 1 rôle », « 3 rôles ». En français, zéro est au singulier. */
