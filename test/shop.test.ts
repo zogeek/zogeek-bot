@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { UserError } from '../src/core/errors';
 import { prisma } from '../src/database/client';
 import { CooldownType, ItemCategory, TransactionType } from '../src/generated/prisma/client';
+import { item } from '../src/modules/economy/commands/item';
 import { shop, shopPages } from '../src/modules/economy/commands/shop';
 import { slotsPayout } from '../src/modules/economy/commands/slots';
 import { acquireCooldown } from '../src/modules/economy/cooldown.service';
@@ -32,6 +33,18 @@ const input = {
 };
 
 describe('boutique', () => {
+  it('accepte tout emoji du serveur, même animé avec le nom le plus long', () => {
+    const emoji = `<a:${'e'.repeat(32)}:${snowflake()}>`;
+    const { options = [] } = item.data.toJSON();
+    const set = options.find(({ name }) => name === 'set');
+    const fields = set && 'options' in set ? (set.options ?? []) : [];
+    const field = fields.find(({ name }) => name === 'emoji');
+    expect(field).toHaveProperty('max_length');
+    const max = field && 'max_length' in field ? (field.max_length ?? 0) : 0;
+    // Un ID Discord peut aller jusqu'à 20 chiffres.
+    expect(max).toBeGreaterThanOrEqual(emoji.length + 2);
+  });
+
   it('dit où regarder à un membre qui n’a rien à vendre ni à utiliser', async () => {
     const [userId, guildId] = [snowflake(), snowflake()];
     await expect(sellItem(userId, guildId, 'épée', 1)).rejects.toThrow('/inventory');

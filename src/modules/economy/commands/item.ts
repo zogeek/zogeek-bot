@@ -49,7 +49,7 @@ export const item: Command = {
             .setMaxLength(90),
         )
         .addStringOption((option) =>
-          option.setName('emoji').setDescription("Emoji de l'objet").setMaxLength(40),
+          option.setName('emoji').setDescription("Emoji de l'objet").setMaxLength(60),
         )
         .addRoleOption((option) =>
           option.setName('role').setDescription("Rôle donné quand on utilise l'objet"),
