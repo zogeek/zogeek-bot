@@ -222,3 +222,23 @@ describe('/slowmode', () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe('/ticket remove', () => {
+  it.each([
+    ["n'a pas été ajouté", new PermissionsBitField()],
+    ['par son rôle', new PermissionsBitField('ManageChannels')],
+  ])('explique qu’un membre %s', async (text, permissions) => {
+    const { calls, interaction, guildId, channelId } = setup('remove');
+    const target = { ...interaction.options.getMember(), permissions };
+    await prisma.ticket.create({
+      data: { guildId, channelId, number: 1, ownerId: snowflake(), subject: 'aide' },
+    });
+    await expect(
+      ticket.execute({
+        ...interaction,
+        options: { ...interaction.options, getMember: () => target },
+      } as unknown as ChatInputCommandInteraction<'cached'>),
+    ).rejects.toThrow(text);
+    expect(calls).toEqual([]);
+  });
+});

@@ -61,6 +61,14 @@ export const ticket: Command = {
       });
       await interaction.editReply(`➕ ${target} a été ajouté au ticket.`);
     } else {
+      // Discord répondrait par une erreur : il n'y a pas de permission à retirer.
+      if (!channel.permissionOverwrites.cache.has(target.id)) {
+        throw new UserError(
+          isStaff(target, config)
+            ? `${target} voit ce ticket par son rôle. Pour lui retirer l'accès, retire-lui ce rôle.`
+            : `${target} n'a pas été ajouté à ce ticket. Choisis un membre ajouté avec \`/ticket add\`.`,
+        );
+      }
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await channel.permissionOverwrites.delete(target);
       await interaction.editReply(`➖ ${target} a été retiré du ticket.`);
