@@ -15,6 +15,7 @@ async function setLocked(
   if (!channel || channel.isThread()) {
     throw new UserError('Cette commande ne marche pas dans un fil.');
   }
+  await interaction.deferReply();
   // `null` rend au salon le réglage du rôle @everyone.
   const allowed = locked ? false : null;
   await channel.permissionOverwrites.edit(
@@ -22,7 +23,7 @@ async function setLocked(
     { SendMessages: allowed, SendMessagesInThreads: allowed },
     { reason: `Par ${interaction.user.tag}` },
   );
-  await interaction.reply(locked ? '🔒 Salon verrouillé.' : '🔓 Salon déverrouillé.');
+  await interaction.editReply(locked ? '🔒 Salon verrouillé.' : '🔓 Salon déverrouillé.');
 }
 
 export const lock: Command = {

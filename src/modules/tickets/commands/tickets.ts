@@ -67,11 +67,12 @@ export const tickets: Command = {
         .setLabel('Ouvrir un ticket')
         .setEmoji('🎫')
         .setStyle(ButtonStyle.Primary);
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await channel.send({
         embeds: [embed],
         components: [new ActionRowBuilder<ButtonBuilder>().addComponents(open)],
       });
-      await interaction.reply({ content: '✅ Panneau envoyé.', flags: MessageFlags.Ephemeral });
+      await interaction.editReply('✅ Panneau envoyé.');
       return;
     }
 

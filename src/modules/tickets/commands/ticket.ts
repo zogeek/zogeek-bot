@@ -48,18 +48,17 @@ export const ticket: Command = {
     }
 
     if (subcommand === 'add') {
+      await interaction.deferReply();
       await channel.permissionOverwrites.edit(target, {
         ViewChannel: true,
         SendMessages: true,
         ReadMessageHistory: true,
       });
-      await interaction.reply(`➕ ${target} a été ajouté au ticket.`);
+      await interaction.editReply(`➕ ${target} a été ajouté au ticket.`);
     } else {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await channel.permissionOverwrites.delete(target);
-      await interaction.reply({
-        content: `➖ ${target} a été retiré du ticket.`,
-        flags: MessageFlags.Ephemeral,
-      });
+      await interaction.editReply(`➖ ${target} a été retiré du ticket.`);
     }
   },
 };

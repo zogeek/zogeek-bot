@@ -22,8 +22,9 @@ export const slowmode: Command = {
   async execute(interaction) {
     const seconds = interaction.options.getInteger('seconds', true);
     if (!interaction.channel) throw new UserError('Lance cette commande dans un salon.');
+    await interaction.deferReply();
     await interaction.channel.setRateLimitPerUser(seconds, `Par ${interaction.user.tag}`);
-    await interaction.reply(
+    await interaction.editReply(
       seconds === 0
         ? '🐇 Mode lent désactivé.'
         : `🐌 Mode lent : un message toutes les **${formatDuration(seconds * 1000)}**.`,

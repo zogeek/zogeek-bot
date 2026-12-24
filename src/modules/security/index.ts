@@ -30,11 +30,9 @@ export const securityModule: BotModule = {
         if (interaction.member.roles.cache.has(role.id)) {
           throw new UserError('Tu es déjà vérifié !', '✅');
         }
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         await interaction.member.roles.add(role, 'Vérification');
-        await interaction.reply({
-          content: '✅ Tu es vérifié, bienvenue !',
-          flags: MessageFlags.Ephemeral,
-        });
+        await interaction.editReply('✅ Tu es vérifié, bienvenue !');
       },
     },
   ],
