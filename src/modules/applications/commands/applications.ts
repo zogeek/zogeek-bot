@@ -38,7 +38,7 @@ import {
 import { APPLICATIONS_MODULE, MAX_REASON, applicationLabel } from '../application.message';
 import { getPending } from '../application.service';
 import { accept, reject } from '../decision';
-import { editForm } from '../edit-form';
+import { editForm, missingChannel } from '../edit-form';
 import { MAX_FORMS, deleteForm, getForm, listForms, searchForms, setForm } from '../form.service';
 import { applicationsProblem } from '../submit';
 
@@ -65,7 +65,7 @@ const numberOption = (option: SlashCommandIntegerOption) =>
 
 async function listPage(member: GuildMember, page: number) {
   const { guild } = member;
-  const { total, pages, applications } = await getPending(
+  const { total, hidden, pages, applications } = await getPending(
     guild.id,
     (channelId) => canSeeStaffPost(member, channelId),
     PAGE_SIZE,
@@ -80,12 +80,16 @@ async function listPage(member: GuildMember, page: number) {
       `**${applicationLabel(application)}** · **${escapeMarkdown(application.position)}**\n` +
       `${label(application.userId)} · ${time(application.createdAt, TimestampStyles.RelativeTime)}`,
   );
+  // `/applications view` les compte : sans ce rappel, elles sembleraient perdues.
+  const elsewhere =
+    hidden > 0
+      ? `🔒 ${plural(hidden, 'candidature')} en attente dans un salon que tu ne vois pas. Demande à quelqu'un qui le voit d'y répondre.`
+      : '';
+  const none = elsewhere || '✅ Aucune pour le moment. Les membres en envoient avec `/apply`.';
   const embed = new EmbedBuilder()
-    .setColor(total > 0 ? Colors.warning : Colors.success)
+    .setColor(total + hidden > 0 ? Colors.warning : Colors.success)
     .setTitle('📨 Candidatures en attente')
-    .setDescription(
-      lines.join('\n\n') || '✅ Aucune pour le moment. Les membres en envoient avec `/apply`.',
-    );
+    .setDescription([...lines, lines.length > 0 ? elsewhere : none].filter(Boolean).join('\n\n'));
   return pagedMessage(
     embed,
     pages,
@@ -184,7 +188,7 @@ async function changeForm({ guildId, member, options }: Interaction): Promise<st
     default: {
       const pending = await deleteForm(form);
       return (
-        `🗑️ Poste ${name} supprimé.` +
+        `🗑️ Poste ${name} supprimé. Si tu avais envoyé son bouton dans un salon, supprime le message : il ne marche plus.` +
         (pending > 0
           ? ` ${plural(pending, 'candidature attend', 'candidatures attendent')} encore ta réponse. Une fois acceptée, elle ne donnera pas de rôle.`
           : '')
@@ -195,15 +199,14 @@ async function changeForm({ guildId, member, options }: Interaction): Promise<st
 
 /** Publie un bouton dans le salon actuel. Il suit le poste : fermé, il le dit à qui clique. */
 async function sendPanel({ guildId, channel, options }: Interaction): Promise<string> {
-  const { id, name } = await getForm(guildId, options.getString('position', true));
+  const { id, name, open } = await getForm(guildId, options.getString('position', true));
   if (!channel) throw new UserError('Lance cette commande dans un salon de texte.');
   assertCanSend(channel, [PermissionFlagsBits.EmbedLinks]);
-  const { config } = await getGuildSettings(guildId);
   await channel.send({
     embeds: [
       new EmbedBuilder()
         .setColor(Colors.primary)
-        .setTitle(`📨 Candidature · ${name}`)
+        .setTitle(`📨 Candidature · ${escapeMarkdown(name)}`)
         .setDescription(
           options.getString('text') ??
             "Clique sur le bouton et réponds aux questions. Seule l'équipe lira tes réponses.",
@@ -222,9 +225,10 @@ async function sendPanel({ guildId, channel, options }: Interaction): Promise<st
   });
   return (
     '✅ Bouton envoyé. Pour changer son texte, supprime son message et relance `/applications panel`.' +
-    (config.applicationsChannel
+    (await missingChannel(guildId)) +
+    (open
       ? ''
-      : "\n⚠️ Il ne marchera pas encore : choisis le salon de l'équipe avec `/applications settings`.")
+      : '\n⚠️ Ce poste est fermé : le bouton refusera les candidats. Ouvre-le avec `/applications open`.')
   );
 }
 

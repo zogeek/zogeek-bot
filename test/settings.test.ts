@@ -69,14 +69,16 @@ function fakeServer() {
     command: Command,
     subcommand: string,
     values: Record<string, unknown> = {},
+    channel?: unknown,
   ) => {
     const get = (name: string) => values[name] ?? null;
-    const reply = vi.fn((_message: { content?: string; embeds: EmbedBuilder[] }) =>
+    const reply = vi.fn((_message: string | { content?: string; embeds: EmbedBuilder[] }) =>
       Promise.resolve(),
     );
     await command.execute({
       guildId,
       guild,
+      channel,
       user: { id: snowflake() },
       member: {
         id: snowflake(),
@@ -97,7 +99,8 @@ function fakeServer() {
       editReply: reply,
       reply,
     } as unknown as ChatInputCommandInteraction<'cached'>);
-    const [message] = reply.mock.calls[0] ?? [];
+    const [answer] = reply.mock.calls[0] ?? [];
+    const message = typeof answer === 'string' ? { content: answer, embeds: [] } : answer;
     // `toJSON` applique les limites de Discord.
     const embed = message?.embeds[0]?.toJSON();
     return { content: message?.content ?? '', embed, text: JSON.stringify(embed) };
@@ -369,5 +372,42 @@ describe('/tickets settings', () => {
     const server = fakeServer();
     server.me.permissions = new PermissionsBitField(All & ~Flags.EmbedLinks & ~Flags.Administrator);
     expect((await server.run(tickets, 'settings')).text).toContain('Intégrer des liens');
+  });
+});
+
+describe('catégorie pleine', () => {
+  it('dit que les nouveaux tickets et salons vocaux iront ailleurs', async () => {
+    const server = fakeServer();
+    const category = Object.assign(server.addChannel(PermissionsBitField.All), {
+      type: ChannelType.GuildCategory,
+      children: { cache: { size: 49 } },
+    });
+    const hub = Object.assign(server.addChannel(PermissionsBitField.All), {
+      type: ChannelType.GuildVoice,
+      parent: category,
+      permissionOverwrites: { cache: new Collection() },
+    });
+    await updateGuildConfig(server.guildId, { ticketCategory: category.id, voiceHub: hub.id });
+    const views = async () => [
+      (await server.run(tickets, 'settings')).text,
+      (await server.run(voicehub, 'view')).text,
+    ];
+    for (const text of await views()) expect(text).not.toContain('⚠️');
+    category.children.cache.size = 50;
+    for (const text of await views()) expect(text).toContain('est pleine');
+  });
+});
+
+describe('/tickets panel', () => {
+  it('prévient tout de suite si le bouton ne peut pas marcher', async () => {
+    const server = fakeServer();
+    const channel = Object.assign(server.addChannel(PermissionsBitField.All), {
+      send: vi.fn(() => Promise.resolve()),
+    });
+    const panel = async () => (await server.run(tickets, 'panel', {}, channel)).content;
+    expect(await panel()).not.toContain('⚠️');
+    server.me.permissions = new PermissionsBitField(['ViewChannel', 'SendMessages']);
+    expect(await panel()).toMatch(/ne marchera pas encore[^]*Gérer les salons/);
+    expect(channel.send).toHaveBeenCalledTimes(2);
   });
 });

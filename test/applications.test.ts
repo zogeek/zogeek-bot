@@ -407,9 +407,12 @@ describe('candidater', () => {
     const refuse = () =>
       useComponent('modal', modal.custom_id, boss.member, { reason: 'Trop jeune' });
     expect((await refuse()).text).toContain('refusée');
-    expect(zoe.send).toHaveBeenLastCalledWith(expect.stringMatching(/pas retenue[^]*Trop jeune/));
+    // Le candidat sait quand recommencer, sans l'apprendre par un second refus.
+    expect(zoe.send).toHaveBeenLastCalledWith(
+      expect.stringMatching(/pas retenue[^]*Trop jeune[^]*retenter ta chance <t:\d+:R>/),
+    );
     expect(text()).toContain('Trop jeune');
-    await expect(refuse()).rejects.toThrow('déjà refusée');
+    await expect(refuse()).rejects.toThrow('**Accepter finalement**');
     // Bouton d'un message pas encore à jour : il n'annule pas le refus d'un autre.
     await expect(useComponent('button', accept, boss.member)).rejects.toThrow('déjà refusée');
 
@@ -459,6 +462,36 @@ describe('candidater', () => {
     expect(last()?.allowed_mentions?.parse ?? []).toEqual([]);
   });
 
+  it("ne promet pas de seconde chance pour un poste fermé, et garde les tirets d'un nom", async () => {
+    const { guild, addMember, candidate, ready, manage, text } = await setup();
+    await ready();
+    const form = await createForm(guild.id, { name: '_Modo_', questions: 'a' });
+    const zoe = addMember();
+    await candidate(zoe.member);
+    await addApplication(
+      { guildId: guild.id, formId: form.id, version: 1, userId: zoe.member.id, channelId: '1' },
+      () => Promise.resolve({ id: snowflake(), delete: ok }),
+    );
+    await setForm(form, { open: false });
+    await manage('reject', { number: 2 });
+    const [message] = zoe.send.mock.lastCall ?? [];
+    expect(message).toContain('**\\_Modo\\_**');
+    expect(message).not.toContain('retenter');
+    expect(text()).toContain('Animateur');
+  });
+
+  it("n'envoie pas vers une liste vide quand tous les postes sont fermés", async () => {
+    const { guild, form, ready } = await setup();
+    await ready();
+    const find = (name: string) => getForm(guild.id, name, { onlyOpen: true });
+    await expect(find('inconnu')).rejects.toThrow('dans la liste');
+    await setForm(form, { open: false });
+    await expect(find('inconnu')).rejects.toThrow("Aucune candidature n'est ouverte");
+    // L'équipe, elle, voit aussi les postes fermés dans sa liste.
+    await expect(getForm(guild.id, 'inconnu')).rejects.toThrow('dans la liste');
+    expect((await find('animateur')).id).toBe(form.id);
+  });
+
   it('refuse une réponse vide, un poste modifié et un salon devenu public', async () => {
     const { guild, form, staff, addMember, open, answers, candidate, useComponent, ready, posts } =
       await setup();
@@ -488,7 +521,10 @@ describe('répondre à une candidature', () => {
     await expect(click(0, addMember())).rejects.toThrow('Gérer le serveur');
     const other = addMember([ManageGuild]);
     await expect(click(0, other)).rejects.toThrow('pas accès au salon');
-    expect((await manage('list', {}, other)).text).toContain('Aucune pour le moment');
+    // `/applications view` la compte : la liste ne doit pas dire qu'il n'y en a aucune.
+    const { text } = await manage('list', {}, other);
+    expect(text).toContain('1 candidature en attente dans un salon que tu ne vois pas');
+    expect(text).not.toContain('n°1');
     expect((await manage('list')).text).toContain('n°1');
     // Le propriétaire n'a personne au-dessus de lui à qui demander.
     guild.ownerId = boss.member.id;
@@ -559,9 +595,15 @@ describe('/applications', () => {
     expect((await useComponent('modal', modal.custom_id, boss.member, write)).text).toContain(
       'avec 1 question',
     );
-    expect((await manage('panel', { position: 'graphiste' })).text).toContain(
-      'ne marchera pas encore',
+    // Sans salon, le poste semblerait prêt alors que chaque membre serait refusé.
+    const second = { ...write, name: 'Autre' };
+    expect((await useComponent('modal', modal.custom_id, boss.member, second)).text).toContain(
+      'Personne ne peut encore candidater',
     );
+    await manage('delete', { position: 'Autre' });
+    const early = await manage('panel', { position: 'graphiste' });
+    expect(early.text).toContain('Personne ne peut encore candidater');
+    expect(early.text).not.toContain('Ce poste est fermé');
     const button = last()?.components[0]?.components[0]?.custom_id ?? '';
     await ready();
     const zoe = addMember().member;
@@ -569,6 +611,7 @@ describe('/applications', () => {
     expect((await press()).modal.title).toBe('Candidature : Graphiste');
     expect((await manage('close', { position: 'Graphiste' })).text).toContain('🔴');
     await expect(press()).rejects.toThrow('fermées');
+    expect((await manage('panel', { position: 'Graphiste' })).text).toContain('Ce poste est fermé');
     await manage('open', { position: 'Graphiste' });
     await press();
     await candidate(zoe);

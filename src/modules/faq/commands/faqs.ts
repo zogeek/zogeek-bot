@@ -1,4 +1,4 @@
-import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder, escapeMarkdown } from 'discord.js';
 
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
@@ -15,7 +15,7 @@ async function listPage(guildId: string, viewerId: string, page: number) {
   const { total, pages, entries } = await listEntries(guildId, PAGE_SIZE, page);
   const lines = entries.map(
     ({ name, content }) =>
-      `**${name}**\n${noMaskedLinks(truncate(content.replace(/\s+/g, ' '), 150))}`,
+      `**${escapeMarkdown(name)}**\n${noMaskedLinks(truncate(content.replace(/\s+/g, ' '), 150))}`,
   );
   const embed = new EmbedBuilder()
     .setColor(Colors.primary)
@@ -68,7 +68,7 @@ export const faqs: Command = {
     } else if (subcommand === 'delete') {
       const { name } = await deleteEntry(guildId, options.getString('topic', true));
       await interaction.reply({
-        content: `🗑️ Réponse **${name}** supprimée.`,
+        content: `🗑️ Réponse **${escapeMarkdown(name)}** supprimée.`,
         flags: MessageFlags.Ephemeral,
         allowedMentions: { parse: [] },
       });

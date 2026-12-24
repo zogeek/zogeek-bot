@@ -1,3 +1,5 @@
+import { escapeMarkdown } from 'discord.js';
+
 import { UserError } from '../../core/errors';
 import { getGuildSettings } from '../../core/guild-settings';
 import { prisma } from '../../database/client';
@@ -28,7 +30,7 @@ async function assertFree(
   const same = await tx.faqEntry.findUnique({ where: { guildId_key: { guildId, key } } });
   if (same && same.id !== ownId) {
     throw new UserError(
-      `La réponse **${same.name}** existe déjà. Change-la avec \`/faqs edit\`, ou choisis un autre nom.`,
+      `La réponse **${escapeMarkdown(same.name)}** existe déjà. Change-la avec \`/faqs edit\`, ou choisis un autre nom.`,
     );
   }
 }

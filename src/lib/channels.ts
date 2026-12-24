@@ -26,6 +26,13 @@ export function categoryWithRoom(
     : undefined;
 }
 
+/** À dire dans les réglages : les nouveaux salons iraient ailleurs sans explication. */
+export function fullCategoryProblem(category: GuildBasedChannel | null | undefined): string | null {
+  return category?.type === ChannelType.GuildCategory && !categoryWithRoom(category)
+    ? `La catégorie ${category} est pleine : Discord la limite à ${MAX_CHANNELS_PER_CATEGORY} salons. Les nouveaux s'ouvrent en dehors. Supprime ou déplace ceux qui ne servent plus.`
+    : null;
+}
+
 /** Raison pour laquelle le bot ne peut pas envoyer ses messages dans ce salon, ou `null`. */
 export function sendProblem(
   channel: GuildBasedChannel,

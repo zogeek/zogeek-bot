@@ -5,6 +5,7 @@ import {
   PermissionFlagsBits,
   TextInputBuilder,
   TextInputStyle,
+  escapeMarkdown,
   roleMention,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
@@ -20,7 +21,7 @@ import type { Component } from '../../core/module';
 import { prisma } from '../../database/client';
 import type { ApplicationForm } from '../../generated/prisma/client';
 import { sendProblem } from '../../lib/channels';
-import { cut } from '../../lib/format';
+import { truncate } from '../../lib/format';
 import { isPublic } from '../logs/log.service';
 import {
   APPLICATIONS_MODULE,
@@ -64,7 +65,7 @@ async function staffChannel(guild: Guild): Promise<GuildBasedChannel & SendableC
 function applicationForm({ id, version, name, questions }: ApplicationForm): ModalBuilder {
   return new ModalBuilder()
     .setCustomId(customId(APPLICATIONS_MODULE, 'send', id, version))
-    .setTitle(cut(`Candidature : ${name}`, MAX_LABEL))
+    .setTitle(truncate(`Candidature : ${name}`, MAX_LABEL))
     .addLabelComponents(
       questions.map((question, index) => {
         const label = new LabelBuilder().setTextInputComponent(
@@ -136,7 +137,7 @@ export const applicationFormSubmit: Component = {
         }),
     );
     await interaction.editReply({
-      content: `📨 Candidature n°${number} envoyée pour **${position}**. Tu recevras la réponse en message privé : garde les tiens ouverts pour ce serveur.`,
+      content: `📨 Candidature n°${number} envoyée pour **${escapeMarkdown(position)}**. Tu recevras la réponse en message privé : garde les tiens ouverts pour ce serveur.`,
       allowedMentions: { parse: [] },
     });
   },

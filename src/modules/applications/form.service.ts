@@ -1,3 +1,5 @@
+import { escapeMarkdown } from 'discord.js';
+
 import { UserError } from '../../core/errors';
 import { getGuildSettings } from '../../core/guild-settings';
 import { prisma } from '../../database/client';
@@ -68,7 +70,7 @@ async function assertFree(
   const same = await tx.applicationForm.findUnique({ where: { guildId_key: { guildId, key } } });
   if (same && same.id !== ownId) {
     throw new UserError(
-      `Le poste **${same.name}** existe déjà. Change-le avec \`/applications edit\`, ou choisis un autre nom.`,
+      `Le poste **${escapeMarkdown(same.name)}** existe déjà. Change-le avec \`/applications edit\`, ou choisis un autre nom.`,
     );
   }
 }
@@ -139,17 +141,32 @@ export async function deleteForm({ id }: ApplicationForm): Promise<number> {
   });
 }
 
-/** Poste portant ce nom, sans tenir compte des accents ni des majuscules. */
-export async function getForm(guildId: string, name: string): Promise<ApplicationForm> {
+/**
+ * Poste portant ce nom, sans tenir compte des accents ni des majuscules. `onlyOpen` : pour un
+ * membre, à qui la liste ne propose que les postes ouverts.
+ */
+export async function getForm(
+  guildId: string,
+  name: string,
+  { onlyOpen = false } = {},
+): Promise<ApplicationForm> {
   const key = simplify(oneLine(name));
   const form = await prisma.applicationForm.findUnique({
     where: { guildId_key: { guildId, key } },
   });
   if (form) return form;
-  // Sans aucun poste, Discord ne propose rien : « choisis dans la liste » serait une impasse.
-  const any = await prisma.applicationForm.count({ where: { guildId } });
+  // Sans rien à proposer, « choisis dans la liste » serait une impasse.
+  const forms = await prisma.applicationForm.findMany({
+    where: { guildId },
+    select: { open: true },
+  });
+  if (onlyOpen && forms.length > 0 && !forms.some(({ open }) => open)) {
+    throw new UserError(
+      "Aucune candidature n'est ouverte en ce moment. Demande à l'équipe si elles vont rouvrir.",
+    );
+  }
   throw new UserError(
-    any > 0
+    forms.length > 0
       ? "Ce poste n'existe pas. Choisis-en un dans la liste."
       : "Aucun poste n'est proposé sur ce serveur. L'équipe peut en ajouter avec `/applications create`.",
   );

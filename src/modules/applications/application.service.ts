@@ -1,4 +1,4 @@
-import { TimestampStyles, time } from 'discord.js';
+import { TimestampStyles, escapeMarkdown, time } from 'discord.js';
 
 import { UserError } from '../../core/errors';
 import { logger } from '../../core/logger';
@@ -17,6 +17,9 @@ export const RETRY_DAYS = 7;
 /** Durée de conservation après la réponse. */
 export const KEEP_DAYS = 180;
 
+/** Date à partir de laquelle un membre peut candidater de nouveau au même poste. */
+export const retryDate = (handledAt: Date) => new Date(handledAt.getTime() + RETRY_DAYS * DAY_MS);
+
 export interface PublishedPost {
   id: string;
   delete: () => Promise<unknown>;
@@ -31,9 +34,10 @@ export async function assertMayApply(
   if (!form) {
     throw new UserError("Ce poste n'est plus proposé. Regarde les autres avec `/apply`.");
   }
+  const name = `**${escapeMarkdown(form.name)}**`;
   if (!form.open) {
     throw new UserError(
-      `Les candidatures pour **${form.name}** sont fermées en ce moment. L'équipe annoncera leur réouverture.`,
+      `Les candidatures pour ${name} sont fermées en ce moment. Regarde les postes ouverts avec \`/apply\`, ou demande à l'équipe si elles vont rouvrir.`,
     );
   }
   const last = await tx.application.findFirst({
@@ -42,13 +46,13 @@ export async function assertMayApply(
   });
   if (last?.status === ApplicationStatus.PENDING) {
     throw new UserError(
-      `Tu as déjà candidaté pour **${form.name}** : c'est la candidature n°${last.number}. L'équipe va y répondre.`,
+      `Tu as déjà candidaté pour ${name} : c'est la candidature n°${last.number}. L'équipe va y répondre.`,
     );
   }
-  const retryAt = new Date((last?.handledAt?.getTime() ?? 0) + RETRY_DAYS * DAY_MS);
-  if (last && retryAt > new Date()) {
+  const retryAt = last?.handledAt && retryDate(last.handledAt);
+  if (retryAt && retryAt > new Date()) {
     throw new UserError(
-      `L'équipe a déjà répondu à ta candidature n°${last.number} pour **${form.name}**. Tu pourras en envoyer une autre ${time(retryAt, TimestampStyles.RelativeTime)}.`,
+      `L'équipe a déjà répondu à ta candidature n°${last.number} pour ${name}. Tu pourras en envoyer une autre ${time(retryAt, TimestampStyles.RelativeTime)}.`,
       '⏰',
     );
   }
@@ -171,7 +175,10 @@ export async function getPast(
   };
 }
 
-/** Candidatures sans réponse, les plus anciennes d'abord, parmi les salons acceptés par `canSee`. */
+/**
+ * Candidatures sans réponse, les plus anciennes d'abord, parmi les salons acceptés par `canSee`.
+ * `hidden` : nombre de celles des autres salons.
+ */
 export async function getPending(
   guildId: string,
   canSee: (channelId: string) => boolean,
@@ -179,10 +186,17 @@ export async function getPending(
   page: number,
 ) {
   const pending = { guildId, status: ApplicationStatus.PENDING };
-  const channels = await prisma.application.groupBy({ by: ['channelId'], where: pending });
+  const channels = await prisma.application.groupBy({
+    by: ['channelId'],
+    where: pending,
+    _count: true,
+  });
   const visible = channels.map(({ channelId }) => channelId).filter(canSee);
   const where = { ...pending, channelId: { in: visible } };
   const total = await prisma.application.count({ where });
+  const hidden = channels
+    .filter(({ channelId }) => !visible.includes(channelId))
+    .reduce((sum, { _count }) => sum + _count, 0);
   const pages = paginate(total, size, page);
   const applications = await prisma.application.findMany({
     where,
@@ -190,7 +204,7 @@ export async function getPending(
     skip: pages.skip,
     take: size,
   });
-  return { total, pages, applications };
+  return { total, hidden, pages, applications };
 }
 
 /** Efface les candidatures, longtemps après leur réponse. */

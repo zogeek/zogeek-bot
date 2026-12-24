@@ -19,7 +19,10 @@ export const apply: Command = {
 
   async execute(interaction) {
     const name = interaction.options.getString('position', true);
-    await openApplication(interaction, await getForm(interaction.guildId, name));
+    await openApplication(
+      interaction,
+      await getForm(interaction.guildId, name, { onlyOpen: true }),
+    );
   },
 
   async autocomplete(interaction) {
