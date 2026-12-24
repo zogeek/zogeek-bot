@@ -289,6 +289,11 @@ describe('texte rendu après un refus', () => {
     const open = fakeInteraction('command', { options, deferred: true, ephemeral: false });
     await handle(makeModule({ commands: [command] }), open.interaction);
     expect(returned(open.fake.editReply)).toBeUndefined();
+    // La raison d'un /ban refusé au dernier moment : rendue à son auteur seul.
+    expect(returned(open.fake.followUp)).toBe(long);
+    expect(open.fake.followUp).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ flags: MessageFlags.Ephemeral }),
+    );
     const done = fakeInteraction('command', { options, replied: true, ephemeral: true });
     await handle(makeModule({ commands: [command] }), done.interaction);
     expect(returned(done.fake.followUp)).toBeUndefined();

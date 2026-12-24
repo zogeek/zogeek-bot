@@ -113,7 +113,7 @@ describe('récompenses de niveau', () => {
     const id = snowflake();
     return {
       id,
-      guild: { id: guildId },
+      guild: { id: guildId, members: { me: null } },
       managed: false,
       editable,
       permissions: { any: () => false },

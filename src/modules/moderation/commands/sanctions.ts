@@ -97,9 +97,10 @@ export const sanctions: Command = {
     ),
 
   async execute(interaction) {
-    await interaction.reply({
-      ...(await sanctionsPage(interaction, interaction.options.getUser('user', true), 0)),
-      flags: MessageFlags.Ephemeral,
-    });
+    // Demander à Discord les noms et le rang du membre peut dépasser 3 secondes.
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.editReply(
+      await sanctionsPage(interaction, interaction.options.getUser('user', true), 0),
+    );
   },
 };

@@ -1,12 +1,19 @@
-import type {
-  ChatInputCommandInteraction,
-  GuildMember,
-  SlashCommandStringOption,
+import {
+  PermissionFlagsBits,
+  type ChatInputCommandInteraction,
+  type GuildMember,
+  type SlashCommandStringOption,
 } from 'discord.js';
 
 import { UserError } from '../../core/errors';
 
 type Action = 'bannable' | 'kickable' | 'moderatable';
+
+/** À dire quand `member.moderatable` est faux : le rang du bot n'y est alors pour rien. */
+export const ADMIN_TIMEOUT =
+  "Discord ne permet pas d'exclure temporairement un administrateur. Retire-lui d'abord le rôle qui lui donne cette permission.";
+export const isAdmin = (member: GuildMember) =>
+  member.permissions.has(PermissionFlagsBits.Administrator);
 
 /** Le journal d'audit de Discord limite la raison à 512 caractères, modérateur compris. */
 export const reasonOption = (option: SlashCommandStringOption) =>
@@ -52,6 +59,7 @@ export function assertCanSanction(
     );
   }
   if (action && !member[action]) {
+    if (action === 'moderatable' && isAdmin(member)) throw new UserError(ADMIN_TIMEOUT);
     throw new UserError(
       'Je ne peux pas agir sur ce membre : mon rôle est trop bas. Il faut le placer au-dessus du sien dans Paramètres du serveur > Rôles.',
     );

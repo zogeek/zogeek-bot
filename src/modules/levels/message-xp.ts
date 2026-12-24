@@ -5,6 +5,9 @@ import type { Message, Role } from 'discord.js';
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
 import { RateLimiter } from '../../core/rate-limiter';
+import { sendProblem } from '../../lib/channels';
+import { isForbidden } from '../../lib/discord-errors';
+import { clearBlocked, reportBlocked } from '../logs/blocked';
 import { addXp } from './level.service';
 import { giveRewards } from './reward.service';
 
@@ -36,6 +39,7 @@ async function announce(
 ): Promise<void> {
   const configured = channelId ? message.guild.channels.cache.get(channelId) : undefined;
   const channel = configured?.isSendable() ? configured : message.channel;
+  const blocked = `level-up:${message.guildId}`;
   try {
     const reward = roles.length > 0 ? `\n🎁 Tu reçois ${roles.join(', ')}.` : '';
     await channel.send({
@@ -43,11 +47,20 @@ async function announce(
       // Ne pas notifier tous ceux qui ont déjà le rôle.
       allowedMentions: { users: [message.author.id] },
     });
+    if (channel === configured) clearBlocked(blocked);
   } catch (error) {
     // Souvent un salon où le bot ne peut pas écrire : l'XP est déjà enregistrée.
     logger.warn(
       { err: error, guildId: message.guildId, channelId: channel.id },
       "Impossible d'annoncer un niveau",
     );
+    // Le salon choisi par l'équipe, pas celui où un membre a écrit : le bot n'a pas à y parler.
+    if (configured && channel === configured && isForbidden(error)) {
+      const problem = sendProblem(configured) ?? `Discord refuse que j'écrive dans ${configured}.`;
+      await reportBlocked(message.guild, blocked, {
+        title: 'Niveaux non annoncés',
+        reason: `${problem}\nL'XP est bien comptée. Pour choisir un autre salon : \`/config announcements\`.`,
+      });
+    }
   }
 }

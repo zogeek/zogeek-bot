@@ -17,7 +17,7 @@ import { sendProblem } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
 import { isForbidden } from '../../lib/discord-errors';
 import { Semaphore } from '../../lib/semaphore';
-import { sendLog } from '../logs/log.service';
+import { clearBlocked, reportBlocked } from '../logs/blocked';
 import {
   forgetStickies,
   hasSticky,
@@ -32,8 +32,7 @@ export const REFRESH_MS = 10_000;
 
 /** Salons où quelqu'un a écrit depuis le dernier passage. */
 const buried = new Set<string>();
-/** Salons bloqués déjà signalés dans le journal. */
-const reported = new Set<string>();
+const blockedKey = (channelId: string) => `sticky:${channelId}`;
 /** Laisse aux commandes des membres le reste des transactions qui attendent Discord. */
 const slots = new Semaphore(2);
 
@@ -84,23 +83,13 @@ export async function noteMessage(message: Message): Promise<void> {
   if (await hasSticky(message.guildId, message.channelId)) buried.add(message.channelId);
 }
 
-/** Personne n'a lancé de commande : sans ce message, le rappel resterait en haut en silence. */
-async function reportStuck(channel: GuildTextBasedChannel): Promise<void> {
-  if (reported.has(channel.id)) return;
-  reported.add(channel.id);
-  const reason =
-    stickyProblem(channel) ??
-    `Discord refuse que j'écrive dans ${channelMention(channel.id)}. Vérifie les permissions de ce salon.`;
-  await sendLog(
-    channel.guild,
-    new EmbedBuilder()
-      .setColor(Colors.danger)
-      .setTitle('⚠️ Message collant bloqué')
-      .setDescription(
-        `${reason}\nIl redescendra tout seul une fois la permission rendue. Pour l'arrêter : \`/sticky remove\`.`,
-      ),
-  );
-}
+const reportStuck = (channel: GuildTextBasedChannel) =>
+  reportBlocked(channel.guild, blockedKey(channel.id), {
+    title: 'Message collant bloqué',
+    reason:
+      `${stickyProblem(channel) ?? `Discord refuse que j'écrive dans ${channelMention(channel.id)}. Vérifie les permissions de ce salon.`}\n` +
+      "Il redescendra tout seul une fois la permission rendue. Pour l'arrêter : `/sticky remove`.",
+  });
 
 async function refresh(client: Client<true>, channelId: string): Promise<void> {
   const channel = client.channels.cache.get(channelId);
@@ -111,7 +100,7 @@ async function refresh(client: Client<true>, channelId: string): Promise<void> {
       return;
     }
     await moveDown(channelId, () => channel.lastMessageId, actionsIn(channel));
-    reported.delete(channelId);
+    clearBlocked(blockedKey(channelId));
   } catch (error) {
     if (isForbidden(error)) await reportStuck(channel);
     // Le prochain message du salon réessaiera.
@@ -128,7 +117,7 @@ export async function refreshBuried(client: Client<true>): Promise<void> {
 
 export async function forgetChannel(guildId: string, channelId: string): Promise<void> {
   buried.delete(channelId);
-  reported.delete(channelId);
+  clearBlocked(blockedKey(channelId));
   await forgetStickies(guildId, [channelId]);
 }
 

@@ -296,7 +296,9 @@ describe('affichage', () => {
       guildId: snowflake(),
       user,
       options: { getUser: () => user },
+      deferReply: () => Promise.resolve(),
       reply,
+      editReply: reply,
     } as unknown as ChatInputCommandInteraction<'cached'>);
     expect(reply.mock.calls[0]?.[0].embeds[0]?.data.title).toContain('\\_zoe\\_');
   });

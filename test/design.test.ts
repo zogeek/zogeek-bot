@@ -207,6 +207,7 @@ async function readPages(
     client: { users: { fetch: () => Promise.resolve(user) } },
     options: { getUser: () => user },
     reply: record,
+    deferReply: () => Promise.resolve(),
     deferUpdate: () => Promise.resolve(),
     editReply: record,
   };

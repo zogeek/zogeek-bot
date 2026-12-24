@@ -199,15 +199,23 @@ async function replyWithError(interaction: RepliableInteraction, error: unknown)
     // Discord a déjà vidé la commande ou fermé le formulaire. Jamais dans une réponse publique, ni
     // après une réponse : l'action a sans doute abouti.
     const isPrivate = !interaction.deferred || interaction.ephemeral === true;
-    const draft = isPrivate && !interaction.replied ? typedText(interaction) : null;
+    const draft = interaction.replied ? null : typedText(interaction);
     const message = {
       content,
       allowedMentions: { parse: [] },
-      ...(draft && { embeds: [draftEmbed(draft)] }),
+      ...(draft && isPrivate && { embeds: [draftEmbed(draft)] }),
     };
     if (interaction.deferred && !interaction.replied && interaction.ephemeral !== null) {
       // Après deferReply : remplacer le message d'attente.
       await interaction.editReply(message);
+      // Une fois le refus affiché à tous : la suite peut être privée.
+      if (draft && !isPrivate) {
+        await interaction.followUp({
+          embeds: [draftEmbed(draft)],
+          allowedMentions: { parse: [] },
+          flags: MessageFlags.Ephemeral,
+        });
+      }
     } else if (interaction.deferred || interaction.replied) {
       // Après reply ou deferUpdate : ne pas écraser le message existant.
       await interaction.followUp({ ...message, flags: MessageFlags.Ephemeral });

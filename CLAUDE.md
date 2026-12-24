@@ -58,8 +58,9 @@ Ne pas le refaire dans les commandes :
 - **Annonce programmée** : `createdBy` est le dernier membre qui l'a réglée. Toute modification le met à jour : s'il est banni, l'annonce s'arrête.
 - **Module désactivé** : `disabledNote` dans le `BotModule` dit à l'équipe ce qui continue ou se bloque quand elle le coupe avec `/modules disable`.
 - **Message d'un membre recopié ailleurs** : `messageText` et `messageFiles` (`src/lib/message-content.ts`), jamais `message.content` seul : il est vide pour un message transféré, un sondage ou un sticker.
-- **Refus après un long texte** : le répartiteur rend tout seul au membre les textes d'un formulaire et les options d'au moins 40 caractères (`typedText`, `src/lib/draft.ts`), même si l'anti-spam ou une panne arrête la commande. Une réponse publique (`deferReply` sans `Ephemeral`) ne les rend pas : vérifier avant d'y répondre.
+- **Refus après un long texte** : le répartiteur rend tout seul au membre les textes d'un formulaire et les options d'au moins 40 caractères (`typedText`, `src/lib/draft.ts`), même si l'anti-spam ou une panne arrête la commande. Après une réponse publique (`deferReply` sans `Ephemeral`), ils arrivent dans un second message, privé.
 - **Refus avec un délai à annoncer, ou texte court à rendre** : `keepDraft` (`src/lib/draft.ts`), en lui passant `cooldownSeconds` si la commande en a un : le délai court déjà. Sans `deferReply` : `draftMessage`.
+- **Action automatique bloquée** (accueil, rôle, annonce) : `reportBlocked` (`src/modules/logs/blocked.ts`) le dit une fois dans le journal, `clearBlocked` une fois l'action réussie. Un `logger.warn` seul laisserait l'équipe sans explication.
 - **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules. Avant d'y recopier le contenu d'un salon, vérifier `wouldExpose` (`auditWouldExpose` pour une action d'audit) : le journal peut être visible par tous.
 
 ## Conventions

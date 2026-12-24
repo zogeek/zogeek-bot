@@ -1,5 +1,6 @@
 import {
   DiscordAPIError,
+  PermissionFlagsBits,
   RESTJSONErrorCodes,
   ReactionType,
   Routes,
@@ -12,9 +13,10 @@ import {
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
 import type { StarredMessage } from '../../generated/prisma/client';
-import { fetchChannel } from '../../lib/channels';
-import { isGone } from '../../lib/discord-errors';
+import { fetchChannel, sendProblem } from '../../lib/channels';
+import { isForbidden, isGone } from '../../lib/discord-errors';
 import { LatestRunner } from '../../lib/latest-runner';
+import { clearBlocked, reportBlocked } from '../logs/blocked';
 import { isPublic, wouldExpose } from '../logs/log.service';
 import { MAX_STARS, starMessage } from './starboard.message';
 import { forgetStarred, getStarred, hideCopies, publishCopy } from './starboard.service';
@@ -93,7 +95,22 @@ async function update(
   if (!starred) {
     if (stars < config.starboardMin) return;
     const data = { messageId, guildId: guild.id, boardId: board.id };
-    await publishCopy(data, () => board.send(starMessage(message, stars)));
+    const blocked = `starboard:${board.id}`;
+    try {
+      await publishCopy(data, () => board.send(starMessage(message, stars)));
+      clearBlocked(blocked);
+    } catch (error) {
+      if (isForbidden(error)) {
+        const problem =
+          sendProblem(board, [PermissionFlagsBits.EmbedLinks]) ??
+          `Discord refuse que j'écrive dans ${board}.`;
+        await reportBlocked(guild, blocked, {
+          title: "Tableau d'honneur bloqué",
+          reason: `${problem}\nUn message étoilé sera recopié à sa prochaine étoile, une fois la permission rendue.`,
+        });
+      }
+      throw error;
+    }
     return;
   }
   // Pas de retrait dès qu'une étoile manque : la copie apparaîtrait et disparaîtrait sans fin.
