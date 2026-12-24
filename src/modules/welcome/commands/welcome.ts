@@ -10,6 +10,12 @@ import { channelSetting, roleSetting, settingsMessage } from '../../../lib/setti
 import { variableList, variableWarning } from '../../../lib/template';
 import { DEFAULT_WELCOME, VARIABLES, fillTemplate } from '../welcome.service';
 
+/** Une fois le membre parti, Discord ne sait plus afficher sa mention. */
+const goodbyeWarning = (text: string) =>
+  text.includes('{membre}')
+    ? "\n⚠️ Après un départ, `{membre}` s'affiche souvent comme un simple numéro. Utilise plutôt `{pseudo}`."
+    : '';
+
 export const welcome: Command = {
   data: new SlashCommandBuilder()
     .setName('welcome')
@@ -64,7 +70,7 @@ export const welcome: Command = {
   async execute(interaction) {
     const { guild, guildId, options, member } = interaction;
     const subcommand = options.getSubcommand();
-    let warning = '';
+    let done: string | undefined;
 
     if (subcommand === 'message') {
       const channel = options.getChannel('channel', true, [ChannelType.GuildText]);
@@ -75,7 +81,7 @@ export const welcome: Command = {
         welcomeChannel: channel.id,
         welcomeMessage: text ?? config.welcomeMessage ?? DEFAULT_WELCOME,
       });
-      warning = variableWarning(text, VARIABLES);
+      done = `✅ Les nouveaux membres seront accueillis dans ${channel}.${variableWarning(text, VARIABLES)}`;
     } else if (subcommand === 'goodbye') {
       const text = options.getString('text');
       const { config } = await getGuildSettings(guildId);
@@ -83,17 +89,28 @@ export const welcome: Command = {
         throw new UserError("Il manque un salon. Choisis-le d'abord avec `/welcome message`.");
       }
       await updateGuildConfig(guildId, { goodbyeMessage: text });
-      warning = variableWarning(text, VARIABLES);
+      done = text
+        ? `✅ Message de départ enregistré.${goodbyeWarning(text)}${variableWarning(text, VARIABLES)}`
+        : "✅ Plus aucun message n'est envoyé au départ d'un membre.";
     } else if (subcommand === 'role') {
       const role = options.getRole('role');
       if (role) assertMayDistribute(member, role);
       await updateGuildConfig(guildId, { autoRole: role?.id ?? null });
+      done = role
+        ? `✅ ${role} sera donné à chaque nouveau membre.`
+        : "✅ Plus aucun rôle n'est donné aux nouveaux membres.";
     } else if (subcommand === 'disable') {
       await updateGuildConfig(guildId, {
         welcomeChannel: null,
         welcomeMessage: null,
         goodbyeMessage: null,
       });
+      done = '✅ Messages de bienvenue et de départ arrêtés. Leurs textes sont effacés.';
+      const { config } = await getGuildSettings(guildId);
+      if (config.autoRole) {
+        done +=
+          "\nℹ️ Le rôle automatique est toujours donné. Pour l'arrêter : `/welcome role`, sans choisir de rôle.";
+      }
     }
 
     const { config } = await getGuildSettings(guildId);
@@ -122,8 +139,7 @@ export const welcome: Command = {
           { name: '📤 Message de départ', value: preview(config.goodbyeMessage) },
         ],
         {
-          done:
-            subcommand === 'view' ? undefined : `✅ Accueil enregistré. Voici un aperçu.${warning}`,
+          done,
           footer: `Variables des messages : ${variableList(VARIABLES)}`,
         },
       ),
