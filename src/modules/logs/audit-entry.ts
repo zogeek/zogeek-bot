@@ -12,7 +12,7 @@ import {
 } from 'discord.js';
 
 import { Colors } from '../../lib/colors';
-import { cut, noMaskedLinks, plural } from '../../lib/format';
+import { cut, formatDuration, formatNumber, noMaskedLinks, plural } from '../../lib/format';
 import { permissionChanges } from '../../lib/permissions';
 
 /** Actions du journal d'audit de Discord recopiées dans le salon. */
@@ -63,7 +63,7 @@ const CHANGES: Record<string, string> = {
   nsfw: "Limite d'âge",
   bitrate: 'Débit audio',
   user_limit: 'Nombre de places',
-  rate_limit_per_user: 'Mode lent (secondes)',
+  rate_limit_per_user: 'Mode lent',
   permissions: 'Permissions',
   allow: 'Permissions accordées',
   deny: 'Permissions refusées',
@@ -72,11 +72,46 @@ const CHANGES: Record<string, string> = {
   mute: 'Micro coupé par le serveur',
   deaf: 'Casque coupé par le serveur',
   owner_id: 'Propriétaire',
+  description: 'Description',
+  vanity_url_code: "Lien d'invitation personnalisé",
+  verification_level: 'Niveau de vérification',
+  explicit_content_filter: 'Filtre des images sensibles',
+  default_message_notifications: 'Notifications par défaut',
+  system_channel_id: 'Salon des messages du système',
+  rules_channel_id: 'Salon des règles',
+  public_updates_channel_id: 'Salon des nouvelles de Discord',
+  afk_channel_id: 'Salon des inactifs',
+  afk_timeout: "Délai d'inactivité",
   icon_hash: 'Icône',
   avatar_hash: 'Avatar',
+  banner_hash: 'Bannière',
+  splash_hash: "Image d'invitation",
   $add: 'Rôles ajoutés',
   $remove: 'Rôles retirés',
 };
+const LEVELS = ['aucun', 'faible', 'moyen', 'élevé', 'maximum'];
+/** Discord donne des codes et des identifiants : les montrer comme dans ses paramètres. */
+const VALUES: Record<string, (value: string | number) => string> = {
+  color: (value) =>
+    Number(value) === 0 ? 'aucune' : `#${Number(value).toString(16).padStart(6, '0')}`,
+  rate_limit_per_user: seconds,
+  afk_timeout: seconds,
+  user_limit: (value) => (Number(value) === 0 ? 'sans limite' : String(value)),
+  bitrate: (value) => `${Math.round(Number(value) / 1000)} kbit/s`,
+  owner_id: (value) => userMention(String(value)),
+  system_channel_id: (value) => channelMention(String(value)),
+  rules_channel_id: (value) => channelMention(String(value)),
+  public_updates_channel_id: (value) => channelMention(String(value)),
+  afk_channel_id: (value) => channelMention(String(value)),
+  verification_level: (value) => LEVELS[Number(value)] ?? String(value),
+  explicit_content_filter: (value) =>
+    ['désactivé', 'membres sans rôle', 'tous les membres'][Number(value)] ?? String(value),
+  default_message_notifications: (value) =>
+    Number(value) === 0 ? 'tous les messages' : 'mentions seulement',
+};
+function seconds(value: string | number): string {
+  return Number(value) === 0 ? 'aucun' : formatDuration(Number(value) * 1000);
+}
 const PERMISSIONS = new Set(['permissions', 'allow', 'deny']);
 const isBits = (value: unknown): value is string | undefined =>
   value === undefined || (typeof value === 'string' && /^\d+$/.test(value));
@@ -88,7 +123,13 @@ function describeChange({ key, old, new: current }: AuditLogChange): string {
     return `• ${label} : ${permissionChanges(old ?? '0', current ?? '0')}`;
   }
   if (key === 'communication_disabled_until') return `• ${label} : ${showDate(current)}`;
-  return `• ${label} : ${show(old)} → ${show(current)}`;
+  // Une empreinte d'image ne dit rien à personne.
+  if (key.endsWith('_hash')) return `• ${label} : ${current ? 'image changée' : 'image retirée'}`;
+  const read = (value: unknown) =>
+    (typeof value === 'string' && value !== '') || typeof value === 'number'
+      ? (VALUES[key]?.(value) ?? show(value))
+      : show(value);
+  return `• ${label} : ${read(old)} → ${read(current)}`;
 }
 
 function showDate(value: unknown): string {
@@ -104,6 +145,7 @@ export function describeEntry(entry: GuildAuditLogsEntry, botId: string): EmbedB
   if (entry.executorId === botId && IGNORED_FROM_BOT.has(entry.action)) return null;
 
   const lines = [`**Cible :** ${describeTarget(entry)}`];
+  lines.push(...describeDeletion(entry));
   if (entry.executorId) lines.push(`**Par :** ${userMention(entry.executorId)}`);
   if (entry.reason) lines.push(`**Raison :** ${entry.reason}`);
   for (const change of entry.changes.slice(0, MAX_CHANGES)) {
@@ -118,6 +160,18 @@ export function describeEntry(entry: GuildAuditLogsEntry, botId: string): EmbedB
     .setColor(action.color)
     .setTitle(action.label)
     .setDescription(cut(lines.join('\n'), 4096));
+}
+
+/** Où un modérateur a supprimé des messages, et combien : la cible n'est que leur auteur. */
+function describeDeletion({ action, extra }: GuildAuditLogsEntry): string[] {
+  if (action !== AuditLogEvent.MessageDelete && action !== AuditLogEvent.MessageBulkDelete) {
+    return [];
+  }
+  const { channel, count } = (extra ?? {}) as { channel?: { id: string }; count?: number };
+  return [
+    channel && `**Salon :** ${channelMention(channel.id)}`,
+    count && `**Messages :** ${formatNumber(count)}`,
+  ].filter((line) => typeof line === 'string');
 }
 
 /** Nom d'utilisateur, lisible même quand Discord ne sait plus afficher la mention. */
