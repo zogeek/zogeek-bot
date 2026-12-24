@@ -5,6 +5,7 @@ import { formatCoins, formatNumber } from '../../../lib/format';
 import { itemLabel, respondWithItems } from '../item-choices';
 import { getInventory } from '../item.service';
 import { sellItem } from '../shop.service';
+import { walletAfter } from '../wallet';
 
 export const sell: Command = {
   data: new SlashCommandBuilder()
@@ -34,7 +35,7 @@ export const sell: Command = {
       quantity,
     );
     await interaction.reply(
-      `💸 Tu as vendu ${quantity} × ${itemLabel(item)} pour **${formatCoins(total)}** !`,
+      `💸 Tu as vendu ${quantity} × ${itemLabel(item)} pour **${formatCoins(total)}** !\n${await walletAfter(interaction.user.id, interaction.guildId)}`,
     );
   },
 

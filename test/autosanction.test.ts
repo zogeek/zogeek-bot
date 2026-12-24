@@ -1,6 +1,8 @@
 import {
+  MessageFlags,
   PermissionsBitField,
   type ChatInputCommandInteraction,
+  type EmbedBuilder,
   type PermissionResolvable,
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
@@ -11,6 +13,7 @@ import { prisma } from '../src/database/client';
 import { SanctionType } from '../src/generated/prisma/client';
 import { DAY_MS } from '../src/lib/duration';
 import { autosanction } from '../src/modules/moderation/commands/autosanction';
+import { sanctions } from '../src/modules/moderation/commands/sanctions';
 import { unwarn } from '../src/modules/moderation/commands/unwarn';
 import { warn } from '../src/modules/moderation/commands/warn';
 import { getSanctions } from '../src/modules/moderation/sanction.service';
@@ -66,6 +69,7 @@ function moderation({ botCan = true, excludedUntil = null as Date | null } = {})
     toString: () => `<@${target.userId}>`,
   };
   const editReply = vi.fn((_text: string) => Promise.resolve());
+  const followUp = vi.fn((_message: { content: string; flags: number }) => Promise.resolve());
   const interaction = {
     guildId: target.guildId,
     guild,
@@ -79,12 +83,14 @@ function moderation({ botCan = true, excludedUntil = null as Date | null } = {})
     },
     deferReply: () => Promise.resolve(),
     editReply,
+    followUp,
   } as unknown as ChatInputCommandInteraction<'cached'>;
   return {
     target,
     guild,
     member,
     botId: client.user.id,
+    followUp,
     lastReply: () => editReply.mock.lastCall?.[0],
     warn: () => warn.execute(interaction),
     unwarn: () => unwarn.execute(interaction),
@@ -140,6 +146,53 @@ describe('total des avertissements', () => {
     expect((await addWarning(warning(target))).total).toBe(2);
     await updateGuildConfig(target.guildId, { warnExpiryDays: 30 });
     expect((await addWarning(warning(target))).total).toBe(2);
+  });
+});
+
+describe('total montré au modérateur', () => {
+  it('annonce le prochain palier, à lui seul, et suit une annulation', async () => {
+    const bot = moderation();
+    await bot.rule(3, SanctionType.TIMEOUT, HOUR);
+    await bot.warn();
+    await bot.warn();
+    const last = () => bot.followUp.mock.lastCall?.[0];
+    expect(last()?.flags).toBe(MessageFlags.Ephemeral);
+    expect(last()?.content).toContain('**2 avertissements comptés**');
+    expect(last()?.content).toContain('À **3 avertissements** : 🔇 Exclusion temporaire');
+    await bot.unwarn();
+    expect(last()?.content).toContain('**1 avertissement compté**');
+    await bot.warn();
+    await bot.warn();
+    // Plus aucun palier au-dessus.
+    expect(last()?.content).toContain('**3 avertissements comptés**');
+    expect(last()?.content).not.toContain('🤖');
+  });
+
+  it('ne fait pas échouer un avertissement déjà enregistré', async () => {
+    const bot = moderation();
+    bot.followUp.mockRejectedValue(new Error('réseau'));
+    await bot.warn();
+    expect(await types(bot.target)).toEqual([SanctionType.WARN]);
+  });
+
+  it('/sanctions distingue ceux qui ne comptent plus', async () => {
+    const target = ids();
+    const createdAt = new Date(Date.now() - 31 * DAY_MS);
+    await prisma.sanction.create({
+      data: { ...warning(target), type: SanctionType.WARN, createdAt },
+    });
+    await addWarning(warning(target));
+    await updateGuildConfig(target.guildId, { warnExpiryDays: 30 });
+    const reply = vi.fn((_message: { embeds: EmbedBuilder[] }) => Promise.resolve());
+    await sanctions.execute({
+      guildId: target.guildId,
+      user: { id: snowflake() },
+      options: { getUser: () => ({ id: target.userId, username: 'zoé' }) },
+      reply,
+    } as unknown as ChatInputCommandInteraction<'cached'>);
+    expect(reply.mock.calls[0]?.[0].embeds[0]?.data.footer?.text).toBe(
+      '2 sanctions · 1 avertissement compté',
+    );
   });
 });
 
@@ -263,6 +316,21 @@ describe('/autosanction', () => {
     expect((await getGuildSettings(guildId)).config.warnExpiryDays).toBe(30);
     await run('expiry');
     expect((await getGuildSettings(guildId)).config.warnExpiryDays).toBe(0);
+  });
+
+  it('signale un palier que le bot ne peut plus appliquer', async () => {
+    const guildId = snowflake();
+    await configure(guildId, 'Administrator', 'Administrator').run('set', {
+      warns: 3,
+      action: 'BAN',
+    });
+    const view = async (bot: PermissionResolvable) => {
+      const { run, reply } = configure(guildId, 'Administrator', bot);
+      await run('view');
+      return JSON.stringify(reply.mock.lastCall);
+    };
+    expect(await view('BanMembers')).not.toContain('⚠️');
+    expect(await view('KickMembers')).toMatch(/Paliers sans effet.*Bannir des membres/);
   });
 
   it('refuse une durée absente, en trop ou trop longue', async () => {

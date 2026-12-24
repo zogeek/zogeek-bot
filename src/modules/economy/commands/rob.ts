@@ -7,6 +7,7 @@ import type { Command } from '../../../core/module';
 import { formatCoins } from '../../../lib/format';
 import { requireMember } from '../../../lib/members';
 import * as game from '../game.service';
+import { walletAfter } from '../wallet';
 
 const SUCCESS_PERCENT = 40;
 
@@ -32,10 +33,11 @@ export const rob: Command = {
       success,
       share,
     );
+    const result = success
+      ? `🦹 Tu as volé **${formatCoins(amount)}** à ${victim} !`
+      : `🚨 ${victim} t'a surpris ! Tu lui verses **${formatCoins(amount)}** de dédommagement.`;
     await interaction.reply(
-      success
-        ? `🦹 Tu as volé **${formatCoins(amount)}** à ${victim} !`
-        : `🚨 ${victim} t'a surpris ! Tu lui verses **${formatCoins(amount)}** de dédommagement.`,
+      `${result}\n${await walletAfter(interaction.user.id, interaction.guildId)}`,
     );
   },
 };

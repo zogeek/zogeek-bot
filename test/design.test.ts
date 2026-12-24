@@ -391,6 +391,42 @@ describe('journal lisible', () => {
     expect(text).toContain('Rôles ajoutés : VIP');
   });
 
+  it('montre des valeurs lisibles au lieu des codes de Discord', () => {
+    const text = describeChanges([
+      { key: 'color', old: 0, new: 0x00ff80 },
+      { key: 'rate_limit_per_user', old: 0, new: 90 },
+      { key: 'owner_id', old: '11', new: '22' },
+      { key: 'verification_level', old: 1, new: 3 },
+      { key: 'icon_hash', old: 'a1b2', new: 'c3d4' },
+    ]);
+    expect(text).toContain('Couleur : aucune → #00ff80');
+    expect(text).toContain('Mode lent : aucun → 1m 30s');
+    expect(text).toContain('Propriétaire : <@11> → <@22>');
+    expect(text).toContain('Niveau de vérification : faible → élevé');
+    expect(text).toContain('Icône : image changée');
+    expect(describeChanges([{ key: 'afk_channel_id', new: '33' }])).toContain('*rien* → <#33>');
+    expect(describeChanges([{ key: 'icon_hash', old: 'a1b2' }])).toContain('image retirée');
+  });
+
+  it('dit où un modérateur a supprimé des messages, et combien', () => {
+    const deletion = (extra: unknown) =>
+      describeEntry(
+        {
+          action: AuditLogEvent.MessageDelete,
+          executorId: '1',
+          targetId: '2',
+          targetType: 'User',
+          changes: [],
+          extra,
+        } as unknown as GuildAuditLogsEntry,
+        'bot',
+      )?.data.description;
+    expect(deletion({ channel: { id: '9' }, count: 3 })).toContain(
+      '**Salon :** <#9>\n**Messages :** 3',
+    );
+    expect(deletion(null)).not.toContain('Salon');
+  });
+
   it('nomme un membre parti, que Discord ne sait plus afficher', async () => {
     const entry = {
       action: AuditLogEvent.MemberKick,

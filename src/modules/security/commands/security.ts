@@ -6,6 +6,7 @@ import {
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
+  escapeMarkdown,
 } from 'discord.js';
 
 import { customId } from '../../../core/custom-id';
@@ -14,7 +15,7 @@ import { getGuildSettings, updateGuildConfig } from '../../../core/guild-setting
 import type { Command } from '../../../core/module';
 import { assertCanSend } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
-import { formatDuration, plural } from '../../../lib/format';
+import { formatDuration, plural, truncate } from '../../../lib/format';
 import { missingPermissions } from '../../../lib/permissions';
 import { assertAssignableRole } from '../../../lib/roles';
 import { roleSetting, settingsMessage } from '../../../lib/settings';
@@ -128,11 +129,14 @@ export const security: Command = {
       }
       case 'words': {
         const words = parseWords(options.getString('list') ?? '');
-        await setForbiddenWords(guild, words);
+        const removed = await setForbiddenWords(guild, words);
         done =
           words.length > 0
             ? `✅ Liste remplacée : ${plural(words.length, 'mot interdit', 'mots interdits')}.`
             : '✅ Liste vidée : plus aucun mot interdit.';
+        // La commande remplace tout : un oubli doit se voir, et pouvoir se réparer.
+        if (removed.length > 0)
+          done += `\n➖ Ne sont plus interdits : ${hiddenWords(removed, 1500)}`;
         break;
       }
       case 'antiraid': {
@@ -198,7 +202,11 @@ export const security: Command = {
     }
 
     const { config } = await getGuildSettings(guildId);
-    const filters = await activeFilters(guild);
+    const { filters, words } = await activeFilters(guild);
+    const kickProblem =
+      me && !me.permissions.has(PermissionFlagsBits.KickMembers)
+        ? `\n⚠️ ${missingPermissions(['KickMembers'], 'serveur')}`
+        : '';
     await interaction.editReply(
       settingsMessage(
         '🔐 Protections du serveur',
@@ -211,14 +219,16 @@ export const security: Command = {
             name: '🚨 Anti-raid',
             value:
               config.raidJoins > 0
-                ? `Dès ${config.raidJoins} arrivées en ${formatDuration(config.raidSeconds * 1000)}`
+                ? `Dès ${config.raidJoins} arrivées en ${formatDuration(config.raidSeconds * 1000)}${kickProblem}`
                 : 'Désactivé',
             inline: true,
           },
           {
             name: '📅 Âge minimum du compte',
             value:
-              config.minAccountAgeDays > 0 ? plural(config.minAccountAgeDays, 'jour') : 'Désactivé',
+              config.minAccountAgeDays > 0
+                ? plural(config.minAccountAgeDays, 'jour') + kickProblem
+                : 'Désactivé',
             inline: true,
           },
           {
@@ -227,11 +237,23 @@ export const security: Command = {
             inline: true,
           },
         ],
-        { done },
+        {
+          done,
+          // Dans la description : la liste peut dépasser la limite d'un champ.
+          description:
+            words.length > 0
+              ? `**🚫 ${plural(words.length, 'mot interdit', 'mots interdits')}**\n${hiddenWords(words, 3500)}\n` +
+                'Pour en ajouter un, relance `/security words` avec toute la liste.'
+              : undefined,
+        },
       ),
     );
   },
 };
+
+/** Liste à recopier, cachée jusqu'au clic : ces mots n'ont pas à s'afficher d'office. */
+const hiddenWords = (words: readonly string[], max: number) =>
+  `||${truncate(escapeMarkdown(words.join(', ')), max)}||`;
 
 function assertCanKick(allowed: boolean | undefined): void {
   if (!allowed) throw new UserError(missingPermissions(['KickMembers'], 'serveur'));

@@ -10,16 +10,17 @@ import {
   type SlashCommandStringOption,
 } from 'discord.js';
 
-import { updateGuildConfig } from '../../../core/guild-settings';
+import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
 import { logger } from '../../../core/logger';
 import type { Command } from '../../../core/module';
 import { SuggestionStatus, type Suggestion } from '../../../generated/prisma/client';
-import { assertCanSend } from '../../../lib/channels';
+import { assertCanSend, sendProblem } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
 import { isGone } from '../../../lib/discord-errors';
 import { noMaskedLinks, truncate } from '../../../lib/format';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { sendPrivate } from '../../../lib/private-message';
+import { channelSetting } from '../../../lib/settings';
 import { SUGGESTIONS_MODULE, refreshMessage } from '../suggestion.message';
 import { decide, deleteSuggestion, getPending, getSuggestion, reopen } from '../suggestion.service';
 
@@ -78,7 +79,9 @@ async function removeMessage(guild: Guild, suggestion: Suggestion): Promise<void
   }
 }
 
-async function listPage(guildId: string, viewerId: string, page: number) {
+async function listPage(guild: Guild, viewerId: string, page: number) {
+  const guildId = guild.id;
+  const { config } = await getGuildSettings(guildId);
   const { total, pages, suggestions } = await getPending(guildId, PAGE_SIZE, page);
   const lines = suggestions.map(({ number, content, up, down, channelId, messageId }) => {
     const link = `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
@@ -89,7 +92,16 @@ async function listPage(guildId: string, viewerId: string, page: number) {
     .setTitle('💡 Suggestions en attente')
     .setDescription(
       lines.join('\n\n') || 'Aucune pour le moment. Les membres en proposent avec `/suggest`.',
-    );
+    )
+    .addFields({
+      name: '📣 Salon des suggestions',
+      value: channelSetting(
+        guild,
+        config.suggestionsChannel,
+        'Aucun : les suggestions sont fermées. Choisis-le avec `/suggestions settings`.',
+        (channel) => sendProblem(channel, [PermissionFlagsBits.EmbedLinks]),
+      ),
+    });
   return pagedMessage(
     embed,
     pages,
@@ -99,8 +111,8 @@ async function listPage(guildId: string, viewerId: string, page: number) {
 }
 
 /** Pas de permission à vérifier : ces suggestions sont déjà publiées dans leur salon. */
-export const suggestionPages = pageButton('list', ({ guildId, user }, page) =>
-  listPage(guildId, user.id, page),
+export const suggestionPages = pageButton('list', ({ guild, user }, page) =>
+  listPage(guild, user.id, page),
 );
 
 async function run(interaction: Interaction): Promise<string> {
@@ -198,7 +210,7 @@ export const suggestions: Command = {
   async execute(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     if (interaction.options.getSubcommand() === 'list') {
-      await interaction.editReply(await listPage(interaction.guildId, interaction.user.id, 0));
+      await interaction.editReply(await listPage(interaction.guild, interaction.user.id, 0));
     } else {
       await interaction.editReply(await run(interaction));
     }

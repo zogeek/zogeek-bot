@@ -30,7 +30,7 @@ async function canSpeak(channel: Channel, userId: string): Promise<boolean> {
 export const reminderTask = defineTask({
   type: 'utility.reminder',
   schema: z.object({ userId: z.string(), channelId: z.string(), text: z.string() }),
-  async run({ userId, channelId, text }, { client }) {
+  async run({ userId, channelId, text }, { client, guildId }) {
     const message = {
       content: `⏰ <@${userId}>, tu m'as demandé de te rappeler : ${text}`,
       allowedMentions: { users: [userId] },
@@ -46,7 +46,16 @@ export const reminderTask = defineTask({
       if (!(error instanceof DiscordAPIError)) throw error;
     }
     try {
-      await client.users.send(userId, message);
+      const guild = guildId ? client.guilds.cache.get(guildId) : undefined;
+      // Sans explication, on ne saurait ni d'où il vient, ni pourquoi il n'est pas dans le salon.
+      const why =
+        "ℹ️ Je te l'envoie en privé : tu ne peux plus écrire dans le salon prévu, ou moi non plus.";
+      await client.users.send(userId, {
+        ...message,
+        content: [message.content, guild && `**Serveur :** ${guild.name}`, why]
+          .filter(Boolean)
+          .join('\n'),
+      });
     } catch (error) {
       if (!(error instanceof DiscordAPIError)) throw error;
       logger.warn({ err: error, userId }, 'Rappel impossible à envoyer');

@@ -132,10 +132,19 @@ export const autosanction: Command = {
     const done = await run(interaction);
     const rules = await getWarnRules(interaction.guildId);
     const { warnExpiryDays } = (await getGuildSettings(interaction.guildId)).config;
+    // Un palier dont la permission a été retirée au bot échouerait le jour venu.
+    const me = interaction.guild.members.me;
+    const missing = Object.entries(AUTO_ACTIONS)
+      .filter(([type]) => rules.some(({ action }) => action === type))
+      .map(([, { permission }]) => permission)
+      .filter((permission) => me && !me.permissions.has(permission));
     await interaction.reply({
       ...settingsMessage(
         '🤖 Sanctions automatiques',
         [
+          ...(missing.length > 0
+            ? [{ name: '⚠️ Paliers sans effet', value: missingPermissions(missing, 'serveur') }]
+            : []),
           {
             name: '⏳ Avertissements comptés',
             value:

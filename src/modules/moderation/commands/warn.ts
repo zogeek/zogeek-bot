@@ -11,6 +11,7 @@ import { runAutoSanction } from '../auto-sanction';
 import { assertCanSanction, reasonLine, reasonOption } from '../checks';
 import { sanctionWithNotice } from '../notice';
 import { addWarning } from '../warn.service';
+import { showWarnings } from '../warn-summary';
 
 export const warn: Command = {
   data: new SlashCommandBuilder()
@@ -55,5 +56,6 @@ export const warn: Command = {
           `**Cible :** ${member}\n**Par :** ${interaction.user}\n**Raison :** ${reason}\n**Total :** ${plural(total, 'avertissement')}`,
         ),
     );
+    await showWarnings(interaction, member.id);
   },
 };

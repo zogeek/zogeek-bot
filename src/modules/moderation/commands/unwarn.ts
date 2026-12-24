@@ -5,6 +5,7 @@ import { Colors } from '../../../lib/colors';
 import { sendLog } from '../../logs/log.service';
 import { assertCanSanction, reasonLine } from '../checks';
 import { revokeLastWarning } from '../warn.service';
+import { showWarnings } from '../warn-summary';
 
 export const unwarn: Command = {
   data: new SlashCommandBuilder()
@@ -37,5 +38,6 @@ export const unwarn: Command = {
           `**Cible :** ${target}\n**Par :** ${user}\n**Raison d'origine :** ${reason ?? 'aucune'}`,
         ),
     );
+    await showWarnings(interaction, target.id);
   },
 };

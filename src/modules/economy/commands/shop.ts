@@ -1,4 +1,4 @@
-import { EmbedBuilder, SlashCommandBuilder, roleMention } from 'discord.js';
+import { EmbedBuilder, SlashCommandBuilder, type Guild } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
@@ -6,22 +6,31 @@ import type { Item } from '../../../generated/prisma/client';
 import { Colors } from '../../../lib/colors';
 import { formatCoins } from '../../../lib/format';
 import { pageButton, pagedMessage, paginate } from '../../../lib/pagination';
+import { roleProblem } from '../../../lib/roles';
 import { itemLabel } from '../item-choices';
 import { getShop } from '../shop.service';
 
 const PAGE_SIZE = 8;
 
 /** Présentation d'un objet dans la boutique, et après son réglage par l'équipe. */
-export function describeItem(item: Item): string {
+export function describeItem(item: Item, guild: Guild): string {
   const lines = [`${itemLabel(item)} · ${formatCoins(item.price)}`];
   if (item.description) lines.push(`> ${item.description}`);
-  if (item.roleId) lines.push(`> 🎭 Donne le rôle ${roleMention(item.roleId)}`);
+  if (item.roleId) {
+    const role = guild.roles.cache.get(item.roleId);
+    // Le membre paierait un objet que `/use` refuserait ensuite.
+    lines.push(
+      role && roleProblem(role) === null
+        ? `> 🎭 Donne le rôle ${role}`
+        : "> ⚠️ Son rôle n'est plus disponible : préviens l'équipe avant d'acheter",
+    );
+  }
   if (item.sellPrice > 0) lines.push(`> 💸 Se revend ${formatCoins(item.sellPrice)}`);
   return lines.join('\n');
 }
 
-async function shopPage(guildId: string, viewerId: string, page: number) {
-  const items = await getShop(guildId);
+async function shopPage(guild: Guild, viewerId: string, page: number) {
+  const items = await getShop(guild.id);
   if (items.length === 0) {
     throw new UserError(
       "La boutique est vide pour le moment. L'équipe peut y ajouter des objets avec `/item set`.",
@@ -35,7 +44,7 @@ async function shopPage(guildId: string, viewerId: string, page: number) {
     .setDescription(
       items
         .slice(pages.skip, pages.skip + PAGE_SIZE)
-        .map(describeItem)
+        .map((item) => describeItem(item, guild))
         .join('\n\n'),
     );
   return pagedMessage(
@@ -46,8 +55,8 @@ async function shopPage(guildId: string, viewerId: string, page: number) {
   );
 }
 
-export const shopPages = pageButton('shop', ({ guildId, user }, page) =>
-  shopPage(guildId, user.id, page),
+export const shopPages = pageButton('shop', ({ guild, user }, page) =>
+  shopPage(guild, user.id, page),
 );
 
 export const shop: Command = {
@@ -56,6 +65,6 @@ export const shop: Command = {
     .setDescription('Affiche les objets en vente et leur prix'),
 
   async execute(interaction) {
-    await interaction.reply(await shopPage(interaction.guildId, interaction.user.id, 0));
+    await interaction.reply(await shopPage(interaction.guild, interaction.user.id, 0));
   },
 };

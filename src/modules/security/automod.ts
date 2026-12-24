@@ -85,9 +85,16 @@ export async function setFilter(guild: Guild, filter: FilterName, on: boolean): 
   await createRule(guild, ruleName(filter), trigger);
 }
 
-/** Remplace la liste des mots interdits. Une liste vide supprime le filtre. */
-export async function setForbiddenWords(guild: Guild, words: string[]): Promise<void> {
+/**
+ * Remplace la liste des mots interdits. Une liste vide supprime le filtre.
+ * Renvoie les mots qui ne sont plus interdits.
+ */
+export async function setForbiddenWords(guild: Guild, words: string[]): Promise<string[]> {
   const { own } = await findRule(guild, WORDS_RULE);
+  // Avant de modifier la règle : discord.js change `own` sur place.
+  const removed = (own?.triggerMetadata.keywordFilter ?? []).filter(
+    (word) => !words.includes(word),
+  );
   if (words.length === 0) {
     await own?.delete('Liste vidée');
   } else if (own) {
@@ -102,14 +109,20 @@ export async function setForbiddenWords(guild: Guild, words: string[]): Promise<
       triggerMetadata: { keywordFilter: words },
     });
   }
+  return removed;
 }
 
-/** Noms des filtres du bot actifs sur le serveur. */
-export async function activeFilters(guild: Guild): Promise<string[]> {
-  const rules = await guild.autoModerationRules.fetch();
-  return rules
-    .filter((rule) => rule.creatorId === guild.client.user.id && rule.enabled)
-    .map((rule) => rule.name.replace('Zogeek · ', ''));
+/** Noms des filtres du bot actifs sur le serveur, et mots interdits. */
+export async function activeFilters(
+  guild: Guild,
+): Promise<{ filters: string[]; words: readonly string[] }> {
+  const rules = (await guild.autoModerationRules.fetch()).filter(
+    (rule) => rule.creatorId === guild.client.user.id && rule.enabled,
+  );
+  return {
+    filters: rules.map((rule) => rule.name.replace('Zogeek · ', '')),
+    words: rules.find((rule) => rule.name === WORDS_RULE)?.triggerMetadata.keywordFilter ?? [],
+  };
 }
 
 /** Limites de Discord : 60 caractères par mot, 1000 mots. */
