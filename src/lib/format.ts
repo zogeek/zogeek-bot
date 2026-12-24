@@ -24,3 +24,20 @@ export function formatNumber(value: number): string {
 export function formatCoins(amount: number): string {
   return `${formatNumber(amount)} coins`;
 }
+
+/** « 1 rôle », « 3 rôles ». En français, zéro est au singulier. */
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return `${formatNumber(count)} ${Math.abs(count) < 2 ? one : many}`;
+}
+
+/** Coupe un texte trop long en le montrant : « Un long tex… ». */
+export function truncate(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+const MEDALS = ['🥇', '🥈', '🥉'];
+
+/** Place dans un classement, à partir de 0 : une médaille, puis « **4.** ». */
+export function rankLabel(index: number): string {
+  return MEDALS[index] ?? `**${index + 1}.**`;
+}

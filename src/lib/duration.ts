@@ -27,11 +27,13 @@ export function parseDuration(text: string): number | null {
 export function readDuration(text: string, minMs: number, maxMs: number): number {
   const duration = parseDuration(text);
   if (duration === null) {
-    throw new UserError('Durée invalide. Exemples : `30m`, `2h`, `7j`, `1j 12h`.');
+    throw new UserError(
+      'Je ne comprends pas cette durée. Écris par exemple `30m`, `2h`, `7j` ou `1j 12h`.',
+    );
   }
   if (duration < minMs || duration > maxMs) {
     throw new UserError(
-      `La durée doit être entre ${formatDuration(minMs)} et ${formatDuration(maxMs)}.`,
+      `La durée doit être entre **${formatDuration(minMs)}** et **${formatDuration(maxMs)}**. Choisis-en une autre.`,
     );
   }
   return duration;
