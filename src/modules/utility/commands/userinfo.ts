@@ -1,4 +1,10 @@
-import { EmbedBuilder, SlashCommandBuilder, TimestampStyles, time } from 'discord.js';
+import {
+  EmbedBuilder,
+  SlashCommandBuilder,
+  TimestampStyles,
+  time,
+  escapeMarkdown,
+} from 'discord.js';
 
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
@@ -36,7 +42,7 @@ export const userinfo: Command = {
 
     const embed = new EmbedBuilder()
       .setColor(member.displayColor || Colors.primary)
-      .setTitle(`📋 Informations sur ${user.tag}`)
+      .setTitle(`📋 Informations sur ${escapeMarkdown(user.tag)}`)
       .setThumbnail(member.displayAvatarURL({ size: 512 }))
       .addFields(
         {

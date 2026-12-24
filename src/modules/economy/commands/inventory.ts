@@ -1,4 +1,4 @@
-import { EmbedBuilder, SlashCommandBuilder, type User } from 'discord.js';
+import { EmbedBuilder, SlashCommandBuilder, escapeMarkdown, type User } from 'discord.js';
 
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
@@ -21,7 +21,7 @@ async function inventoryPage(guildId: string, viewerId: string, target: User, pa
       : 'Cet inventaire est vide.';
   const embed = new EmbedBuilder()
     .setColor(Colors.gold)
-    .setTitle(`🎒 Inventaire de ${target.username}`)
+    .setTitle(`🎒 Inventaire de ${escapeMarkdown(target.username)}`)
     .setDescription(lines.join('\n') || empty);
   return pagedMessage(
     embed,

@@ -1,4 +1,4 @@
-import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
+import { EmbedBuilder, SlashCommandBuilder, escapeMarkdown } from 'discord.js';
 
 import type { Command } from '../../../core/module';
 import { getOrCreateUser } from '../../../database/users';
@@ -19,7 +19,7 @@ export const balance: Command = {
 
     const embed = new EmbedBuilder()
       .setColor(Colors.gold)
-      .setTitle(`💰 Solde de ${target.username}`)
+      .setTitle(`💰 Solde de ${escapeMarkdown(target.username)}`)
       .setThumbnail(target.displayAvatarURL())
       .addFields(
         { name: '💵 Portefeuille', value: formatCoins(user.coins), inline: true },

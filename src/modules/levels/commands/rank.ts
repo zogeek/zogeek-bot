@@ -1,4 +1,4 @@
-import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
+import { EmbedBuilder, SlashCommandBuilder, escapeMarkdown } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
@@ -30,11 +30,15 @@ export const rank: Command = {
 
     const embed = new EmbedBuilder()
       .setColor(Colors.gold)
-      .setTitle(`📈 Niveau de ${target.username}`)
+      .setTitle(`📈 Niveau de ${escapeMarkdown(target.username)}`)
       .setThumbnail(target.displayAvatarURL())
       .addFields(
         { name: '⭐ Niveau', value: String(user.level), inline: true },
-        { name: '🏆 Place', value: position ? `#${position}` : 'Non classé', inline: true },
+        {
+          name: '🏆 Place',
+          value: position ? `#${formatNumber(position)}` : 'Non classé',
+          inline: true,
+        },
         { name: '✨ XP totale', value: formatNumber(user.xp), inline: true },
         {
           name: `Vers le niveau ${user.level + 1}`,
