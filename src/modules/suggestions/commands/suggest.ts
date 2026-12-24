@@ -1,0 +1,51 @@
+import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+
+import { UserError } from '../../../core/errors';
+import { getGuildSettings } from '../../../core/guild-settings';
+import type { Command } from '../../../core/module';
+import { assertCanSend } from '../../../lib/channels';
+import { suggestionMessage } from '../suggestion.message';
+import { createSuggestion } from '../suggestion.service';
+
+export const suggest: Command = {
+  data: new SlashCommandBuilder()
+    .setName('suggest')
+    .setDescription('Propose une idée pour le serveur')
+    .addStringOption((option) =>
+      option
+        .setName('text')
+        .setDescription('Ton idée')
+        .setRequired(true)
+        .setMinLength(10)
+        .setMaxLength(1500),
+    ),
+  cooldownSeconds: 60,
+
+  async execute(interaction) {
+    const { guild, guildId, member, options } = interaction;
+    const { config } = await getGuildSettings(guildId);
+    const channel = config.suggestionsChannel
+      ? guild.channels.cache.get(config.suggestionsChannel)
+      : undefined;
+    if (!channel?.isSendable()) {
+      throw new UserError('Les suggestions ne sont pas encore ouvertes sur ce serveur.');
+    }
+    // Écrire n'est pas demandé : ce salon est souvent en lecture seule.
+    if (!channel.permissionsFor(member).has(PermissionFlagsBits.ViewChannel)) {
+      throw new UserError("Tu n'as pas accès au salon des suggestions.");
+    }
+    assertCanSend(channel, [PermissionFlagsBits.EmbedLinks]);
+
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const { number } = await createSuggestion(
+      {
+        guildId,
+        channelId: channel.id,
+        authorId: member.id,
+        content: options.getString('text', true),
+      },
+      (suggestion) => channel.send(suggestionMessage(suggestion, { up: 0, down: 0 })),
+    );
+    await interaction.editReply(`💡 Merci ! Ta suggestion n°${number} est dans ${channel}.`);
+  },
+};
