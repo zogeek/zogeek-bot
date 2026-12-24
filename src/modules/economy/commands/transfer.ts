@@ -3,6 +3,7 @@ import { SlashCommandBuilder } from 'discord.js';
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { formatCoins } from '../../../lib/format';
+import { requireMember } from '../../../lib/members';
 import { MAX_AMOUNT, transferCoins } from '../economy.service';
 
 export const transfer: Command = {
@@ -22,9 +23,9 @@ export const transfer: Command = {
     ),
 
   async execute(interaction) {
-    const recipient = interaction.options.getUser('user', true);
+    const recipient = requireMember(interaction.options.getMember('user'));
     const amount = interaction.options.getInteger('amount', true);
-    if (recipient.bot)
+    if (recipient.user.bot)
       throw new UserError("Les bots n'ont pas de portefeuille. Choisis un membre.");
 
     await transferCoins(interaction.user.id, recipient.id, interaction.guildId, amount);
