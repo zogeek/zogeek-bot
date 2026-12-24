@@ -1,5 +1,6 @@
 import {
   AuditLogEvent,
+  ChannelType,
   DiscordAPIError,
   GuildAuditLogsEntry,
   PermissionFlagsBits,
@@ -295,7 +296,7 @@ describe('rappels', () => {
 
 describe('rappel dans un salon', () => {
   const { ViewChannel, SendMessages } = PermissionFlagsBits;
-  async function deliver(permissions: bigint[], timedOut = false) {
+  async function deliver(permissions: bigint[], timedOut = false, data: object = {}) {
     const [sendChannel, sendPrivate] = [vi.fn(), vi.fn()];
     const member = { isCommunicationDisabled: () => timedOut };
     const channel = {
@@ -305,6 +306,7 @@ describe('rappel dans un salon', () => {
       guild: { members: { fetch: () => Promise.resolve(member) } },
       permissionsFor: () => new PermissionsBitField(permissions),
       send: sendChannel,
+      ...data,
     };
     await reminderTask.run(
       { userId: '1', channelId: '2', text: 'x' },
@@ -329,6 +331,35 @@ describe('rappel dans un salon', () => {
     expect(await deliver([ViewChannel])).toEqual(privately);
     expect(await deliver([SendMessages])).toEqual(privately);
     expect(await deliver([ViewChannel, SendMessages], true)).toEqual(privately);
+  });
+
+  it("n'écrit pas dans un fil verrouillé, ni dans un fil privé que le membre a quitté", async () => {
+    const { ManageThreads, SendMessagesInThreads } = PermissionFlagsBits;
+    const access = [ViewChannel, SendMessagesInThreads];
+    const thread = (type: ChannelType, { locked = false, joined = true } = {}) => ({
+      isThread: () => true,
+      type,
+      locked,
+      members: {
+        fetch: () =>
+          joined
+            ? Promise.resolve({})
+            : Promise.reject(
+                new DiscordAPIError({ code: 10007, message: '' }, 10007, 404, 'GET', '', {}),
+              ),
+      },
+    });
+    const { PublicThread, PrivateThread } = ChannelType;
+    const inChannel = async (permissions: bigint[], data: object) =>
+      (await deliver(permissions, false, data)).inChannel === 1;
+
+    expect(await inChannel(access, thread(PublicThread, { joined: false }))).toBe(true);
+    expect(await inChannel(access, thread(PrivateThread))).toBe(true);
+    expect(await inChannel(access, thread(PublicThread, { locked: true }))).toBe(false);
+    expect(await inChannel(access, thread(PrivateThread, { joined: false }))).toBe(false);
+    // Qui gère les fils peut écrire dans les deux.
+    const closed = thread(PrivateThread, { locked: true, joined: false });
+    expect(await inChannel([...access, ManageThreads], closed)).toBe(true);
   });
 });
 

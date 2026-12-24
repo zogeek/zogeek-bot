@@ -149,7 +149,18 @@ export function findMissing(guild: Guild, snapshot: Snapshot) {
   return { roles, channels, roleIds, channelIds };
 }
 
-const SENSITIVE_BITS = SENSITIVE.reduce((bits, bit) => bits | bit, 0n);
+/** Pouvoirs de modération qu'un rôle recréé ne reçoit qu'une fois à sa place. */
+const HELD_BITS = [
+  ...SENSITIVE,
+  PermissionFlagsBits.ViewAuditLog,
+  PermissionFlagsBits.ManageNicknames,
+  PermissionFlagsBits.ManageThreads,
+  PermissionFlagsBits.ManageEvents,
+  PermissionFlagsBits.ManageGuildExpressions,
+  PermissionFlagsBits.MoveMembers,
+  PermissionFlagsBits.MuteMembers,
+  PermissionFlagsBits.DeafenMembers,
+].reduce((bits, bit) => bits | bit, 0n);
 
 /** Interdictions qui rendent un salon privé ou en lecture seule. */
 const ACCESS = [
@@ -177,11 +188,30 @@ export function assertCanRestoreAccess(guild: Guild, channels: SavedChannel[]): 
   }
 }
 
+/**
+ * Rôles reconnus à leur seul nom, mais plus bas que dans la sauvegarde. Un modérateur a pu créer
+ * ou se donner un tel rôle : il ne remplace pas l'original.
+ */
+function findLowered(
+  guild: Guild,
+  snapshot: Snapshot,
+  roleIds: ReadonlyMap<string, string>,
+): Set<string> {
+  const lowered = new Set<string>();
+  snapshot.roles.forEach((saved, index) => {
+    const role = guild.roles.cache.get(roleIds.get(saved.id) ?? '');
+    if (!role || role.id === saved.id) return;
+    const dominated = snapshot.roles.slice(index + 1).map(({ id }) => guild.roles.cache.get(id));
+    if (dominated.some((other) => other && other.position >= role.position)) lowered.add(role.id);
+  });
+  return lowered;
+}
+
 interface RestoreResult {
   roles: number;
   channels: number;
   failed: number;
-  /** Rôles recréés sans tous leurs pouvoirs, faute de pouvoir les remettre à leur place. */
+  /** Rôles plus bas que dans la sauvegarde : recréés sans tous leurs pouvoirs, ou sans accès. */
   limited: string[];
 }
 
@@ -213,6 +243,7 @@ export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise
     }
   };
 
+  const lowered = findLowered(guild, snapshot, roleIds);
   const createdRoles = new Set<string>();
   // Un nouveau rôle arrive tout en bas, où un modérateur pourrait se le donner : ses permissions
   // sensibles attendent qu'il soit à sa place. Créer du plus haut au plus bas garde l'ordre.
@@ -223,7 +254,7 @@ export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise
         colors: { primaryColor: role.color },
         hoist: role.hoist,
         mentionable: role.mentionable,
-        permissions: allowed(role.permissions) & ~SENSITIVE_BITS,
+        permissions: allowed(role.permissions) & ~HELD_BITS,
         reason,
       });
       roleIds.set(role.id, created.id);
@@ -237,7 +268,7 @@ export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise
   for (const role of missing.roles) {
     const id = roleIds.get(role.id);
     const wanted = allowed(role.permissions);
-    if (!id || (wanted & SENSITIVE_BITS) === 0n) continue;
+    if (!id || (wanted & HELD_BITS) === 0n) continue;
     try {
       if (!placed.has(id)) throw new Error('Rôle impossible à remettre à sa place');
       await guild.roles.edit(id, { permissions: wanted, reason });
@@ -248,8 +279,8 @@ export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise
   }
 
   // Trop bas, un rôle peut être pris par un modérateur : ne pas lui ouvrir de salon non plus.
-  const misplaced = new Set([...createdRoles].filter((id) => !placed.has(id)));
-  for (const { id, name } of missing.roles) {
+  const misplaced = new Set([...lowered, ...[...createdRoles].filter((id) => !placed.has(id))]);
+  for (const { id, name } of snapshot.roles) {
     const opensChannel = missing.channels.some(({ overwrites }) =>
       overwrites.some(
         (overwrite) => overwrite.id === id && allowedInChannel(overwrite.allow) !== 0n,
@@ -285,7 +316,7 @@ export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise
 }
 
 /**
- * Remet les rôles recréés juste au-dessus de celui qu'ils dominaient dans la sauvegarde.
+ * Remet les rôles recréés juste au-dessus de tous ceux qu'ils dominaient dans la sauvegarde.
  * Renvoie ceux qui ont retrouvé leur place : le bot ne peut rien placer au-dessus de son rôle.
  */
 async function placeRoles(
@@ -314,7 +345,8 @@ async function placeRoles(
       if (wanted > ceiling) continue;
       placed.add(id);
     }
-    below = id;
+    // Un rôle descendu depuis ne doit pas entraîner plus bas ceux qui le dominaient.
+    if (order.indexOf(id) > order.indexOf(below)) below = id;
   }
   try {
     // Sans le rôle du bot ni ceux au-dessus : s'ils ont des positions espacées, les renuméroter

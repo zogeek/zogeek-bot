@@ -51,7 +51,7 @@ export async function closeCurrentTicket(interaction: TicketInteraction): Promis
   if (ticket.ownerId !== user.id) await assertStaff(interaction);
 
   await interaction.deferReply();
-  await closeTicket(ticket, user.id, () => setParticipantsAccess(channel, false));
+  await closeTicket(ticket, user.id, () => setParticipantsAccess(channel, false, ticket.ownerId));
   // Le bouton « Supprimer le salon » est juste en dessous, et agit tout de suite.
   const archive = (await getLogChannel(interaction.guild))
     ? '📜 La conversation sera archivée dans le journal à la suppression.'
@@ -146,7 +146,7 @@ export const ticketComponents: Component[] = [
       await assertStaff(interaction);
       const ticket = await getTicket(interaction.guildId, channel.id);
       await interaction.deferReply();
-      await reopenTicket(ticket, () => setParticipantsAccess(channel, true));
+      await reopenTicket(ticket, () => setParticipantsAccess(channel, true, ticket.ownerId));
       await interaction.editReply(
         `🔓 Ticket rouvert par ${interaction.user}. Son auteur voit de nouveau ce salon.`,
       );
