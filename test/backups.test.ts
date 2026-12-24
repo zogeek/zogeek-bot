@@ -100,8 +100,14 @@ function fakeGuild() {
   );
   const setPositions = vi.fn((_order: { role: string; position: number }[]) => Promise.resolve());
   const editRole = vi.fn((_id: string, _options: { permissions: bigint }) => Promise.resolve());
+  const setOverwrite = vi.fn((_id: string, _options: object, _context: object) =>
+    Promise.resolve(),
+  );
   const createChannel = vi.fn((options: { name: string }) =>
-    Promise.resolve({ id: `new-${options.name}` }),
+    Promise.resolve({
+      id: `new-${options.name}`,
+      permissionOverwrites: { create: setOverwrite },
+    }),
   );
   const members = new Collection<string, unknown>();
   const fetchMembers = vi.fn(() => Promise.resolve());
@@ -129,6 +135,7 @@ function fakeGuild() {
     editRole,
     setPositions,
     createChannel,
+    setOverwrite,
   };
 }
 
@@ -204,6 +211,74 @@ describe('sauvegardes', () => {
     expect(fetchMembers).toHaveBeenCalledWith(expect.objectContaining({ user: ['parti'] }));
     expect(createChannel.mock.calls[1]?.[0]).toMatchObject({
       permissionOverwrites: [{ id: 'modo' }, { id: 'parti' }],
+    });
+  });
+
+  describe('permissions de ceux que la sauvegarde ne recrée pas', () => {
+    const { SendMessages, ViewChannel } = PermissionFlagsBits;
+    /** Recrée le salon « général » avec une seule permission réglée. */
+    const restore = async (
+      overwrite: { id: string; type: OverwriteType; allow: string; deny: string },
+      prepare: (fake: ReturnType<typeof fakeGuild>) => void = () => {},
+    ) => {
+      const fake = fakeGuild();
+      const { guild, channels, createChannel, setOverwrite } = fake;
+      await createBackup(guild, 'admin');
+      const [backup] = await getBackups(guild.id);
+      const snapshot = await getSnapshot(guild.id, backup?.id ?? '');
+      const saved = snapshot.channels.find(({ id }) => id === 'txt');
+      if (!saved) throw new Error('Salon non sauvegardé');
+      saved.overwrites = [overwrite];
+      channels.delete('txt');
+      Object.assign(guild.members.me ?? {}, {
+        permissions: new PermissionsBitField([SendMessages, ViewChannel]),
+      });
+      prepare(fake);
+      const result = await restoreSnapshot(guild, snapshot);
+      const options = createChannel.mock.calls[0]?.[0] as unknown as {
+        permissionOverwrites: { id: string; allow: bigint; deny: bigint }[];
+      };
+      return { result, setOverwrite, overwrites: options.permissionOverwrites };
+    };
+
+    it("garde celles d'un rôle géré par Discord encore présent", async () => {
+      const bot = {
+        id: 'bot',
+        type: OverwriteType.Role,
+        allow: String(ViewChannel),
+        deny: String(SendMessages),
+      };
+      expect((await restore(bot)).overwrites).toEqual([
+        expect.objectContaining({ id: 'bot', allow: ViewChannel, deny: SendMessages }),
+      ]);
+      const gone = await restore(bot, ({ roles }) => roles.delete('bot'));
+      expect(gone.overwrites).toEqual([]);
+    });
+
+    it("remet l'interdiction d'un membre parti, sans lui rendre ses accès", async () => {
+      const parti = {
+        id: 'parti',
+        type: OverwriteType.Member,
+        allow: String(SendMessages),
+        deny: String(ViewChannel),
+      };
+      const { result, setOverwrite } = await restore(parti);
+      expect(result).toMatchObject({ channels: 1, failed: 0 });
+      expect(setOverwrite).toHaveBeenCalledExactlyOnceWith(
+        'parti',
+        { ViewChannel: false },
+        expect.objectContaining({ type: OverwriteType.Member }),
+      );
+
+      // Un simple accès n'est pas gardé.
+      const open = await restore({ ...parti, deny: '0' });
+      expect(open.setOverwrite).not.toHaveBeenCalled();
+
+      // Un refus de Discord ne fait pas perdre le salon.
+      const refused = await restore(parti, ({ setOverwrite }) =>
+        setOverwrite.mockRejectedValue(new Error('refus')),
+      );
+      expect(refused.result).toMatchObject({ channels: 1, failed: 0 });
     });
   });
 
