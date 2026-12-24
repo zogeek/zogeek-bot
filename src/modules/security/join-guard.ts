@@ -3,7 +3,6 @@ import { EmbedBuilder, type GuildMember } from 'discord.js';
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
 import { Colors } from '../../lib/colors';
-import { isGone } from '../../lib/discord-errors';
 import { DAY_MS } from '../../lib/duration';
 import { sendLog } from '../logs/log.service';
 import { RaidDetector } from './raid-detector';
@@ -49,8 +48,7 @@ async function expel({ guild }: GuildMember, userId: string, reason: string): Pr
   try {
     await guild.members.kick(userId, reason);
   } catch (error) {
-    // Déjà parti, ou permission manquante : continuer avec les autres.
-    if (!isGone(error)) throw error;
+    // Déjà parti, permission manquante ou panne : continuer avec le reste de la vague.
     logger.warn({ err: error, guildId: guild.id, userId }, 'Expulsion impossible');
   }
 }

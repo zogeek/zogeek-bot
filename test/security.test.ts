@@ -28,6 +28,15 @@ describe('RaidDetector', () => {
     expect(detector.join('g', 'f', limit, 60_001 + RAID_LOCK_MS).kick).toEqual([]);
   });
 
+  it('ne compte qu’une fois un membre qui part et revient', () => {
+    const detector = new RaidDetector();
+    for (let i = 0; i < 5; i++) {
+      expect(detector.join('g', 'a', limit, i * 100)).toEqual({ started: false, kick: [] });
+    }
+    expect(detector.join('g', 'b', limit, 600).kick).toEqual([]);
+    expect(detector.join('g', 'c', limit, 700).kick).toEqual(['a', 'b', 'c']);
+  });
+
   it('peut être remis à zéro', () => {
     const detector = new RaidDetector();
     for (const id of ['a', 'b', 'c']) detector.join('g', id, limit, 0);
@@ -52,6 +61,14 @@ describe('arrivées', () => {
     const { kick, member } = setup(0);
     await guardJoin(member);
     expect(kick).not.toHaveBeenCalled();
+  });
+
+  it('expulse le reste de la vague quand une expulsion échoue', async () => {
+    const { kick, guildId, member } = setup(100);
+    kick.mockRejectedValueOnce(new Error('réseau'));
+    await updateGuildConfig(guildId, { raidJoins: 3, raidSeconds: 60 });
+    for (let i = 0; i < 3; i++) await guardJoin({ ...member, id: snowflake() } as GuildMember);
+    expect(kick).toHaveBeenCalledTimes(3);
   });
 
   it('expulse les comptes trop récents, mais pas les bots', async () => {
