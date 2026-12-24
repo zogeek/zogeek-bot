@@ -151,6 +151,7 @@ describe('fin du bannissement temporaire', () => {
     await applySanction(temporary);
     await setModuleEnabled(guildId, moderationModule.name, false);
     for (const listener of moderationModule.events ?? []) {
+      if (listener.event !== 'guildBanRemove') continue;
       await runListener(moderationModule, listener, [
         { guild: { id: guildId }, user: { id: userId } },
       ]);

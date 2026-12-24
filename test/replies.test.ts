@@ -1,5 +1,6 @@
 import {
   ChannelType,
+  PermissionFlagsBits,
   PermissionsBitField,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
@@ -11,13 +12,14 @@ import { updateGuildConfig } from '../src/core/guild-settings';
 import type { Command } from '../src/core/module';
 import { prisma } from '../src/database/client';
 import { lock, unlock } from '../src/modules/moderation/commands/lock';
+import { forgetLock, lockChannel, unlockChannel } from '../src/modules/moderation/lock.service';
 import { slowmode } from '../src/modules/moderation/commands/slowmode';
 import { untimeout } from '../src/modules/moderation/commands/untimeout';
 import { roles } from '../src/modules/roles/commands/roles';
 import { securityModule } from '../src/modules/security';
 import { ticket } from '../src/modules/tickets/commands/ticket';
 import { tickets } from '../src/modules/tickets/commands/tickets';
-import { snowflake } from './helpers';
+import { race, snowflake } from './helpers';
 
 /** Note l'ordre des réponses et des appels à l'API Discord. */
 function setup(subcommand = '') {
@@ -100,6 +102,13 @@ describe('réponse sous 3 secondes', () => {
   ])('%s répond avant d’appeler Discord', async (_name, command, subcommand) => {
     const { calls, interaction, guildId, channelId } = setup(subcommand);
     interaction.options.getString = () => 'texte';
+    interaction.channel.permissionOverwrites.cache.set(interaction.options.getMember().id, {});
+    if (command === unlock) {
+      interaction.channel.permissionOverwrites.cache.set(guildId, {
+        allow: new PermissionsBitField(),
+        deny: new PermissionsBitField('SendMessages'),
+      });
+    }
     await prisma.ticket.create({
       data: { guildId, channelId, number: 1, ownerId: snowflake(), subject: 'aide' },
     });
@@ -127,5 +136,75 @@ describe('/lock', () => {
       lock.execute(interaction as unknown as ChatInputCommandInteraction<'cached'>),
     ).rejects.toThrow(UserError);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('/unlock', () => {
+  const { SendMessages, SendMessagesInThreads } = PermissionFlagsBits;
+
+  it.each([
+    ['ouvert exprès', SendMessages | SendMessagesInThreads, 0n, true, true],
+    ['aux fils fermés', 0n, SendMessagesInThreads, null, false],
+    ['sans réglage', 0n, 0n, null, null],
+  ])('rend à un salon %s ses permissions', async (_name, allow, deny, messages, threads) => {
+    const { interaction, guildId } = setup();
+    const edits: unknown[] = [];
+    const { permissionOverwrites } = interaction.channel;
+    permissionOverwrites.edit = ((_role: unknown, options: unknown) => {
+      edits.push(options);
+      return Promise.resolve();
+    }) as typeof permissionOverwrites.edit;
+    permissionOverwrites.cache.set(guildId, {
+      allow: new PermissionsBitField(allow),
+      deny: new PermissionsBitField(deny),
+    });
+    const fake = interaction as unknown as ChatInputCommandInteraction<'cached'>;
+    await lock.execute(fake);
+    await unlock.execute(fake);
+    // Une seconde fois effacerait l'autorisation rendue.
+    await expect(unlock.execute(fake)).rejects.toThrow("n'est pas verrouillé");
+    expect(edits).toEqual([
+      { SendMessages: false, SendMessagesInThreads: false },
+      { SendMessages: messages, SendMessagesInThreads: threads },
+    ]);
+  });
+});
+
+describe('verrouillage enregistré', () => {
+  const none = { sendMessages: null, sendMessagesInThreads: null };
+
+  it("n'est pas gardé si Discord refuse, ni après la suppression du salon", async () => {
+    const [guildId, channelId] = [snowflake(), snowflake()];
+    const count = () => prisma.channelLock.count({ where: { channelId } });
+    await expect(
+      lockChannel(guildId, channelId, none, () => Promise.reject(new Error('Discord'))),
+    ).rejects.toThrow('Discord');
+    expect(await count()).toBe(0);
+
+    await lockChannel(guildId, channelId, none, () => Promise.resolve());
+    expect(await count()).toBe(1);
+    await forgetLock(channelId);
+    expect(await count()).toBe(0);
+  });
+
+  it('ne se rend qu’une fois, même avec des /unlock simultanés', async () => {
+    const channelId = snowflake();
+    const open = { sendMessages: true, sendMessagesInThreads: true };
+    await lockChannel(snowflake(), channelId, open, () => Promise.resolve());
+    const seen: (boolean | null)[] = [];
+    let closed = true;
+    const unlocked = await race(4, () =>
+      unlockChannel(
+        channelId,
+        () => closed,
+        ({ sendMessages }) => {
+          seen.push(sendMessages);
+          closed = false;
+          return Promise.resolve();
+        },
+      ),
+    );
+    expect(unlocked).toBe(1);
+    expect(seen).toEqual([true]);
   });
 });
