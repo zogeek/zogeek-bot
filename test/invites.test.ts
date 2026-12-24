@@ -21,6 +21,7 @@ import { invitesModule } from '../src/modules/invites';
 import {
   KEEP_DAYS,
   countInvited,
+  getInviterRank,
   forgetOldArrivals,
   getTopInviters,
   recordArrivals,
@@ -372,13 +373,14 @@ describe('commandes', () => {
     guild: Guild,
     subcommand: string,
     userId = snowflake(),
+    viewerId = userId,
   ) => {
     const answer = vi.fn((_message: Sent) => Promise.resolve());
     const user = { id: userId, username: '_zoe_' };
     await command.execute({
       guild,
       guildId: guild.id,
-      user,
+      user: { id: viewerId },
       options: { getSubcommand: () => subcommand, getUser: () => user },
       deferReply: () => Promise.resolve(),
       reply: answer,
@@ -425,6 +427,50 @@ describe('commandes', () => {
     expect(textOf(await run(invites, guild, 'top'))).toBe(`🥇 <@${zoe}> · **1** invité`);
     expect(textOf(await run(invitetracker, guild, 'origin', member.id))).toContain(`<@${zoe}>`);
     expect(textOf(await run(invitetracker, guild, 'list', zoe))).toContain(`✅ <@${member.id}>`);
+  });
+
+  it('situe un membre dans le classement, égalités comprises', async () => {
+    const guildId = snowflake();
+    const [first, second, third] = [snowflake(), snowflake(), snowflake()].sort();
+    const invited = (inviterId = '', count = 1) =>
+      Array.from({ length: count }, () => ({
+        guildId,
+        inviterId,
+        userId: snowflake(),
+        joinedAt: new Date(),
+      }));
+    await prisma.arrival.createMany({
+      data: [...invited(first), ...invited(second), ...invited(third, 2)],
+    });
+    const { inviters } = await getTopInviters(guildId, 10, 0);
+    for (const [index, { inviterId, count }] of inviters.entries()) {
+      expect(await getInviterRank(guildId, inviterId)).toEqual({ rank: index + 1, count });
+    }
+    expect(inviters.map(({ inviterId }) => inviterId)).toEqual([third, first, second]);
+    expect(await getInviterRank(guildId, snowflake())).toBeNull();
+  });
+
+  it("montre sa place au lecteur, et ne lui conseille pas d'inviter à la place d'un autre", async () => {
+    const { id, guild } = await server();
+    const viewer = snowflake();
+    // Dix membres devant lui : il est sur la page suivante.
+    const inviters = Array.from({ length: 10 }, () => snowflake());
+    await prisma.arrival.createMany({
+      data: [...inviters, ...inviters, viewer].map((inviterId) => ({
+        guildId: id,
+        inviterId,
+        userId: snowflake(),
+        joinedAt: new Date(),
+      })),
+    });
+    expect(textOf(await run(invites, guild, 'top', viewer))).toContain(
+      '📍 Ta place : **11** · **1** invité',
+    );
+    expect(textOf(await run(invites, guild, 'top', inviters[0]))).not.toContain('📍');
+    expect(textOf(await run(invites, guild, 'view'))).toContain('Clique sur « Inviter »');
+    const other = textOf(await run(invites, guild, 'view', snowflake(), snowflake()));
+    expect(other).toContain('/invites top');
+    expect(other).not.toContain('Inviter');
   });
 
   it("ne laisse pas tourner la liste de l'équipe sans la permission", async () => {

@@ -100,6 +100,25 @@ export async function getTopInviters(
   };
 }
 
+/** Place d'un membre dans `getTopInviters`, égalités comprises, ou `null` s'il n'y est pas. */
+export async function getInviterRank(
+  guildId: string,
+  inviterId: string,
+): Promise<{ rank: number; count: number } | null> {
+  const { present: count } = await countInvited(guildId, inviterId);
+  if (count === 0) return null;
+  const atLeast = await prisma.arrival.groupBy({
+    by: ['inviterId'],
+    where: { ...counted, guildId, inviterId: { not: null } },
+    _count: { userId: true },
+    having: { userId: { _count: { gte: count } } },
+  });
+  const ahead = atLeast.filter(
+    (row) => row._count.userId > count || (row.inviterId ?? '') < inviterId,
+  );
+  return { rank: ahead.length + 1, count };
+}
+
 /** Membres venus par les liens de `inviterId`, les plus récents d'abord. */
 export async function getInvited(
   guildId: string,
