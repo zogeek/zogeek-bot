@@ -29,6 +29,7 @@ import { modules } from '../src/modules';
 import { history } from '../src/modules/economy/commands/history';
 import { inventory } from '../src/modules/economy/commands/inventory';
 import { richest } from '../src/modules/economy/commands/richest';
+import { buyItem, sellItem } from '../src/modules/economy/shop.service';
 import { leaderboard } from '../src/modules/levels/commands/leaderboard';
 import { describeEntry } from '../src/modules/logs/audit-entry';
 import { sanctions } from '../src/modules/moderation/commands/sanctions';
@@ -208,6 +209,41 @@ describe('longues listes', () => {
       expect(textOf(pages)).toContain('**23.**');
       expect(embedOf(pages[1] as Sent).footer?.text).toBe('Page 2/3 · 23 membres classés');
     }
+  });
+
+  it('montre sa place au lecteur, sauf sur la page où il est déjà', async () => {
+    const guildId = snowflake();
+    await prisma.user.createMany({
+      data: Array.from({ length: 14 }, () => ({
+        userId: snowflake(),
+        guildId,
+        xp: 900,
+        coins: 90,
+      })),
+    });
+    const viewer = snowflake();
+    await prisma.user.create({ data: { userId: viewer, guildId, xp: 400, level: 2, coins: 40 } });
+    for (const command of [leaderboard, richest]) {
+      const [first, second] = await readPages(command, guildId, viewer);
+      expect(textOf([first as Sent])).toContain('📍 Ta place : **15** · ');
+      expect(textOf([second as Sent])).not.toContain('📍');
+      expect(textOf(await readPages(command, guildId, snowflake()))).not.toContain('📍');
+    }
+  });
+
+  it('nomme les objets dans l’historique de coins, même retirés de la vente', async () => {
+    const guildId = snowflake();
+    const { userId } = await createUser(guildId, { coins: 100 });
+    const category = 'COLLECTIBLE' as const;
+    const item = await prisma.item.create({
+      data: { guildId, name: 'Épée', price: 30, sellPrice: 10, category },
+    });
+    await buyItem(userId, guildId, item.id, 2);
+    await prisma.item.update({ where: { id: item.id }, data: { available: false } });
+    await sellItem(userId, guildId, item.id, 1);
+    const text = textOf(await readPages(history, guildId, userId));
+    expect(text).toMatch(/\+10 coins\*\* · 💸 Vente · 📦 \*\*Épée/);
+    expect(text).toMatch(/-60 coins\*\* · 🛒 Achat · 📦 \*\*Épée/);
   });
 
   it("donne accès à tout l'historique de coins et à tout l'inventaire", async () => {

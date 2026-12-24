@@ -57,6 +57,9 @@ export async function getRank(
 ): Promise<{ user: User; rank: number | null }> {
   const user = await getOrCreateUser(userId, guildId);
   if (user.xp === 0) return { user, rank: null };
-  const ahead = await prisma.user.count({ where: { guildId, xp: { gt: user.xp } } });
+  // Même ordre que `getLeaderboard`, égalités comprises.
+  const ahead = await prisma.user.count({
+    where: { guildId, OR: [{ xp: { gt: user.xp } }, { xp: user.xp, userId: { lt: userId } }] },
+  });
   return { user, rank: ahead + 1 };
 }

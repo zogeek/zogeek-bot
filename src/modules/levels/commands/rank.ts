@@ -5,6 +5,7 @@ import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { formatNumber } from '../../../lib/format';
 import { getRank, xpForLevel } from '../level.service';
+import { getNextReward } from '../reward.service';
 
 /** Assez court pour tenir sur une ligne de téléphone. */
 const BAR_LENGTH = 10;
@@ -40,6 +41,13 @@ export const rank: Command = {
           value: `${'▰'.repeat(filled)}${'▱'.repeat(BAR_LENGTH - filled)}\n${formatNumber(current)} / ${formatNumber(needed)} XP`,
         },
       );
+    const next = await getNextReward(interaction.guild, user.level);
+    if (next) {
+      embed.addFields({
+        name: '🎁 Prochaine récompense',
+        value: `${next.role} au niveau **${next.level}**`,
+      });
+    }
     if (!position) embed.setFooter({ text: "Chaque message envoyé peut rapporter de l'XP" });
     await interaction.reply({ embeds: [embed] });
   },

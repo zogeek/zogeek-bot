@@ -1,8 +1,10 @@
-import type { Message } from 'discord.js';
+import type { ChatInputCommandInteraction, EmbedBuilder, Message } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { updateGuildConfig } from '../src/core/guild-settings';
 import { prisma } from '../src/database/client';
+import { getRichest, getWealthRank } from '../src/modules/economy/economy.service';
+import { rank } from '../src/modules/levels/commands/rank';
 import {
   addXp,
   getLeaderboard,
@@ -11,6 +13,7 @@ import {
   xpForLevel,
 } from '../src/modules/levels/level.service';
 import { createXpListener } from '../src/modules/levels/message-xp';
+import { setReward } from '../src/modules/levels/reward.service';
 import { createUser, findUser, race, snowflake } from './helpers';
 
 /** Imite juste assez un message Discord pour le gain d'XP. */
@@ -80,7 +83,10 @@ describe("gain d'XP", () => {
     await listener(message); // 100 XP : niveau 1
     await listener(message); // 200 XP : toujours niveau 1
     expect(send).toHaveBeenCalledOnce();
-    expect(send).toHaveBeenCalledWith(expect.stringContaining('niveau **1**'));
+    expect(send).toHaveBeenCalledWith({
+      content: expect.stringContaining('niveau **1**') as string,
+      allowedMentions: { users: [fake.author.id] },
+    });
 
     await updateGuildConfig(fake.guildId, {
       xpMin: 200,
@@ -94,7 +100,110 @@ describe("gain d'XP", () => {
   });
 });
 
+describe('récompenses de niveau', () => {
+  /** Rôle que le bot peut donner, sauf si `editable` est faux. */
+  const fakeRole = (guildId: string, editable = true) => {
+    const id = snowflake();
+    return {
+      id,
+      guild: { id: guildId },
+      managed: false,
+      editable,
+      permissions: { any: () => false },
+      toString: () => `<@&${id}>`,
+    };
+  };
+
+  it('annonce les rôles reçus sans notifier ceux qui les ont déjà', async () => {
+    const guildId = snowflake();
+    const [given, blocked] = [fakeRole(guildId), fakeRole(guildId, false)];
+    await setReward(guildId, 1, given.id);
+    await setReward(guildId, 2, blocked.id);
+    const roles = {
+      cache: new Map([
+        [given.id, given],
+        [blocked.id, blocked],
+      ]),
+    };
+    const guild = { id: guildId, channels: { cache: new Map() }, roles };
+    const owned = new Map<string, unknown>();
+    const add = (list: { id: string }[]) => {
+      for (const role of list) owned.set(role.id, role);
+      return Promise.resolve();
+    };
+    const { fake, send, message } = fakeMessage({
+      guildId,
+      guild,
+      member: { guild, roles: { cache: owned, add } },
+    });
+    await updateGuildConfig(guildId, { xpCooldown: 0, xpMin: 200, xpMax: 200 });
+    const listener = createXpListener();
+    await listener(message); // niveau 1
+    await listener(message); // niveau 2, dont le rôle est trop haut
+    const sent = (send.mock.calls as unknown as [{ content: string }][]).map(
+      ([{ content }]) => content,
+    );
+    expect(sent[0]).toContain(`Tu reçois <@&${given.id}>`);
+    expect(sent[1]).not.toContain('Tu reçois');
+    expect(send).toHaveBeenLastCalledWith(
+      expect.objectContaining({ allowedMentions: { users: [fake.author.id] } }),
+    );
+  });
+
+  it('/rank annonce la prochaine récompense que le bot peut vraiment donner', async () => {
+    const guildId = snowflake();
+    const [blocked, next] = [fakeRole(guildId, false), fakeRole(guildId)];
+    await setReward(guildId, 3, snowflake());
+    await setReward(guildId, 4, blocked.id);
+    await setReward(guildId, 5, next.id);
+    const show = async (xp: number) => {
+      const userId = snowflake();
+      await addXp(userId, guildId, xp);
+      const reply = vi.fn((_message: { embeds: EmbedBuilder[] }) => Promise.resolve());
+      await rank.execute({
+        guildId,
+        guild: {
+          id: guildId,
+          roles: {
+            cache: new Map([
+              [blocked.id, blocked],
+              [next.id, next],
+            ]),
+          },
+        },
+        user: { id: userId, username: 'zoé', displayAvatarURL: () => 'https://example.com/a.png' },
+        options: { getUser: () => null },
+        reply,
+      } as unknown as ChatInputCommandInteraction<'cached'>);
+      return JSON.stringify(reply.mock.calls[0]?.[0].embeds[0]?.toJSON());
+    };
+    expect(await show(100)).toContain(`<@&${next.id}> au niveau **5**`);
+    expect(await show(xpForLevel(5))).not.toContain('Prochaine récompense');
+  });
+});
+
 describe('classement', () => {
+  it('donne à chacun la place affichée dans la liste, même à égalité', async () => {
+    const guildId = snowflake();
+    const ids = Array.from({ length: 6 }, () => snowflake());
+    await prisma.user.createMany({
+      data: ids.map((userId, i) => ({
+        guildId,
+        userId,
+        xp: i < 4 ? 100 : 50,
+        coins: i < 4 ? 9 : 3,
+      })),
+    });
+    const [byXp, byCoins] = [await getLeaderboard(guildId), await getRichest(guildId)];
+    for (const userId of ids) {
+      const place = (rows: { userId: string }[]) =>
+        rows.findIndex((row) => row.userId === userId) + 1;
+      expect((await getRank(userId, guildId)).rank).toBe(place(byXp));
+      expect((await getWealthRank(userId, guildId))?.rank).toBe(place(byCoins));
+    }
+    expect(await getWealthRank(snowflake(), guildId)).toBeNull();
+  });
+
   it('trie par XP et laisse de côté les membres sans XP', async () => {
     const guildId = snowflake();
     const [first, second, inactive] = [snowflake(), snowflake(), snowflake()];

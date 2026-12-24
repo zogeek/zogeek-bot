@@ -5,7 +5,7 @@ import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { formatNumber, plural, rankLabel } from '../../../lib/format';
 import { pageButton, pagedMessage, paginate } from '../../../lib/pagination';
-import { countRanked, getLeaderboard } from '../level.service';
+import { countRanked, getLeaderboard, getRank } from '../level.service';
 
 const PAGE_SIZE = 10;
 
@@ -23,6 +23,16 @@ async function leaderboardPage(guildId: string, viewerId: string, page: number) 
     ({ userId, level, xp }, index) =>
       `${rankLabel(pages.skip + index)} ${userMention(userId)} · niveau **${level}** · ${formatNumber(xp)} XP`,
   );
+  // Sur un grand serveur, personne ne tourne 40 pages pour se trouver.
+  if (!members.some(({ userId }) => userId === viewerId)) {
+    const { user, rank } = await getRank(viewerId, guildId);
+    if (rank) {
+      lines.push(
+        '',
+        `📍 Ta place : **${formatNumber(rank)}** · niveau **${user.level}** · ${formatNumber(user.xp)} XP`,
+      );
+    }
+  }
   const embed = new EmbedBuilder()
     .setColor(Colors.gold)
     .setTitle('🏆 Classement du serveur')

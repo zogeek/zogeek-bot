@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 
-import type { Message } from 'discord.js';
+import type { Message, Role } from 'discord.js';
 
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
@@ -23,20 +23,26 @@ export function createXpListener(): (message: Message) => Promise<void> {
     const xp = randomInt(config.xpMin, config.xpMax + 1);
     const { user, levelUp } = await addXp(author.id, guildId, xp);
     if (!levelUp) return;
-    await announce(message, user.level, config.levelUpChannel);
-    if (message.member) await giveRewards(message.member, user.level);
+    const roles = message.member ? await giveRewards(message.member, user.level) : [];
+    await announce(message, user.level, roles, config.levelUpChannel);
   };
 }
 
 async function announce(
   message: Message<true>,
   level: number,
+  roles: Role[],
   channelId: string | null,
 ): Promise<void> {
   const configured = channelId ? message.guild.channels.cache.get(channelId) : undefined;
   const channel = configured?.isSendable() ? configured : message.channel;
   try {
-    await channel.send(`🎉 Bravo ${message.author}, tu passes au niveau **${level}** !`);
+    const reward = roles.length > 0 ? `\n🎁 Tu reçois ${roles.join(', ')}.` : '';
+    await channel.send({
+      content: `🎉 Bravo ${message.author}, tu passes au niveau **${level}** !${reward}`,
+      // Ne pas notifier tous ceux qui ont déjà le rôle.
+      allowedMentions: { users: [message.author.id] },
+    });
   } catch (error) {
     // Souvent un salon où le bot ne peut pas écrire : l'XP est déjà enregistrée.
     logger.warn(
