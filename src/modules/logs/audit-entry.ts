@@ -139,10 +139,26 @@ function showDate(value: unknown): string {
     : 'exclusion levée';
 }
 
-export function describeEntry(entry: GuildAuditLogsEntry, botId: string): EmbedBuilder | null {
+/** `hidden` : l'action touche un salon privé et le journal est public, taire son nom et son sujet. */
+export function describeEntry(
+  entry: GuildAuditLogsEntry,
+  botId: string,
+  hidden = false,
+): EmbedBuilder | null {
   const action = ACTIONS[entry.action];
   if (!action) return null;
   if (entry.executorId === botId && IGNORED_FROM_BOT.has(entry.action)) return null;
+
+  if (hidden) {
+    const by = entry.executorId ? `\n**Par :** ${userMention(entry.executorId)}` : '';
+    return new EmbedBuilder()
+      .setColor(action.color)
+      .setTitle(action.label)
+      .setDescription(
+        `**Cible :** ${entry.targetId ? channelMention(entry.targetId) : 'inconnue'}${by}\n` +
+          '*Détails masqués : ce salon est privé et le journal est visible par tous.*',
+      );
+  }
 
   const lines = [`**Cible :** ${describeTarget(entry)}`];
   lines.push(...describeDeletion(entry));

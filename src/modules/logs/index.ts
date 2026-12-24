@@ -4,7 +4,7 @@ import { defineEvent, type BotModule } from '../../core/module';
 import { Colors } from '../../lib/colors';
 import { describeEntry, nameOf } from './audit-entry';
 import { describeDeletedMessage } from './deleted-message';
-import { LOGS_MODULE, getLogChannel, sendLog, wouldExpose } from './log.service';
+import { LOGS_MODULE, auditWouldExpose, getLogChannel, sendLog, wouldExpose } from './log.service';
 
 export const logsModule: BotModule = {
   name: LOGS_MODULE,
@@ -25,7 +25,8 @@ export const logsModule: BotModule = {
       // Discord ne l'envoie que si le bot a la permission « Voir les logs du serveur ».
       event: 'guildAuditLogEntryCreate',
       async execute(entry, guild) {
-        const embed = describeEntry(entry, guild.client.user.id);
+        const hidden = await auditWouldExpose(guild, entry);
+        const embed = describeEntry(entry, guild.client.user.id, hidden);
         if (embed) await sendLog(guild, embed);
       },
     }),
