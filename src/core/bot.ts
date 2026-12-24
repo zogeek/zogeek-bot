@@ -25,6 +25,11 @@ export function createBot(modules: BotModule[]): Bot {
   const client = new Client({
     intents: registry.intents(),
     partials: registry.partials(),
+    // Ici et non au démarrage : Discord l'oublie à chaque nouvelle session.
+    presence: {
+      activities: [{ name: '/help | zogeek.fr', type: ActivityType.Playing }],
+      status: 'online',
+    },
     // Par défaut, aucun message du bot ne peut mentionner @everyone ou un rôle.
     allowedMentions: { parse: ['users'], repliedUser: true },
   });
@@ -43,10 +48,6 @@ export function createBot(modules: BotModule[]): Bot {
       { guilds: ready.guilds.cache.size, commands: registry.commands.size },
       `Connecté en tant que ${ready.user.tag}`,
     );
-    ready.user.setPresence({
-      activities: [{ name: '/help | zogeek.fr', type: ActivityType.Playing }],
-      status: 'online',
-    });
     scheduler = new Scheduler(
       ready,
       registry.tasks,
