@@ -16,6 +16,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 🎫 Tickets           | `/ticket` `/tickets`                                                                                                                                                                  |
 | 🔊 Salons vocaux     | `/voice` `/voicehub`                                                                                                                                                                  |
 | 👋 Accueil           | `/welcome`                                                                                                                                                                            |
+| 🔗 Invitations       | `/invites` `/invitetracker`                                                                                                                                                           |
 | 🎂 Anniversaires     | `/birthday` `/birthdays`                                                                                                                                                              |
 | 📣 Annonces          | `/announce`                                                                                                                                                                           |
 | 🎭 Rôles             | `/roles` `/temprole`                                                                                                                                                                  |
@@ -58,6 +59,7 @@ Pour que l'équipe soit notifiée des nouveaux tickets, permettre à tout le mon
 7. `/starboard settings` pour le tableau d'honneur, `/faqs create` pour les réponses enregistrées.
 8. `/announce create` pour les annonces programmées, `/temprole add` pour donner un rôle à durée limitée.
 9. `/reports settings` pour recevoir les signalements des membres.
+10. `/invitetracker enable` pour savoir qui fait venir les nouveaux membres.
 
 ### Salons vocaux temporaires
 
@@ -160,6 +162,24 @@ Exemple : `/temprole add user:@zoe role:@VIP duration:30j`. Il faut la permissio
 - Un message signalé par plusieurs membres n'a qu'un signalement, mis à jour sans nouvelle notification.
 - 10 signalements au plus par membre en 24 heures. Les 10 premiers auteurs d'un signalement sont prévenus de la réponse.
 
+### Invitations
+
+`/invitetracker enable` commence à noter par quelle invitation arrive chaque membre. Rien n'est noté avant.
+
+| Commande                                                               | Effet                                                                  |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `/invites view`                                                        | Compte les membres venus par ses invitations, ou par celles d'un autre |
+| `/invites top`                                                         | Classe ceux qui en ont fait venir le plus                              |
+| `/invitetracker origin`                                                | Montre qui a invité un membre                                          |
+| `/invitetracker list`                                                  | Affiche les membres venus par les invitations de quelqu'un             |
+| `/invitetracker enable` `/invitetracker disable` `/invitetracker view` | Lance, arrête ou affiche le suivi                                      |
+
+- `/invites` est ouvert à tous, `/invitetracker` demande la permission « Gérer le serveur ». Si le journal est réglé, chaque arrivée y est expliquée.
+- Ne comptent pas : les membres repartis, les comptes créés moins de 7 jours avant d'arriver et celui qui revient par son propre lien. Un membre qui revient ne compte qu'une fois, pour sa dernière invitation.
+- Discord ne dit pas quelle invitation a servi : le bot compare leurs nombres d'utilisations. S'il hésite (deux invitations utilisées dans la même seconde, arrivée par la découverte de serveurs), il note « invitation inconnue » au lieu de deviner.
+- Une arrivée pendant que le bot est arrêté n'est pas notée. Un départ dans ce cas non plus : ce membre reste compté comme présent.
+- Le bot a besoin de « Gérer le serveur » pour lire les invitations, et de « Gérer les salons » pour bien reconnaître celles à usage unique.
+
 ### Sanctions automatiques
 
 Rien n'est prévu par défaut. Exemple de paliers :
@@ -227,5 +247,7 @@ Un message recopié sur le tableau d'honneur est visible dans ce salon jusqu'à 
 Pour un signalement, la base garde le membre signalé, les auteurs, leurs raisons et qui a répondu. Les auteurs et les raisons sont effacés de la base 180 jours après la réponse ; le message publié dans le salon de l'équipe reste jusqu'à sa suppression à la main. Le texte du message signalé n'est que dans ce salon.
 
 Pour un rôle temporaire, la base garde l'identifiant du membre, le rôle, la date de fin et qui l'a donné, jusqu'à la fin ou au retrait.
+
+Si le suivi des invitations est activé, la base garde pour chaque nouveau membre son identifiant, l'invitation utilisée, son auteur et les dates d'arrivée et de départ, jusqu'à 180 jours après le départ. Tout le monde peut voir combien de membres une personne a invités ; seule l'équipe voit lesquels.
 
 Le jour et le mois donnés avec `/birthday set` sont visibles par tout le serveur. Ils sont effacés par `/birthday remove` ou au départ du membre. Si l'anniversaire vient d'être fêté, le bot garde encore la date de cette fête pendant 330 jours, pour ne pas le fêter deux fois.
