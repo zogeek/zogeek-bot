@@ -3,7 +3,7 @@ import { GatewayIntentBits, Partials } from 'discord.js';
 import { logger } from '../../core/logger';
 import { defineEvent, type BotModule } from '../../core/module';
 import { MINUTE_MS } from '../../lib/duration';
-import { forgetOldArrivals, recordDeparture } from './arrival.service';
+import { forgetOldArrivals, recordAllMissedDepartures, recordDeparture } from './arrival.service';
 import { invites, topPages } from './commands/invites';
 import { invitedPages, invitetracker } from './commands/invitetracker';
 import { INVITES_MODULE, inviteTracker } from './tracker';
@@ -54,6 +54,8 @@ export const invitesModule: BotModule = {
       everyMs: 10 * MINUTE_MS,
       run: (client) => inviteTracker.refreshAll(client),
     },
+    // Même suivi arrêté : ceux déjà comptés doivent rester justes.
+    { name: 'départs manqués', everyMs: 60 * MINUTE_MS, run: recordAllMissedDepartures },
     {
       name: 'anciennes arrivées',
       everyMs: 60 * MINUTE_MS,
