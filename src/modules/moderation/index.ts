@@ -7,6 +7,7 @@ import { ban } from './commands/ban';
 import { clear } from './commands/clear';
 import { kick } from './commands/kick';
 import { lock, unlock } from './commands/lock';
+import { note, notePages } from './commands/note';
 import { sanctions, sanctionsPages } from './commands/sanctions';
 import { slowmode } from './commands/slowmode';
 import { timeout } from './commands/timeout';
@@ -35,12 +36,13 @@ export const moderationModule: BotModule = {
     ban,
     unban,
     sanctions,
+    note,
     clear,
     slowmode,
     lock,
     unlock,
   ],
-  components: [sanctionsPages],
+  components: [sanctionsPages, notePages],
   tasks: [unbanTask],
   events: [
     defineEvent({

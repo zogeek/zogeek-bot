@@ -23,7 +23,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 📍 Messages collants | `/sticky`                                                                                                                                                                             |
 | 🎭 Rôles             | `/roles` `/temprole`                                                                                                                                                                  |
 | 🚩 Signalements      | `/report` `/reports`, et un clic droit sur un message                                                                                                                                 |
-| 🛡️ Modération        | `/warn` `/unwarn` `/autosanction` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                 |
+| 🛡️ Modération        | `/warn` `/unwarn` `/autosanction` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/note` `/clear` `/slowmode` `/lock` `/unlock`                                         |
 | 🔐 Sécurité          | `/security`                                                                                                                                                                           |
 | 📜 Journal           | `/config logs`                                                                                                                                                                        |
 | 💾 Sauvegardes       | `/backup`                                                                                                                                                                             |
@@ -231,6 +231,22 @@ Rien n'est prévu par défaut. Exemple de paliers :
 - `/unwarn` annule le dernier avertissement d'un membre. Il reste dans `/sanctions`, mais ne compte plus. Une sanction déjà appliquée n'est pas levée.
 - Si le bot ne peut pas sanctionner (rôle trop bas, permission retirée), l'avertissement est gardé et le modérateur est prévenu.
 
+### Notes de l'équipe
+
+Une note garde ce que l'équipe doit savoir sur un membre, sans le sanctionner. Exemple : `/note add user:@zoe text:Prévenue en vocal pour la pub`.
+
+| Commande       | Effet                                                                          |
+| -------------- | ------------------------------------------------------------------------------ |
+| `/note add`    | Écrit une note. Le membre n'est pas prévenu                                    |
+| `/note list`   | Affiche les notes sur un membre, les plus récentes d'abord                     |
+| `/note remove` | Supprime une note, à choisir dans une liste, et rend son texte en cas d'erreur |
+
+- Il faut la permission « Exclure temporairement des membres ». Les réponses ne sont visibles que par celui qui lance la commande.
+- Personne ne lit ni n'écrit de notes sur soi-même, ni sur un membre de rang égal ou supérieur, sauf le propriétaire du serveur. Une fois ce membre parti, toute l'équipe y a accès.
+- `/sanctions` indique le nombre de notes du membre. Elles ne comptent pas comme des avertissements.
+- 25 notes au plus par membre, 600 caractères par note. Elles restent après son départ.
+- Le journal dit qui a supprimé une note, sans son texte, sauf si ce salon est visible par tous.
+
 ### Base créée avant les migrations
 
 Si la base contient déjà les tables de l'ancienne version, faire une sauvegarde, puis lancer une seule fois :
@@ -285,6 +301,8 @@ Le texte d'un message collant et le dernier membre qui l'a réglé sont enregist
 Un message recopié sur le tableau d'honneur est visible dans ce salon jusqu'à sa suppression. La base ne garde que des identifiants, pas son texte.
 
 Pour un signalement, la base garde le membre signalé, les auteurs, leurs raisons et qui a répondu. Les auteurs et les raisons sont effacés de la base 180 jours après la réponse ; le message publié dans le salon de l'équipe reste jusqu'à sa suppression à la main. Le texte du message signalé n'est que dans ce salon.
+
+Une note de l'équipe, son auteur et le membre concerné sont enregistrés jusqu'à `/note remove`, même après le départ du membre.
 
 Pour un rôle temporaire, la base garde l'identifiant du membre, le rôle, la date de fin et qui l'a donné, jusqu'à la fin ou au retrait.
 

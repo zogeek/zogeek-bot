@@ -81,7 +81,7 @@ export function createBot(modules: BotModule[], onDisconnect: () => void = () =>
     async start() {
       // Échouer tout de suite si la base est injoignable ou pas à jour.
       // Lire une table de la dernière migration qui en crée une.
-      await prisma.stickyMessage.count();
+      await prisma.staffNote.count();
       await client.login(env.DISCORD_TOKEN);
     },
     async stop() {

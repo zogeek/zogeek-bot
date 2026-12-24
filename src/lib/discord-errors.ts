@@ -16,7 +16,7 @@ export function isGone(error: unknown): boolean {
   );
 }
 
-const hasCode = (error: unknown, codes: RESTJSONErrorCodes[]) =>
+export const hasCode = (error: unknown, codes: RESTJSONErrorCodes[]) =>
   error instanceof DiscordAPIError && codes.includes(Number(error.code));
 
 const DISAPPEARED = [

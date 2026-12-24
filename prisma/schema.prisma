@@ -577,6 +577,20 @@ model StickyMessage {
   @@index([guildId, createdAt])
 }
 
+// Note privée de l'équipe sur un membre, voir /note
+model StaffNote {
+  id        String   @id @default(cuid())
+  guildId   String
+  userId    String   // Membre concerné
+  number    Int      // Numéro affiché, propre au membre
+  authorId  String
+  content   String
+
+  createdAt DateTime @default(now())
+
+  @@unique([guildId, userId, number])
+}
+
 // Copie des rôles et des salons d'un serveur
 model Backup {
   id        String   @id @default(cuid())
