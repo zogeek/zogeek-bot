@@ -1,24 +1,26 @@
 import type { AutocompleteInteraction } from 'discord.js';
 
 import type { Item } from '../../generated/prisma/client';
-import { formatCoins } from '../../lib/format';
+import { matches } from '../../lib/search';
 
-/**
- * Propose les objets dont le nom contient la recherche, avec leur prix s'il est utile au choix.
- * La valeur est l'ID de l'objet.
- */
+interface Choice {
+  item: Item;
+  /** Ce qui aide à choisir : prix, quantité possédée. */
+  detail?: string;
+}
+
+/** Propose les objets dont le nom contient la recherche. La valeur est l'ID de l'objet. */
 export async function respondWithItems(
   interaction: AutocompleteInteraction<'cached'>,
-  items: Item[],
-  price?: (item: Item) => number,
+  choices: Choice[],
 ): Promise<void> {
-  const search = interaction.options.getFocused().toLowerCase();
+  const search = interaction.options.getFocused();
   await interaction.respond(
-    items
-      .filter((item) => item.name.toLowerCase().includes(search))
+    choices
+      .filter(({ item }) => matches(item.name, search))
       .slice(0, 25)
-      .map((item) => ({
-        name: price ? `${item.name} · ${formatCoins(price(item))}` : item.name,
+      .map(({ item, detail }) => ({
+        name: detail ? `${item.name} · ${detail}` : item.name,
         value: item.id,
       })),
   );

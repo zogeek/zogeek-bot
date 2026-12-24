@@ -16,6 +16,7 @@ import { UserError } from '../../../core/errors';
 import { getGuildSettings } from '../../../core/guild-settings';
 import type { BotModule, Command, Component } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
+import { matches } from '../../../lib/search';
 
 /** Limite de Discord pour un menu. */
 const MAX_CHOICES = 25;
@@ -168,10 +169,10 @@ export const help: Command = {
   },
 
   async autocomplete(interaction) {
-    const search = interaction.options.getFocused().toLowerCase();
+    const search = interaction.options.getFocused();
     await interaction.respond(
       (await visibleModules(interaction))
-        .filter(({ module }) => module.label.toLowerCase().includes(search))
+        .filter(({ module }) => matches(module.label, search))
         .slice(0, MAX_CHOICES)
         .map(({ module }) => ({ name: module.label, value: module.name })),
     );

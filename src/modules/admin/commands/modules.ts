@@ -10,6 +10,7 @@ import { UserError } from '../../../core/errors';
 import { getGuildSettings, setModuleEnabled } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
+import { matches } from '../../../lib/search';
 
 const moduleOption = (option: SlashCommandStringOption) =>
   option
@@ -76,9 +77,9 @@ export const modulesCommand: Command = {
   },
 
   async autocomplete(interaction) {
-    const search = interaction.options.getFocused().toLowerCase();
+    const search = interaction.options.getFocused();
     const choices = [...interaction.client.registry.modules.values()]
-      .filter((module) => !module.core && module.label.toLowerCase().includes(search))
+      .filter((module) => !module.core && matches(module.label, search))
       .slice(0, 25)
       .map((module) => ({ name: module.label, value: module.name }));
     await interaction.respond(choices);

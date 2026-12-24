@@ -39,6 +39,10 @@ export const buy: Command = {
   },
 
   async autocomplete(interaction) {
-    await respondWithItems(interaction, await getShop(interaction.guildId), (item) => item.price);
+    const items = await getShop(interaction.guildId);
+    await respondWithItems(
+      interaction,
+      items.map((item) => ({ item, detail: formatCoins(item.price) })),
+    );
   },
 };

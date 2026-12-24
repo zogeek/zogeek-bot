@@ -15,6 +15,23 @@ export function formatDuration(ms: number): string {
   );
 }
 
+/** « dans 1j 12h » en texte simple, là où Discord n'affiche pas ses dates (listes proposées). */
+export function formatDelay(date: Date, now = new Date()): string {
+  const minutes = Math.ceil((date.getTime() - now.getTime()) / 60_000);
+  return minutes > 0 ? `dans ${formatDuration(minutes * 60_000)}` : 'maintenant';
+}
+
+const dateFormat = new Intl.DateTimeFormat('fr-FR', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Europe/Paris',
+});
+
+/** « 24 déc. 2026, 10:30 », à l'heure de Paris. Dans un message, préférer `time` de discord.js. */
+export function formatDateTime(date: Date): string {
+  return dateFormat.format(date);
+}
+
 const numberFormat = new Intl.NumberFormat('fr-FR');
 
 export function formatNumber(value: number): string {

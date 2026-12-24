@@ -1,7 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
 
 import type { Command } from '../../../core/module';
-import { formatCoins } from '../../../lib/format';
+import { formatCoins, formatNumber } from '../../../lib/format';
 import { itemLabel, respondWithItems } from '../item-choices';
 import { getInventory } from '../item.service';
 import { sellItem } from '../shop.service';
@@ -42,8 +42,12 @@ export const sell: Command = {
     const inventory = await getInventory(interaction.user.id, interaction.guildId);
     await respondWithItems(
       interaction,
-      inventory.map((row) => row.item).filter((item) => item.sellPrice > 0),
-      (item) => item.sellPrice,
+      inventory
+        .filter(({ item }) => item.sellPrice > 0)
+        .map(({ item, quantity }) => ({
+          item,
+          detail: `tu en as ${formatNumber(quantity)}, ${formatCoins(item.sellPrice)} l'unité`,
+        })),
     );
   },
 };

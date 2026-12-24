@@ -12,13 +12,15 @@ import { logger } from '../../../core/logger';
 import type { Command } from '../../../core/module';
 import { cancelTask, scheduleTask } from '../../../core/scheduler';
 import { discordTransaction, prisma } from '../../../database/client';
+import type { Giveaway } from '../../../generated/prisma/client';
 import { assertCanSend, fetchChannel, wakeThread } from '../../../lib/channels';
 import { isGone } from '../../../lib/discord-errors';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
-import { truncate } from '../../../lib/format';
+import { formatDateTime, formatDelay, truncate } from '../../../lib/format';
+import { matches } from '../../../lib/search';
 import { eligibility, endTask } from '../end.task';
 import { giveawayMessage, mentions, refreshGiveaway } from '../giveaway.message';
-import { getGiveaway, getGiveaways, rerollGiveaway } from '../giveaway.service';
+import { getGiveaway, getGiveaways, isRunning, rerollGiveaway } from '../giveaway.service';
 
 const ALREADY_ENDED =
   'Ce giveaway est déjà terminé. Pour changer les gagnants : `/giveaway reroll`.';
@@ -29,6 +31,10 @@ const giveawayOption = (option: SlashCommandStringOption) =>
     .setDescription('Le giveaway, à choisir dans la liste')
     .setRequired(true)
     .setAutocomplete(true);
+
+/** Distingue deux giveaways qui offrent la même chose. */
+const endLabel = (row: Giveaway) =>
+  isRunning(row) ? `fin ${formatDelay(row.endsAt)}` : `terminé le ${formatDateTime(row.endsAt)}`;
 
 export const giveaway: Command = {
   data: new SlashCommandBuilder()
@@ -186,7 +192,7 @@ export const giveaway: Command = {
 
   async autocomplete(interaction) {
     const subcommand = interaction.options.getSubcommand();
-    const search = interaction.options.getFocused().toLowerCase();
+    const search = interaction.options.getFocused();
     const giveaways = await getGiveaways(interaction.guildId, 100);
     await interaction.respond(
       giveaways
@@ -194,9 +200,9 @@ export const giveaway: Command = {
           if (subcommand === 'reroll') return row.drawnAt !== null;
           return (subcommand === 'end' ? row.announcedAt : row.drawnAt) === null;
         })
-        .filter((row) => row.prize.toLowerCase().includes(search))
+        .filter((row) => matches(row.prize, search))
         .slice(0, 25)
-        .map((row) => ({ name: truncate(row.prize, 100), value: row.id })),
+        .map((row) => ({ name: `${truncate(row.prize, 60)} · ${endLabel(row)}`, value: row.id })),
     );
   },
 };
