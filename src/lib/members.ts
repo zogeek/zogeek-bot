@@ -1,6 +1,13 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { escapeMarkdown, userMention, type Client, type Guild } from 'discord.js';
+import {
+  escapeMarkdown,
+  userMention,
+  type Client,
+  type Collection,
+  type Guild,
+  type GuildMember,
+} from 'discord.js';
 
 import { UserError } from '../core/errors';
 import { logger } from '../core/logger';
@@ -14,6 +21,20 @@ export function requireMember<T>(member: T | null): T {
     throw new UserError("Cette personne n'est pas sur ce serveur. Choisis un membre présent.");
   }
   return member;
+}
+
+/**
+ * Tous les membres du serveur, ou `null` si Discord refuse : il n'accepte cette demande que toutes
+ * les 30 secondes. Le cache ne suffit que s'il est au complet, et sans membre parti.
+ */
+export async function loadMembers(guild: Guild): Promise<Collection<string, GuildMember> | null> {
+  if (guild.members.cache.size === guild.memberCount) return guild.members.cache;
+  try {
+    return await guild.members.fetch();
+  } catch (error) {
+    logger.warn({ err: error, guildId: guild.id }, 'Liste des membres non chargée');
+    return null;
+  }
 }
 
 /** Nom d'utilisateur, lisible même quand Discord ne sait plus afficher la mention. */

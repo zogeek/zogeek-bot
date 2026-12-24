@@ -6,13 +6,12 @@ import {
   TimestampStyles,
   escapeMarkdown,
   time,
-  type Guild,
 } from 'discord.js';
 
-import { logger } from '../../../core/logger';
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { formatNumber } from '../../../lib/format';
+import { loadMembers } from '../../../lib/members';
 
 const FEATURES: [GuildFeature, string][] = [
   [GuildFeature.Verified, '✅ Vérifié'],
@@ -20,17 +19,6 @@ const FEATURES: [GuildFeature, string][] = [
   [GuildFeature.Community, '🏛️ Communauté'],
   [GuildFeature.Discoverable, '🔍 Découvrable'],
 ];
-
-/** Discord n'accepte cette demande que toutes les 30 secondes : `null` s'il la refuse. */
-async function countBots(guild: Guild): Promise<number | null> {
-  try {
-    if (guild.members.cache.size < guild.memberCount) await guild.members.fetch();
-  } catch (error) {
-    logger.warn({ err: error, guildId: guild.id }, 'Liste des membres non chargée');
-    return null;
-  }
-  return guild.members.cache.filter((member) => member.user.bot).size;
-}
 
 export const serverinfo: Command = {
   data: new SlashCommandBuilder()
@@ -44,7 +32,7 @@ export const serverinfo: Command = {
 
     const guild = await interaction.guild.fetch();
     const owner = await guild.fetchOwner();
-    const bots = await countBots(guild);
+    const bots = (await loadMembers(guild))?.filter((member) => member.user.bot).size ?? null;
     const countChannels = (...types: ChannelType[]) =>
       guild.channels.cache.filter(({ type }) => types.includes(type)).size;
     const features = FEATURES.filter(([feature]) => guild.features.includes(feature)).map(
