@@ -473,6 +473,35 @@ describe('signaler', () => {
     expect(authors.filter(({ send }) => send.mock.calls.length > 0)).toHaveLength(10);
   });
 
+  it('publie dans le nouveau salon si le bot ne voit plus l’ancien', async () => {
+    const { guild, addMember, addChannel, staff, open, message, signalMessage, posts, text } =
+      setup();
+    await open();
+    const insult = message(addMember().member);
+    await signalMessage(addMember().member, insult);
+    const moved = addChannel(
+      staff.permissionOverwrites.cache.map((overwrite) => overwrite.toJSON()),
+    );
+    await updateGuildConfig(guild.id, { reportsChannel: moved.id });
+    vi.spyOn(staff.messages, 'fetch').mockRejectedValue(
+      new DiscordAPIError(
+        { code: RESTJSONErrorCodes.MissingAccess, message: 'Missing Access' },
+        RESTJSONErrorCodes.MissingAccess,
+        403,
+        'GET',
+        '',
+        {},
+      ),
+    );
+
+    expect(await signalMessage(addMember().member, insult)).toContain('Merci');
+    // Sinon le second auteur serait remercié sans que l'équipe voie son signalement.
+    expect(posts.size).toBe(2);
+    expect(text()).toContain('Signalé par 2 membres');
+    const saved = await prisma.report.findFirstOrThrow({ where: { guildId: guild.id } });
+    expect(saved.channelId).toBe(moved.id);
+  });
+
   it('publie de nouveau un signalement supprimé quand un autre membre s’y ajoute', async () => {
     const { addMember, open, message, signalMessage, posts, text, manage } = setup();
     await open();

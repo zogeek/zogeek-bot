@@ -4,6 +4,7 @@ import {
   PermissionsBitField,
   type ChatInputCommandInteraction,
   type GuildMember,
+  type ModalSubmitInteraction,
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -11,6 +12,7 @@ import { UserError } from '../src/core/errors';
 import { getGuildSettings } from '../src/core/guild-settings';
 import { prisma } from '../src/database/client';
 import { ticket as ticketCommand } from '../src/modules/tickets/commands/ticket';
+import { ticketComponents } from '../src/modules/tickets/components';
 import { createTicketChannel, setParticipantsAccess } from '../src/modules/tickets/ticket.channel';
 import {
   MAX_TICKETS_PER_DAY,
@@ -89,6 +91,47 @@ describe('tickets', () => {
     createChannel.mockResolvedValueOnce({ id: channelId, delete: deleted });
     await expect(open(snowflake())).rejects.toThrow();
     expect(deleted).toHaveBeenCalledOnce();
+  });
+
+  it("n'enregistre pas un ticket dont le premier message n'a pas pu partir", async () => {
+    const { guild, channel } = realGuild();
+    const [send, remove] = [vi.fn(), vi.fn(() => Promise.resolve(channel))];
+    channel.send = send;
+    channel.delete = remove;
+    guild.channels.create = () => Promise.resolve(channel);
+    const create = ticketComponents.find(({ id }) => id === 'create');
+    if (create?.kind !== 'modal') throw new Error('Formulaire attendu');
+    const user = {
+      id: snowflake(),
+      tag: 'zoe',
+      displayAvatarURL: () => 'https://exemple.fr/a.png',
+    };
+    const editReply = vi.fn((_text: string) => Promise.resolve());
+    const submit = async () =>
+      create.execute(
+        {
+          guild,
+          member: {
+            id: user.id,
+            user,
+            displayName: 'zoe',
+            displayAvatarURL: user.displayAvatarURL,
+          },
+          fields: { getTextInputValue: () => 'aide' },
+          deferReply: () => Promise.resolve(),
+          editReply,
+        } as unknown as ModalSubmitInteraction<'cached'>,
+        [],
+      );
+
+    send.mockRejectedValueOnce(new Error('Discord en panne'));
+    await expect(submit()).rejects.toThrow('Discord en panne');
+    // Sinon l'équipe ne saurait rien, et le membre lirait « Tu as déjà un ticket ouvert ».
+    expect(remove).toHaveBeenCalledOnce();
+    expect(await prisma.ticket.count({ where: { guildId: guild.id } })).toBe(0);
+    await submit();
+    expect(editReply.mock.lastCall?.[0]).toContain(channel.id);
+    expect(await prisma.ticket.count({ where: { guildId: guild.id } })).toBe(1);
   });
 
   it('ferme, prend en charge et rouvre une seule fois', async () => {

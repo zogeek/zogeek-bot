@@ -3,10 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { prisma } from '../src/database/client';
-import { ItemCategory } from '../src/generated/prisma/client';
+import { CooldownType, ItemCategory, TransactionType } from '../src/generated/prisma/client';
 import { shop, shopPages } from '../src/modules/economy/commands/shop';
 import { slotsPayout } from '../src/modules/economy/commands/slots';
-import { getRichest } from '../src/modules/economy/economy.service';
+import { acquireCooldown } from '../src/modules/economy/cooldown.service';
+import { getRichest, moveCoins } from '../src/modules/economy/economy.service';
 import { commitCrime, rob, settleBet } from '../src/modules/economy/game.service';
 import { getItemQuantity } from '../src/modules/economy/item.service';
 import {
@@ -93,6 +94,44 @@ describe('boutique', () => {
     expect(await getItemQuantity(userId, guildId, item.id)).toBe(1);
     expect(await race(5, () => useItem(userId, guildId, item.id, () => Promise.resolve()))).toBe(1);
   });
+
+  it("n'utilise et ne vend pas le même exemplaire en même temps", async () => {
+    const guildId = snowflake();
+    const { userId } = await createUser(guildId, { coins: 100 });
+    const item = await saveItem(guildId, { ...input, roleId: snowflake() });
+    await buyItem(userId, guildId, item.id, 3);
+    const apply = vi.fn(() => Promise.resolve());
+    const [used, sold] = await Promise.all([
+      race(5, () => useItem(userId, guildId, item.id, apply)),
+      race(5, () => sellItem(userId, guildId, item.id, 1)),
+    ]);
+    expect(used + sold).toBe(3);
+    expect(apply).toHaveBeenCalledTimes(used);
+    expect((await findUser(guildId, userId)).coins).toBe(10 + sold * 10);
+    expect(await getItemQuantity(userId, guildId, item.id)).toBe(0);
+  });
+
+  it('ne bloque pas les coins du membre pendant que Discord donne le rôle', async () => {
+    const guildId = snowflake();
+    const { userId } = await createUser(guildId, { coins: 100 });
+    const item = await saveItem(guildId, { ...input, roleId: snowflake() });
+    await buyItem(userId, guildId, item.id, 1);
+
+    let answer = () => {};
+    const discord = new Promise<void>((resolve) => (answer = resolve));
+    const asked = vi.fn(() => discord);
+    const using = useItem(userId, guildId, item.id, asked);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    const spent = moveCoins(userId, guildId, -10, TransactionType.ADMIN).then(() => 'fait');
+    // Discord n'attend une réponse que 3 secondes : au-delà, l'achat semblerait raté.
+    const late = new Promise((resolve) => setTimeout(resolve, 2000, 'bloqué'));
+    const outcome = await Promise.race([spent, late]);
+    answer();
+    await Promise.all([using, spent]);
+    expect(outcome).toBe('fait');
+    expect((await findUser(guildId, userId)).coins).toBe(60);
+    expect(await getItemQuantity(userId, guildId, item.id)).toBe(0);
+  });
 });
 
 describe('jeux', () => {
@@ -139,6 +178,25 @@ describe('jeux', () => {
     ).toBe(2500);
   });
 
+  it('relance un délai terminé que le nettoyage efface au même moment', async () => {
+    const [userId, guildId] = [snowflake(), snowflake()];
+    const type = CooldownType.WORK;
+    const expiresAt = new Date(Date.now() - 1000);
+    await prisma.cooldown.create({ data: { userId, guildId, type, expiresAt } });
+    const left = await prisma.$transaction((tx) => {
+      const createMany: typeof tx.cooldown.createMany = tx.cooldown.createMany.bind(tx.cooldown);
+      vi.spyOn(tx.cooldown, 'createMany').mockImplementationOnce((async (args) => {
+        const result = await createMany(args);
+        await prisma.cooldown.deleteMany({ where: { guildId } });
+        return result;
+      }) as typeof tx.cooldown.createMany);
+      return acquireCooldown(tx, userId, guildId, type, 60_000);
+    });
+    expect(left).toBeNull();
+    const row = await prisma.cooldown.findFirstOrThrow({ where: { guildId } });
+    expect(row.expiresAt.getTime()).toBeGreaterThan(Date.now());
+  });
+
   it('refuse de voler un membre sans argent, sans consommer le délai', async () => {
     const guildId = snowflake();
     const [thief, victim] = await Promise.all([
@@ -166,7 +224,7 @@ describe('/shop', () => {
     const user = { id: snowflake() };
     // Leurs rôles sont supprimés : l'avertissement allonge encore le texte.
     const guild = { id: guildId, roles: { cache: new Map() } };
-    const [reply, update] = [vi.fn(), vi.fn()];
+    const [reply, deferUpdate, editReply] = [vi.fn(), vi.fn(), vi.fn()];
     await shop.execute({
       guild,
       user,
@@ -174,10 +232,10 @@ describe('/shop', () => {
     } as unknown as ChatInputCommandInteraction<'cached'>);
     if (shopPages.kind !== 'button') throw new Error('Bouton introuvable');
     for (const page of ['1', '2', '3']) {
-      const click = { guild, user, update } as unknown as ButtonInteraction<'cached'>;
-      await shopPages.execute(click, [user.id, page]);
+      const click = { guild, user, deferUpdate, editReply };
+      await shopPages.execute(click as unknown as ButtonInteraction<'cached'>, [user.id, page]);
     }
-    const messages = [...reply.mock.calls, ...update.mock.calls].map(
+    const messages = [...reply.mock.calls, ...editReply.mock.calls].map(
       ([message]) => message as { embeds: { toJSON(): { description?: string } }[] },
     );
     const text = messages.map(({ embeds }) => embeds[0]?.toJSON().description).join('\n');

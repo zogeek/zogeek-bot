@@ -417,7 +417,7 @@ describe('/temprole', () => {
         expiresAt: inOneDay(),
       })),
     });
-    const update = vi.fn((_message: { embeds: EmbedBuilder[] }) => Promise.resolve());
+    const editReply = vi.fn((_message: { embeds: EmbedBuilder[] }) => Promise.resolve());
     const click = (permission: bigint) => {
       if (tempRolePages.kind !== 'button') throw new Error('bouton attendu');
       return tempRolePages.execute(
@@ -425,14 +425,15 @@ describe('/temprole', () => {
           guildId: world.id,
           user: { id: 'modo' },
           member: { permissions: new PermissionsBitField(permission) },
-          update,
+          deferUpdate: () => Promise.resolve(),
+          editReply,
         } as unknown as ButtonInteraction<'cached'>,
         ['modo', '1'],
       );
     };
     await expect((async () => click(0n))()).rejects.toThrow('Gérer les rôles');
     await click(PermissionFlagsBits.ManageRoles);
-    const embed = update.mock.calls[0]?.[0].embeds[0]?.toJSON();
+    const embed = editReply.mock.calls[0]?.[0].embeds[0]?.toJSON();
     expect(embed?.footer?.text).toBe('Page 2/2 · 12 rôles temporaires');
     expect(embed?.description?.split('\n\n')).toHaveLength(2);
   });

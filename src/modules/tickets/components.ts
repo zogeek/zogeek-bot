@@ -108,19 +108,17 @@ export const ticketComponents: Component[] = [
         subject,
         channelExists: (id) => guild.channels.cache.has(id),
         createChannel: (number) => createTicketChannel(guild, member, config, number),
+        welcome: (channel) =>
+          channel.send({
+            content: `${member}${config.ticketRole ? ` <@&${config.ticketRole}>` : ''}`,
+            embeds: [ticketEmbed(subject, member)],
+            components: [openedButtons()],
+            allowedMentions: {
+              users: [member.id],
+              roles: config.ticketRole ? [config.ticketRole] : [],
+            },
+          }),
       });
-      const channel = guild.channels.cache.get(ticket.channelId);
-      if (channel?.isSendable()) {
-        await channel.send({
-          content: `${member}${config.ticketRole ? ` <@&${config.ticketRole}>` : ''}`,
-          embeds: [ticketEmbed(subject, member)],
-          components: [openedButtons()],
-          allowedMentions: {
-            users: [member.id],
-            roles: config.ticketRole ? [config.ticketRole] : [],
-          },
-        });
-      }
       await interaction.editReply(
         `✅ Ton ticket est ouvert : <#${ticket.channelId}>. Explique ta demande là-bas.`,
       );
