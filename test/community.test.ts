@@ -3,6 +3,7 @@ import {
   ChannelType,
   DiscordAPIError,
   GuildAuditLogsEntry,
+  MessageFlags,
   PermissionFlagsBits,
   PermissionsBitField,
   type Client,
@@ -356,6 +357,27 @@ describe('rappel dans un salon', () => {
     expect(await deliver([ViewChannel])).toEqual(privately);
     expect(await deliver([SendMessages])).toEqual(privately);
     expect(await deliver([ViewChannel, SendMessages], true)).toEqual(privately);
+  });
+
+  it("n'écrit pas dans un salon vocal où le membre ne peut plus entrer", async () => {
+    const access = [ViewChannel, SendMessages];
+    for (const type of [ChannelType.GuildVoice, ChannelType.GuildStageVoice]) {
+      expect(await deliver(access, false, { type })).toEqual({ inChannel: 0, inPrivate: 1 });
+      const allowed = await deliver([...access, PermissionFlagsBits.Connect], false, { type });
+      expect(allowed).toEqual({ inChannel: 1, inPrivate: 0 });
+    }
+  });
+
+  it("n'affiche pas l'aperçu d'un lien si le membre ne peut pas en intégrer", async () => {
+    const flags = async (permissions: bigint[]) => {
+      const send = vi.fn((_message: { flags?: number }) => Promise.resolve());
+      await deliver(permissions, false, { send });
+      expect(send).toHaveBeenCalledOnce();
+      return send.mock.calls[0]?.[0].flags;
+    };
+    const access = [ViewChannel, SendMessages];
+    expect(await flags(access)).toBe(MessageFlags.SuppressEmbeds);
+    expect(await flags([...access, PermissionFlagsBits.EmbedLinks])).toBeUndefined();
   });
 
   it("n'écrit pas dans un fil verrouillé, ni dans un fil privé que le membre a quitté", async () => {
