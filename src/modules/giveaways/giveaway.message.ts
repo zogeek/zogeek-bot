@@ -10,8 +10,11 @@ import {
 } from 'discord.js';
 
 import { customId } from '../../core/custom-id';
+import { prisma } from '../../database/client';
 import type { Giveaway } from '../../generated/prisma/client';
 import { Colors } from '../../lib/colors';
+import { LatestRunner } from '../../lib/latest-runner';
+import { countEntries } from './giveaway.service';
 
 export const mentions = (userIds: string[]) => userIds.map((id) => userMention(id)).join(', ');
 
@@ -43,4 +46,20 @@ export function giveawayMessage(giveaway: Giveaway, count: number) {
     embeds: [embed],
     components: [new ActionRowBuilder<ButtonBuilder>().addComponents(button)],
   };
+}
+
+const refreshes = new LatestRunner();
+
+/**
+ * Remet le message à jour depuis la base, une mise à jour à la fois : sinon, celle d'un clic
+ * arrivée en retard afficherait un vieux total, ou rouvrirait un giveaway terminé.
+ */
+export function refreshGiveaway(
+  id: string,
+  edit: (message: ReturnType<typeof giveawayMessage>) => Promise<unknown>,
+): Promise<void> {
+  return refreshes.run(id, async () => {
+    const giveaway = await prisma.giveaway.findUnique({ where: { id } });
+    if (giveaway) await edit(giveawayMessage(giveaway, await countEntries(id)));
+  });
 }

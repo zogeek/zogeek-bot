@@ -11,7 +11,7 @@ import {
 } from 'discord.js';
 
 import { Colors } from '../../lib/colors';
-import { plural } from '../../lib/format';
+import { cut, plural } from '../../lib/format';
 import { permissionChanges } from '../../lib/permissions';
 
 /** Actions du journal d'audit de Discord recopiées dans le salon. */
@@ -116,7 +116,7 @@ export function describeEntry(entry: GuildAuditLogsEntry, botId: string): EmbedB
   return new EmbedBuilder()
     .setColor(action.color)
     .setTitle(action.label)
-    .setDescription(lines.join('\n').slice(0, 4096));
+    .setDescription(cut(lines.join('\n'), 4096));
 }
 
 function describeTarget(entry: GuildAuditLogsEntry): string {
@@ -137,14 +137,14 @@ function show(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'oui' : 'non';
   if (value === undefined || value === null || value === '') return '*rien*';
   if (Array.isArray(value)) {
-    return value
+    const names = value
       .map((item: unknown) =>
         typeof item === 'object' && item !== null && 'name' in item
           ? String(item.name)
           : show(item),
       )
-      .join(', ')
-      .slice(0, 200);
+      .join(', ');
+    return cut(names, 200);
   }
-  return typeof value === 'object' ? '(détails)' : String(value).slice(0, 200);
+  return typeof value === 'object' ? '(détails)' : cut(String(value), 200);
 }

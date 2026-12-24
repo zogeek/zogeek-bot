@@ -145,6 +145,29 @@ describe('sauvegardes', () => {
     });
   });
 
+  it('recrée un rôle et un salon supprimés même si un autre porte le même nom', async () => {
+    const { guild, roles, channels, createRole, createChannel } = fakeGuild();
+    roles.set('sep1', role('sep1', '──────', 4));
+    roles.set('sep2', role('sep2', '──────', 5));
+    channels.set('txt2', { ...(channels.get('txt') as object), id: 'txt2' });
+    await createBackup(guild, 'admin');
+    const [backup] = await getBackups(guild.id);
+    const snapshot = await getSnapshot(guild.id, backup?.id ?? '');
+    roles.delete('sep1');
+    channels.delete('txt');
+    expect(await restoreSnapshot(guild, snapshot)).toEqual({ roles: 1, channels: 1, failed: 0 });
+    expect(createRole).toHaveBeenCalledOnce();
+    expect(createChannel).toHaveBeenCalledOnce();
+
+    // Une fois recréés, avec un nouvel ID, ils ne manquent plus.
+    roles.set('neuf', role('neuf', '──────', 1));
+    channels.set('neuf', { ...(channels.get('txt2') as object), id: 'neuf' });
+    const missing = findMissing(guild, snapshot);
+    expect(missing).toMatchObject({ roles: [], channels: [] });
+    expect(missing.roleIds.get('sep1')).toBe('neuf');
+    expect(missing.roleIds.get('sep2')).toBe('sep2');
+  });
+
   it('garde les permissions des membres présents mais absents du cache', async () => {
     const { guild, channels, members, fetchMembers, createChannel } = fakeGuild();
     await createBackup(guild, 'admin');

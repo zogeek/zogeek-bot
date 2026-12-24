@@ -50,6 +50,20 @@ export function isStaff(member: GuildMember, config: GuildConfig): boolean {
   );
 }
 
+/** Rôles qui voient les tickets : celui de `/tickets settings`, sinon ceux qui gèrent les salons. */
+function teamRoles(guild: Guild, config: GuildConfig): string[] {
+  const chosen = config.ticketRole ? guild.roles.cache.get(config.ticketRole) : undefined;
+  if (chosen) return [chosen.id];
+  return guild.roles.cache
+    .filter(
+      (role) =>
+        role.id !== guild.id &&
+        !role.managed &&
+        role.permissions.has(PermissionFlagsBits.ManageChannels),
+    )
+    .map((role) => role.id);
+}
+
 export async function createTicketChannel(
   guild: Guild,
   owner: GuildMember,
@@ -59,7 +73,6 @@ export async function createTicketChannel(
   const category = config.ticketCategory
     ? guild.channels.cache.get(config.ticketCategory)
     : undefined;
-  const role = config.ticketRole ? guild.roles.cache.get(config.ticketRole) : undefined;
 
   return guild.channels.create({
     name: `ticket-${String(number).padStart(4, '0')}`,
@@ -74,7 +87,7 @@ export async function createTicketChannel(
         type: OverwriteType.Member,
         allow: [...MEMBER_ACCESS, PermissionFlagsBits.ManageChannels],
       },
-      ...(role ? [{ id: role.id, allow: MEMBER_ACCESS }] : []),
+      ...teamRoles(guild, config).map((id) => ({ id, allow: MEMBER_ACCESS })),
     ],
   });
 }

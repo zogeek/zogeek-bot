@@ -13,6 +13,7 @@ import { customId } from '../../../core/custom-id';
 import type { Command } from '../../../core/module';
 import { assertCanSend } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
+import { cut } from '../../../lib/format';
 import { assertAssignableRole } from '../../../lib/roles';
 
 const ROLE_OPTIONS = ['role1', 'role2', 'role3', 'role4', 'role5'] as const;
@@ -60,7 +61,7 @@ export const roles: Command = {
     const buttons = [...chosen.values()].map((role) =>
       new ButtonBuilder()
         .setCustomId(customId('roles', 'toggle', role.id))
-        .setLabel(role.name.slice(0, 80))
+        .setLabel(cut(role.name, 80))
         .setStyle(ButtonStyle.Secondary),
     );
     const embed = new EmbedBuilder()

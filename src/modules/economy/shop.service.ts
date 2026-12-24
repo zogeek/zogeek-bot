@@ -1,5 +1,5 @@
 import { UserError } from '../../core/errors';
-import { DISCORD_TRANSACTION, prisma } from '../../database/client';
+import { discordTransaction, prisma } from '../../database/client';
 import { lockUsers } from '../../database/users';
 import { TransactionType, type Item, type ItemCategory } from '../../generated/prisma/client';
 import { MAX_AMOUNT, assertBalance } from './economy.service';
@@ -121,7 +121,7 @@ export async function useItem(
   itemId: string,
   apply: (roleId: string) => Promise<unknown>,
 ): Promise<Item> {
-  return prisma.$transaction(async (tx) => {
+  return discordTransaction(async (tx) => {
     const [user] = await lockUsers(tx, guildId, [userId]);
     const item = await tx.item.findFirst({ where: { id: itemId, guildId } });
     if (!item?.roleId)
@@ -131,5 +131,5 @@ export async function useItem(
     await take(tx, user.id, itemId, 1);
     await apply(item.roleId);
     return item;
-  }, DISCORD_TRANSACTION);
+  });
 }

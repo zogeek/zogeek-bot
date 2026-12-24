@@ -3,9 +3,15 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { updateGuildConfig } from '../src/core/guild-settings';
-import { parseWords, setFilter } from '../src/modules/security/automod';
+import {
+  WORDS_RULE,
+  parseWords,
+  setFilter,
+  setForbiddenWords,
+} from '../src/modules/security/automod';
 import { guardJoin } from '../src/modules/security/join-guard';
 import { RAID_LOCK_MS, RaidDetector } from '../src/modules/security/raid-detector';
+import { realGuild } from './discord';
 import { snowflake } from './helpers';
 
 describe('RaidDetector', () => {
@@ -71,6 +77,24 @@ describe('arrivées', () => {
     expect(kick).toHaveBeenCalledTimes(3);
   });
 
+  it("expulse la vague sans attendre que l'alerte soit publiée", async () => {
+    const { kick, guildId, member } = setup(100);
+    let publish = () => {};
+    const send = vi.fn(() => new Promise<void>((resolve) => (publish = resolve)));
+    const journal = { id: 'journal', isSendable: () => true, send };
+    Object.assign(member.guild, { channels: { cache: new Map([['journal', journal]]) } });
+    await updateGuildConfig(guildId, { raidJoins: 2, raidSeconds: 60, logsChannel: 'journal' });
+    const joins = [guardJoin({ ...member, id: snowflake() } as GuildMember)];
+    await joins[0];
+    joins.push(guardJoin(member));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const kicked = kick.mock.calls.length;
+    publish();
+    await Promise.all(joins);
+    expect(kicked).toBe(2);
+  });
+
   it('expulse les comptes trop récents, mais pas les bots', async () => {
     for (const [ageDays, bot, calls] of [
       [2, false, 1],
@@ -113,6 +137,33 @@ describe('AutoMod', () => {
       { name: 'Spam', creatorId: 'humain', enabled: true, triggerType: 3 },
     ]);
     await expect(setFilter(foreign.guild, 'spam', true)).rejects.toThrow(UserError);
+  });
+
+  it('réactive la règle des mots interdits si elle était désactivée', async () => {
+    const { client, guild } = realGuild();
+    const rule = {
+      id: snowflake(),
+      guild_id: guild.id,
+      name: WORDS_RULE,
+      creator_id: client.user?.id,
+      event_type: 1,
+      trigger_type: 1,
+      trigger_metadata: { keyword_filter: ['ancien'], regex_patterns: [], allow_list: ['ok'] },
+      actions: [],
+      enabled: false,
+      exempt_roles: [],
+      exempt_channels: [],
+    };
+    client.rest.get = () => Promise.resolve([rule]);
+    const patch = vi.fn((_route: string, _options?: unknown) => Promise.resolve(rule));
+    client.rest.patch = patch;
+    await setForbiddenWords(guild, ['nouveau']);
+    expect(patch.mock.calls[0]?.[1]).toMatchObject({
+      body: {
+        enabled: true,
+        trigger_metadata: { keyword_filter: ['nouveau'], allow_list: ['ok'] },
+      },
+    });
   });
 
   it('nettoie la liste des mots', () => {

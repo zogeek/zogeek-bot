@@ -22,8 +22,10 @@ export async function guardJoin(member: GuildMember): Promise<void> {
       joins: config.raidJoins,
       seconds: config.raidSeconds,
     });
-    if (started) {
-      await sendLog(
+    // Pendant un raid, le journal peut attendre une limite de débit : ne pas retarder l'expulsion.
+    const alert =
+      started &&
+      sendLog(
         guild,
         new EmbedBuilder()
           .setColor(Colors.danger)
@@ -34,8 +36,8 @@ export async function guardJoin(member: GuildMember): Promise<void> {
               'Fausse alerte : `/security calm`.',
           ),
       );
-    }
     for (const userId of kick) await expel(member, userId, 'Protection anti-raid');
+    await alert;
     if (kick.length > 0) return;
   }
 

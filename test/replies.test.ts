@@ -6,6 +6,7 @@ import {
 } from 'discord.js';
 import { describe, expect, it } from 'vitest';
 
+import { UserError } from '../src/core/errors';
 import { updateGuildConfig } from '../src/core/guild-settings';
 import type { Command } from '../src/core/module';
 import { prisma } from '../src/database/client';
@@ -63,7 +64,11 @@ function setup(subcommand = '') {
       guild: { members: { me: null } },
       send: record('discord'),
       setRateLimitPerUser: record('discord'),
-      permissionOverwrites: { edit: record('discord'), delete: record('discord') },
+      permissionOverwrites: {
+        cache: new Map<string, unknown>(),
+        edit: record('discord'),
+        delete: record('discord'),
+      },
     },
     options: {
       getSubcommand: () => subcommand,
@@ -108,5 +113,18 @@ describe('réponse sous 3 secondes', () => {
     if (verify?.kind !== 'button') throw new Error('Bouton introuvable');
     await verify.execute(interaction as unknown as ButtonInteraction<'cached'>, []);
     expect(calls).toEqual(ORDER);
+  });
+});
+
+describe('/lock', () => {
+  it('refuse un salon déjà en lecture seule, que /unlock ouvrirait ensuite à tous', async () => {
+    const { calls, interaction, guildId } = setup();
+    interaction.channel.permissionOverwrites.cache.set(guildId, {
+      deny: new PermissionsBitField('SendMessages'),
+    });
+    await expect(
+      lock.execute(interaction as unknown as ChatInputCommandInteraction<'cached'>),
+    ).rejects.toThrow(UserError);
+    expect(calls).toEqual([]);
   });
 });

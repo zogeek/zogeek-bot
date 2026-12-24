@@ -1,9 +1,10 @@
-import { OverwriteType, PermissionFlagsBits } from 'discord.js';
+import { OverwriteType, PermissionFlagsBits, type GuildMember } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
+import { getGuildSettings } from '../src/core/guild-settings';
 import { prisma } from '../src/database/client';
-import { setParticipantsAccess } from '../src/modules/tickets/ticket.channel';
+import { createTicketChannel, setParticipantsAccess } from '../src/modules/tickets/ticket.channel';
 import {
   MAX_TICKETS_PER_DAY,
   claimTicket,
@@ -99,6 +100,42 @@ describe('tickets', () => {
       closedAt: null,
       closedBy: null,
     });
+  });
+
+  it("montre le ticket à l'équipe, même sans rôle choisi ou si ce rôle est supprimé", async () => {
+    const { guild } = realGuild();
+    const add = (permissions: bigint, managed = false) => {
+      const id = snowflake();
+      (guild.roles as unknown as { _add(data: unknown): unknown })._add({
+        id,
+        name: 'rôle',
+        permissions: String(permissions),
+        position: 1,
+        colors: {},
+        managed,
+      });
+      return id;
+    };
+    const team = add(PermissionFlagsBits.ManageChannels);
+    const support = add(0n);
+    const bot = add(PermissionFlagsBits.ManageChannels, true);
+    const create = vi.fn((_options: unknown) => Promise.resolve({}));
+    guild.channels.create = create as unknown as typeof guild.channels.create;
+    const { config } = await getGuildSettings(guild.id);
+    const owner = { id: snowflake(), user: { tag: 'membre' } } as GuildMember;
+    const allowed = async (ticketRole: string | null) => {
+      await createTicketChannel(guild, owner, { ...config, ticketRole }, 1);
+      const { permissionOverwrites } = create.mock.lastCall?.[0] as {
+        permissionOverwrites: { id: string; allow?: bigint[] }[];
+      };
+      const ids = permissionOverwrites
+        .filter(({ allow }) => allow?.includes(PermissionFlagsBits.ViewChannel))
+        .map(({ id }) => id);
+      return [team, support, bot, guild.id].filter((id) => ids.includes(id));
+    };
+    expect(await allowed(null)).toEqual([team]);
+    expect(await allowed(snowflake())).toEqual([team]);
+    expect(await allowed(support)).toEqual([support]);
   });
 
   // Après un redémarrage, le cache de discord.js ne contient presque aucun membre.

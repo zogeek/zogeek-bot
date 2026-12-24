@@ -34,7 +34,7 @@ Ne pas le refaire dans les commandes :
 - **Listes longues** : `paginate`, `pagedMessage` et `pageButton` (`src/lib/pagination.ts`). Déclarer le `pageButton` dans `components`, et trier avec un second critère unique pour qu'aucune ligne ne change de page.
 - **Commande de réglage** : répondre avec `settingsMessage` (`src/lib/settings.ts`), qui montre ce qui vient de changer puis l'état complet.
 - **Permission manquante, membre absent** : `missingPermissions` et `permissionNames` (noms français de Discord) dans `src/lib/permissions.ts`, `requireMember` dans `src/lib/members.ts`.
-- **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`.
+- **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`. Pour un salon choisi il y a longtemps, `fetchChannel`, et `wakeThread` avant de modifier un message : c'est peut-être un fil archivé.
 - **Sanction** : `sanctionWithNotice` (message privé) autour de `applySanction`.
 - **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules. Avant d'y recopier le contenu d'un salon, vérifier `wouldExpose` : le journal peut être visible par tous.
 
@@ -44,7 +44,7 @@ Ne pas le refaire dans les commandes :
 - Textes affichés en français, en tutoyant l'utilisateur, avec un emoji en tête.
 - Un refus dit ce qui bloque, puis quoi faire : « Ta banque est pleine. Retire des coins avec `/withdraw`. » Une liste vide dit comment la remplir. Une commande citée entre accents graves doit exister (vérifié par `test/design.test.ts`).
 - Couleurs : `Colors` donne le sens de chacune. Confirmation courte en texte simple ; liste, profil ou réglages dans un embed. Une information par ligne, sans `|` : l'écran d'un téléphone est étroit.
-- Nombres et accords : `formatNumber`, `plural` et `truncate` dans `src/lib/format.ts`, jamais « message(s) ».
+- Nombres et accords : `formatNumber`, `plural`, `truncate` et `cut` dans `src/lib/format.ts` (jamais `.slice` sur un texte affiché : il coupe les emojis), jamais « message(s) ».
 - `flags: MessageFlags.Ephemeral` pour une réponse privée (`ephemeral: true` est déprécié).
 - Discord exige une réponse sous 3 secondes : `deferReply()` puis `editReply()` pour tout traitement long.
 - Journaliser avec `logger`, pas `console`.
@@ -57,7 +57,7 @@ Ne pas le refaire dans les commandes :
 - Modifier un solde, un inventaire ou de l'XP : `prisma.$transaction`, puis `lockUsers` avec **tous** les profils concernés en un seul appel, puis vérifier et écrire avec `tx`. Lire le solde avant le verrou permettrait de dépenser deux fois les mêmes coins.
 - Tout mouvement de coins gagnés, dépensés ou transférés crée une `Transaction` dans la même transaction.
 - Changement de schéma : ajouter un dossier dans `prisma/migrations/` et ne jamais modifier une migration existante. Demander avant toute commande qui modifie la base pointée par `.env` (`npm run db:migrate`, `prisma migrate`, `prisma db`).
-- Action Discord liée à une écriture (bannir, créer un salon, donner un rôle) : l'appeler en dernier dans la transaction, pour que rien ne soit enregistré si Discord refuse, et passer `DISCORD_TRANSACTION` à `$transaction` (voir `applySanction`).
+- Action Discord liée à une écriture (bannir, créer un salon, donner un rôle) : l'appeler en dernier dans la transaction, pour que rien ne soit enregistré si Discord refuse, avec `discordTransaction` au lieu de `prisma.$transaction` (voir `applySanction`). Ne jamais en imbriquer deux.
 - Les fichiers de test tournent en parallèle sur la même base : ne jamais vider une table entière, filtrer sur un `guildId` unique.
 - Toute logique qui touche à des soldes ou à un verrou a un test d'accès simultanés (`race` dans `test/helpers.ts`).
 

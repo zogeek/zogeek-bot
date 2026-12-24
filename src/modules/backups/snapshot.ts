@@ -107,12 +107,22 @@ export function takeSnapshot(guild: Guild, ignoredChannels: ReadonlySet<string>)
 
 /** Ce qui manque sur le serveur. Un élément renommé garde son ID : il ne manque pas. */
 export function findMissing(guild: Guild, snapshot: Snapshot) {
+  // Un élément reconnu à son ID ne peut pas en remplacer un autre du même nom.
+  const known = (saved: { id: string }[], cache: { has(id: string): boolean }) =>
+    new Set(saved.map(({ id }) => id).filter((id) => cache.has(id)));
+  const takenRoles = known(snapshot.roles, guild.roles.cache);
+  const takenChannels = known(snapshot.channels, guild.channels.cache);
   const roleIds = new Map<string, string>([[guild.id, guild.id]]);
   const roles = snapshot.roles.filter((saved) => {
     const existing =
       guild.roles.cache.get(saved.id) ??
-      guild.roles.cache.find((role) => role.name === saved.name && !role.managed);
-    if (existing) roleIds.set(saved.id, existing.id);
+      guild.roles.cache.find(
+        (role) => role.name === saved.name && !role.managed && !takenRoles.has(role.id),
+      );
+    if (existing) {
+      roleIds.set(saved.id, existing.id);
+      takenRoles.add(existing.id);
+    }
     return !existing;
   });
 
@@ -126,9 +136,13 @@ export function findMissing(guild: Guild, snapshot: Snapshot) {
         (channel) =>
           channel.name === saved.name &&
           channel.type === saved.type &&
+          !takenChannels.has(channel.id) &&
           channel.parent?.name === parentName,
       );
-    if (existing) channelIds.set(saved.id, existing.id);
+    if (existing) {
+      channelIds.set(saved.id, existing.id);
+      takenChannels.add(existing.id);
+    }
     return !existing;
   });
   return { roles, channels, roleIds, channelIds };

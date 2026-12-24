@@ -8,14 +8,16 @@ import {
 } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
+import { logger } from '../../../core/logger';
 import type { Command } from '../../../core/module';
 import { cancelTask, scheduleTask } from '../../../core/scheduler';
-import { DISCORD_TRANSACTION, prisma } from '../../../database/client';
-import { assertCanSend } from '../../../lib/channels';
+import { discordTransaction, prisma } from '../../../database/client';
+import { assertCanSend, fetchChannel, wakeThread } from '../../../lib/channels';
 import { isGone } from '../../../lib/discord-errors';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
+import { truncate } from '../../../lib/format';
 import { eligibility, endTask } from '../end.task';
-import { giveawayMessage, mentions } from '../giveaway.message';
+import { giveawayMessage, mentions, refreshGiveaway } from '../giveaway.message';
 import { getGiveaway, getGiveaways, rerollGiveaway } from '../giveaway.service';
 
 const ALREADY_ENDED =
@@ -94,7 +96,7 @@ export const giveaway: Command = {
       const endsAt = new Date(Date.now() + duration);
 
       // Si l'envoi échoue, ni le giveaway ni sa fin ne sont enregistrés.
-      await prisma.$transaction(async (tx) => {
+      await discordTransaction(async (tx) => {
         const created = await tx.giveaway.create({
           data: {
             guildId,
@@ -113,7 +115,7 @@ export const giveaway: Command = {
         );
         const message = await channel.send(giveawayMessage(created, 0));
         await tx.giveaway.update({ where: { id: created.id }, data: { messageId: message.id } });
-      }, DISCORD_TRANSACTION);
+      });
       await interaction.editReply(
         `✅ Giveaway lancé ! Fin ${time(endsAt, TimestampStyles.RelativeTime)}. Pour l'arrêter avant : \`/giveaway end\` ou \`/giveaway cancel\`.`,
       );
@@ -123,11 +125,25 @@ export const giveaway: Command = {
     const current = await getGiveaway(guildId, options.getString('giveaway', true));
     if (subcommand === 'reroll') {
       const winners = await rerollGiveaway(current, eligibility(guild, current));
-      const target = guild.channels.cache.get(current.channelId);
-      if (target?.isSendable()) {
-        await target.send({
-          content: `🎲 Nouveau tirage pour **${current.prize}** : bravo ${mentions(winners)} !`,
-          allowedMentions: { users: winners },
+      const target = await fetchChannel(guild, current.channelId);
+      if (!target?.isSendable()) {
+        await interaction.editReply(
+          `✅ Nouveaux gagnants : ${mentions(winners)}.\n⚠️ Je n'ai plus accès au salon du giveaway : préviens-les toi-même.`,
+        );
+        return;
+      }
+      await target.send({
+        content: `🎲 Nouveau tirage pour **${current.prize}** : bravo ${mentions(winners)} !`,
+        allowedMentions: { users: winners },
+      });
+      // Son message affiche encore les anciens gagnants. L'envoi a rouvert un fil archivé.
+      const { messageId } = current;
+      if (messageId) {
+        await refreshGiveaway(current.id, (message) =>
+          target.messages.edit(messageId, message),
+        ).catch((error: unknown) => {
+          // Déjà annoncé : une erreur ici ferait relancer un tirage pour rien.
+          logger.warn({ err: error, giveawayId: current.id }, 'Message de giveaway non mis à jour');
         });
       }
       await interaction.editReply(`✅ Nouveau tirage annoncé : ${mentions(winners)}.`);
@@ -156,11 +172,14 @@ export const giveaway: Command = {
       const { count } = await tx.giveaway.deleteMany({ where: { id: current.id, drawnAt: null } });
       if (count === 0) throw new UserError(ALREADY_ENDED);
     });
-    const target = guild.channels.cache.get(current.channelId);
+    const target = await fetchChannel(guild, current.channelId);
     if (current.messageId && target?.isTextBased()) {
-      await target.messages.delete(current.messageId).catch((error: unknown) => {
+      try {
+        await wakeThread(target);
+        await target.messages.delete(current.messageId);
+      } catch (error) {
         if (!isGone(error)) throw error;
-      });
+      }
     }
     await interaction.editReply('✅ Giveaway annulé, sans gagnant. Son message est supprimé.');
   },
@@ -177,7 +196,7 @@ export const giveaway: Command = {
         })
         .filter((row) => row.prize.toLowerCase().includes(search))
         .slice(0, 25)
-        .map((row) => ({ name: row.prize.slice(0, 100), value: row.id })),
+        .map((row) => ({ name: truncate(row.prize, 100), value: row.id })),
     );
   },
 };

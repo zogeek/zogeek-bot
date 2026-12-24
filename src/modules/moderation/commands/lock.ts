@@ -17,6 +17,13 @@ async function setLocked(
       'Cette commande ne marche pas dans un fil. Lance-la dans le salon qui le contient.',
     );
   }
+  // Un salon d'annonces, par exemple : /unlock l'ouvrirait ensuite à tout le monde.
+  const everyone = channel.permissionOverwrites.cache.get(guild.id);
+  if (locked && everyone?.deny.has(PermissionFlagsBits.SendMessages)) {
+    throw new UserError(
+      'Les membres ne peuvent déjà pas écrire dans ce salon. Il ne reste rien à verrouiller.',
+    );
+  }
   await interaction.deferReply();
   // `null` rend au salon le réglage du rôle @everyone.
   const allowed = locked ? false : null;

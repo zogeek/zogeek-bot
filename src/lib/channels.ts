@@ -1,11 +1,14 @@
 import {
   ChannelType,
   PermissionFlagsBits,
+  type Channel,
+  type Guild,
   type GuildBasedChannel,
   type PermissionResolvable,
 } from 'discord.js';
 
 import { UserError } from '../core/errors';
+import { isGone } from './discord-errors';
 import { missingPermissions } from './permissions';
 
 /** Limite de Discord. */
@@ -37,4 +40,22 @@ export function assertCanSend(
   throw new UserError(
     `Je ne peux pas écrire dans ${channel}. ${missingPermissions(permissions.missing(needed))}`,
   );
+}
+
+/**
+ * Salon du serveur, ou `null` s'il a disparu. À préférer au cache pour un salon choisi il y a
+ * longtemps : un fil archivé n'y est plus après un redémarrage.
+ */
+export async function fetchChannel(guild: Guild, id: string): Promise<GuildBasedChannel | null> {
+  try {
+    return await guild.channels.fetch(id);
+  } catch (error) {
+    if (isGone(error)) return null;
+    throw error;
+  }
+}
+
+/** Rouvre un fil archivé : Discord refuse sinon d'y modifier un message. */
+export async function wakeThread(channel: Channel): Promise<void> {
+  if (channel.isThread() && channel.archived) await channel.setArchived(false);
 }

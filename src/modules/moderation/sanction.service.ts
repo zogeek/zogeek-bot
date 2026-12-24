@@ -1,5 +1,5 @@
 import { cancelTask, scheduleTask } from '../../core/scheduler';
-import { DISCORD_TRANSACTION, prisma } from '../../database/client';
+import { discordTransaction, prisma } from '../../database/client';
 import { SanctionType, type Sanction } from '../../generated/prisma/client';
 import { unbanKey, unbanTask } from './unban.task';
 
@@ -21,7 +21,7 @@ export async function applySanction(
   apply?: () => Promise<unknown>,
 ): Promise<void> {
   const { guildId, userId, type, expiresAt } = sanction;
-  await prisma.$transaction(async (tx) => {
+  await discordTransaction(async (tx) => {
     await tx.sanction.create({ data: sanction });
     if (type === SanctionType.BAN && expiresAt) {
       await scheduleTask(
@@ -34,7 +34,7 @@ export async function applySanction(
       await cancelTask(unbanTask, unbanKey(guildId, userId), tx);
     }
     await apply?.();
-  }, DISCORD_TRANSACTION);
+  });
 }
 
 export async function getSanctions(

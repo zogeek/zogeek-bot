@@ -30,9 +30,14 @@ export function plural(count: number, one: string, many = `${one}s`): string {
   return `${formatNumber(count)} ${Math.abs(count) < 2 ? one : many}`;
 }
 
+/** Garde le début du texte, sans couper un emoji en deux : il deviendrait un caractère invalide. */
+export function cut(text: string, max: number): string {
+  return text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
+}
+
 /** Coupe un texte trop long en le montrant : « Un long tex… ». */
 export function truncate(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+  return text.length > max ? `${cut(text, max - 1).trimEnd()}…` : text;
 }
 
 const MEDALS = ['🥇', '🥈', '🥉'];

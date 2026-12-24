@@ -5,8 +5,10 @@ import {
   SlashCommandBuilder,
   TimestampStyles,
   time,
+  type Guild,
 } from 'discord.js';
 
+import { logger } from '../../../core/logger';
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { formatNumber } from '../../../lib/format';
@@ -17,6 +19,17 @@ const FEATURES: [GuildFeature, string][] = [
   [GuildFeature.Community, '🏛️ Communauté'],
   [GuildFeature.Discoverable, '🔍 Découvrable'],
 ];
+
+/** Discord n'accepte cette demande que toutes les 30 secondes : `null` s'il la refuse. */
+async function countBots(guild: Guild): Promise<number | null> {
+  try {
+    if (guild.members.cache.size < guild.memberCount) await guild.members.fetch();
+  } catch (error) {
+    logger.warn({ err: error, guildId: guild.id }, 'Liste des membres non chargée');
+    return null;
+  }
+  return guild.members.cache.filter((member) => member.user.bot).size;
+}
 
 export const serverinfo: Command = {
   data: new SlashCommandBuilder()
@@ -30,9 +43,7 @@ export const serverinfo: Command = {
 
     const guild = await interaction.guild.fetch();
     const owner = await guild.fetchOwner();
-    if (guild.members.cache.size < guild.memberCount) await guild.members.fetch();
-
-    const bots = guild.members.cache.filter((member) => member.user.bot).size;
+    const bots = await countBots(guild);
     const countChannels = (type: ChannelType) =>
       guild.channels.cache.filter((channel) => channel.type === type).size;
     const features = FEATURES.filter(([feature]) => guild.features.includes(feature)).map(
@@ -56,8 +67,8 @@ export const serverinfo: Command = {
           name: '👥 Membres',
           value: [
             `**Total :** ${formatNumber(guild.memberCount)}`,
-            `**Humains :** ${formatNumber(guild.memberCount - bots)}`,
-            `**Bots :** ${formatNumber(bots)}`,
+            `**Humains :** ${bots === null ? 'inconnu' : formatNumber(guild.memberCount - bots)}`,
+            `**Bots :** ${bots === null ? 'inconnu' : formatNumber(bots)}`,
             `**En ligne :** ${guild.approximatePresenceCount === null ? 'inconnu' : formatNumber(guild.approximatePresenceCount)}`,
           ].join('\n'),
           inline: true,

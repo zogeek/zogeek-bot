@@ -17,6 +17,7 @@ import { BurstLimiter } from '../../core/rate-limiter';
 import { prisma } from '../../database/client';
 import { categoryWithRoom } from '../../lib/channels';
 import { MINUTE_MS } from '../../lib/duration';
+import { cut } from '../../lib/format';
 import { grantable, hubProblem, initialOverwrites, readOverwrites } from './voice.permissions';
 import { forgetVoice, openVoice, releaseVoice } from './voice.service';
 
@@ -28,9 +29,8 @@ const MAX_NAME = 100;
 const joins = new BurstLimiter(3, MINUTE_MS);
 
 export function fillName(template: string | null, member: GuildMember): string {
-  return (template ?? DEFAULT_NAME)
-    .replaceAll('{pseudo}', () => member.displayName)
-    .slice(0, MAX_NAME);
+  const name = (template ?? DEFAULT_NAME).replaceAll('{pseudo}', () => member.displayName);
+  return cut(name, MAX_NAME);
 }
 
 /** @everyone ne peut pas parler : ce serait aussi le cas dans les salons créés. */

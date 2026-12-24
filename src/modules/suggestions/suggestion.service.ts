@@ -1,7 +1,7 @@
 import { UserError } from '../../core/errors';
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
-import { DISCORD_TRANSACTION, prisma } from '../../database/client';
+import { discordTransaction, prisma } from '../../database/client';
 import { SuggestionStatus, type Suggestion } from '../../generated/prisma/client';
 import { paginate } from '../../lib/pagination';
 
@@ -23,7 +23,7 @@ export async function createSuggestion(
   await getGuildSettings(guildId);
   let message: Awaited<ReturnType<typeof publish>> | undefined;
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await discordTransaction(async (tx) => {
       // Une création à la fois par serveur : numéros uniques.
       await tx.$queryRaw`
         SELECT "id" FROM "GuildConfig" WHERE "guildId" = ${guildId} FOR UPDATE`;
@@ -36,7 +36,7 @@ export async function createSuggestion(
         where: { id: suggestion.id },
         data: { messageId: message.id },
       });
-    }, DISCORD_TRANSACTION);
+    });
   } catch (error) {
     // Ne pas laisser un message dont les boutons ne marcheraient pas.
     await message?.delete().catch((deleteError: unknown) => {
@@ -147,12 +147,12 @@ export async function deleteSuggestion(
   suggestion: Suggestion,
   apply: () => Promise<unknown>,
 ): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+  await discordTransaction(async (tx) => {
     const { count } = await tx.suggestion.deleteMany({ where: { id: suggestion.id } });
     if (count === 0)
       throw new UserError('Cette suggestion est déjà supprimée. Il ne reste rien à faire.');
     await apply();
-  }, DISCORD_TRANSACTION);
+  });
 }
 
 /** Suggestions en attente, les mieux notées d'abord. */
