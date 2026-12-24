@@ -2,7 +2,7 @@ import { EmbedBuilder, GatewayIntentBits, Partials, TimestampStyles, time } from
 
 import { defineEvent, type BotModule } from '../../core/module';
 import { Colors } from '../../lib/colors';
-import { describeEntry } from './audit-entry';
+import { describeEntry, nameOf } from './audit-entry';
 import { describeDeletedMessage } from './deleted-message';
 import { LOGS_MODULE, getLogChannel, sendLog, wouldExpose } from './log.service';
 
@@ -51,7 +51,8 @@ export const logsModule: BotModule = {
           new EmbedBuilder()
             .setColor(Colors.danger)
             .setTitle('📤 Départ')
-            .setDescription(`${member} (\`${member.id}\`)`),
+            // Après un départ, Discord affiche souvent un numéro à la place de la mention.
+            .setDescription(`${member} · ${nameOf(member.user)} (\`${member.id}\`)`),
         );
       },
     }),

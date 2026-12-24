@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { PermissionFlagsBits, SlashCommandBuilder, escapeMarkdown } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
@@ -48,6 +48,8 @@ export const unban: Command = {
         }
       },
     );
-    await interaction.editReply(`🔓 **${target.username}** a été débanni.${reasonLine(reason)}`);
+    await interaction.editReply(
+      `🔓 **${escapeMarkdown(target.username)}** a été débanni.${reasonLine(reason)}`,
+    );
   },
 };

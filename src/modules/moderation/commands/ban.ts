@@ -1,4 +1,10 @@
-import { PermissionFlagsBits, SlashCommandBuilder, TimestampStyles, time } from 'discord.js';
+import {
+  PermissionFlagsBits,
+  SlashCommandBuilder,
+  TimestampStyles,
+  escapeMarkdown,
+  time,
+} from 'discord.js';
 
 import type { Command } from '../../../core/module';
 import { SanctionType } from '../../../generated/prisma/client';
@@ -55,7 +61,7 @@ export const ban: Command = {
     );
     const end = expiresAt ? ` jusqu'au ${time(expiresAt, TimestampStyles.ShortDateTime)}` : '';
     await interaction.editReply(
-      `🔨 **${target.username}** a été banni${end}.${reasonLine(reason)}`,
+      `🔨 **${escapeMarkdown(target.username)}** a été banni${end}.${reasonLine(reason)}`,
     );
   },
 };

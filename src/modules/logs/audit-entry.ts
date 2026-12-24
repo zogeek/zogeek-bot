@@ -2,6 +2,7 @@ import {
   AuditLogEvent,
   EmbedBuilder,
   channelMention,
+  escapeMarkdown,
   roleMention,
   userMention,
   TimestampStyles,
@@ -119,6 +120,9 @@ export function describeEntry(entry: GuildAuditLogsEntry, botId: string): EmbedB
     .setDescription(cut(lines.join('\n'), 4096));
 }
 
+/** Nom d'utilisateur, lisible même quand Discord ne sait plus afficher la mention. */
+export const nameOf = ({ username }: { username: string }) => `**${escapeMarkdown(username)}**`;
+
 function describeTarget(entry: GuildAuditLogsEntry): string {
   const id = entry.targetId;
   if (!id) return 'inconnue';
@@ -127,7 +131,11 @@ function describeTarget(entry: GuildAuditLogsEntry): string {
   const { targetType } = entry;
   // discord.js annonce un message, mais Discord donne ici l'ID du salon.
   if (entry.action === AuditLogEvent.MessageBulkDelete) return channelMention(id);
-  if (targetType === 'User' || targetType === 'Message') return userMention(id);
+  if (targetType === 'User' || targetType === 'Message') {
+    const { target } = entry;
+    const username = target && 'username' in target ? target.username : null;
+    return userMention(id) + (typeof username === 'string' ? ` · ${nameOf({ username })}` : '');
+  }
   if (targetType === 'Channel') return deletedName ?? channelMention(id);
   if (targetType === 'Role') return deletedName ?? roleMention(id);
   return `\`${id}\``;

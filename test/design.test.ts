@@ -16,7 +16,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
-import { setModuleEnabled } from '../src/core/guild-settings';
+import { setModuleEnabled, updateGuildConfig } from '../src/core/guild-settings';
 import type { Command } from '../src/core/module';
 import { Registry } from '../src/core/registry';
 import { prisma } from '../src/database/client';
@@ -31,6 +31,7 @@ import { inventory } from '../src/modules/economy/commands/inventory';
 import { richest } from '../src/modules/economy/commands/richest';
 import { buyItem, sellItem } from '../src/modules/economy/shop.service';
 import { leaderboard } from '../src/modules/levels/commands/leaderboard';
+import { logsModule } from '../src/modules/logs';
 import { describeEntry } from '../src/modules/logs/audit-entry';
 import { sanctions } from '../src/modules/moderation/commands/sanctions';
 import { FIRST_STEPS, SETUP_STEPS, help, helpMenu } from '../src/modules/utility/commands/help';
@@ -388,6 +389,37 @@ describe('journal lisible', () => {
     expect(text).toContain('➕ **Expulser des membres** ➖ **Bannir des membres**');
     expect(text).toContain('inconnu : 1 → 2');
     expect(text).toContain('Rôles ajoutés : VIP');
+  });
+
+  it('nomme un membre parti, que Discord ne sait plus afficher', async () => {
+    const entry = {
+      action: AuditLogEvent.MemberKick,
+      executorId: '1',
+      targetId: '2',
+      targetType: 'User',
+      changes: [],
+    };
+    const describeKick = (target: unknown) =>
+      describeEntry({ ...entry, target } as unknown as GuildAuditLogsEntry, 'bot')?.data
+        .description;
+    expect(describeKick({ username: 'zoé' })).toContain('<@2> · **zoé**');
+    // Membre absent du cache : son nom est inconnu.
+    expect(describeKick({ username: null })).toMatch(/<@2>$/m);
+    expect(describeKick(null)).toMatch(/<@2>$/m);
+
+    const journal = { id: snowflake(), isSendable: () => true, send: vi.fn() };
+    const guildId = snowflake();
+    await updateGuildConfig(guildId, { logsChannel: journal.id });
+    const left = logsModule.events?.find(({ event }) => event === 'guildMemberRemove');
+    await (left?.execute as (member: unknown) => Promise<void>)({
+      id: '2',
+      user: { username: '_zoé_' },
+      guild: { id: guildId, channels: { cache: new Map([[journal.id, journal]]) } },
+      toString: () => '<@2>',
+    });
+    expect(embedOf(journal.send.mock.calls[0]?.[0] as Sent).description).toBe(
+      '<@2> · **\\_zoé\\_** (`2`)',
+    );
   });
 
   it('montre la fin ou la levée d’une exclusion', () => {
