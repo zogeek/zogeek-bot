@@ -14,16 +14,20 @@ import { UserError } from './errors';
 import { isModuleEnabled } from './guild-settings';
 import { logger } from './logger';
 import type { BotModule } from './module';
-import { RateLimiter } from './rate-limiter';
+import { BurstLimiter, RateLimiter } from './rate-limiter';
 import type { Registry } from './registry';
 
 const DEFAULT_COOLDOWN_SECONDS = 2;
+/** Boutons, menus et formulaires : assez pour choisir cinq rôles à la suite. */
+const COMPONENT_BURST = 5;
+const COMPONENT_WINDOW_MS = 10_000;
 
 export type InteractionHandler = (interaction: Interaction) => Promise<void>;
 
 /** Point d'entrée unique de toutes les interactions. Ne lève jamais d'erreur. */
 export function createInteractionHandler(registry: Registry): InteractionHandler {
   const rateLimiter = new RateLimiter();
+  const componentLimiter = new BurstLimiter(COMPONENT_BURST, COMPONENT_WINDOW_MS);
 
   return async (interaction) => {
     if (interaction.isAutocomplete()) {
@@ -33,7 +37,7 @@ export function createInteractionHandler(registry: Registry): InteractionHandler
     if (!interaction.isRepliable()) return;
 
     try {
-      await dispatch(registry, rateLimiter, interaction);
+      await dispatch(registry, rateLimiter, componentLimiter, interaction);
     } catch (error) {
       await replyWithError(interaction, error);
     }
@@ -43,6 +47,7 @@ export function createInteractionHandler(registry: Registry): InteractionHandler
 async function dispatch(
   registry: Registry,
   rateLimiter: RateLimiter,
+  componentLimiter: BurstLimiter,
   interaction: RepliableInteraction,
 ): Promise<void> {
   if (!interaction.inCachedGuild()) {
@@ -69,6 +74,7 @@ async function dispatch(
 
   const component = registry.getComponent(module, kind, id);
   if (!component) throw new UserError("Cette action n'est plus disponible.");
+  assertNotSpamming(componentLimiter.hit(`${interaction.guildId}:${interaction.user.id}`));
   await assertEnabled(interaction.guildId, component.module);
 
   const { item } = component;
@@ -94,7 +100,7 @@ async function runCommand(
     `${interaction.commandName}:${interaction.guildId}:${interaction.user.id}`,
     (command.cooldownSeconds ?? DEFAULT_COOLDOWN_SECONDS) * 1000,
   );
-  if (waitMs > 0) throw new UserError(`Doucement ! Réessaie dans ${formatDuration(waitMs)}.`, '⏰');
+  assertNotSpamming(waitMs);
 
   await assertEnabled(interaction.guildId, module);
 
@@ -124,6 +130,10 @@ async function handleAutocomplete(
   } catch (error) {
     logger.warn({ err: error, command: interaction.commandName }, "Échec de l'autocomplétion");
   }
+}
+
+function assertNotSpamming(waitMs: number): void {
+  if (waitMs > 0) throw new UserError(`Doucement ! Réessaie dans ${formatDuration(waitMs)}.`, '⏰');
 }
 
 async function assertEnabled(guildId: string, module: BotModule): Promise<void> {
