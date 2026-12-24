@@ -4,6 +4,7 @@ import {
   PermissionFlagsBits,
   PermissionsBitField,
   type Guild,
+  type GuildChannel,
   type GuildChannelCreateOptions,
 } from 'discord.js';
 import { z } from 'zod';
@@ -310,6 +311,7 @@ export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise
       );
       channelIds.set(channel.id, created.id);
       result.channels++;
+      await denyAbsent(guild, created, channel, { allowed: allowedInChannel, reason });
     });
   }
   return result;
@@ -377,6 +379,35 @@ async function loadMembers(guild: Guild, channels: SavedChannel[]): Promise<void
   }
 }
 
+/**
+ * Remet les interdictions des membres absents : sinon, le salon leur serait ouvert à leur retour.
+ * Une par une, après la création : si Discord en refuse une, le salon est quand même recréé.
+ */
+async function denyAbsent(
+  guild: Guild,
+  created: GuildChannel,
+  { overwrites }: SavedChannel,
+  { allowed, reason }: { allowed: (bits: string) => bigint; reason: string },
+): Promise<void> {
+  for (const { id, type, deny } of overwrites) {
+    if (type !== OverwriteType.Member || guild.members.cache.has(id)) continue;
+    const denied = new PermissionsBitField(allowed(deny)).toArray();
+    if (denied.length === 0) continue;
+    try {
+      await created.permissionOverwrites.create(
+        id,
+        Object.fromEntries(denied.map((name) => [name, false])),
+        { type, reason },
+      );
+    } catch (error) {
+      logger.warn(
+        { err: error, guildId: guild.id, channelId: created.id, userId: id },
+        "Interdiction d'un membre absent non remise",
+      );
+    }
+  }
+}
+
 function channelOptions(
   guild: Guild,
   channel: SavedChannel,
@@ -391,8 +422,10 @@ function channelOptions(
 ): GuildChannelCreateOptions {
   const { roleIds, channelIds, misplaced, allowed, reason } = context;
   const overwrites = channel.overwrites.flatMap(({ id, type, allow, deny }) => {
-    const target =
-      type === OverwriteType.Role ? roleIds.get(id) : guild.members.cache.has(id) ? id : undefined;
+    // Un rôle géré (bot, boosts) n'est pas dans la sauvegarde, mais il garde son ID.
+    const present = type === OverwriteType.Role ? guild.roles.cache : guild.members.cache;
+    const known = type === OverwriteType.Role ? roleIds.get(id) : undefined;
+    const target = known ?? (present.has(id) ? id : undefined);
     if (!target) return [];
     const granted = misplaced.has(target) ? 0n : allowed(allow);
     return [{ id: target, type, allow: granted, deny: allowed(deny) }];
