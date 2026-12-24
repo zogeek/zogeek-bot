@@ -509,7 +509,7 @@ model Announcement {
   nextRunAt DateTime?          // Vide : arrêtée, voir `problem`
   problem   String?            // Pourquoi la dernière publication n'a pas eu lieu
 
-  createdBy String
+  createdBy String             // Dernier membre qui l'a réglée. S'il est banni, elle s'arrête
   version   Int                @default(1) // Augmente à chaque modification du texte
   createdAt DateTime           @default(now())
 

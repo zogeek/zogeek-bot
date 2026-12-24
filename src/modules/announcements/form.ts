@@ -153,9 +153,9 @@ export const announcementForms: Component[] = [
     id: 'edit',
     execute: (interaction, [id = '', version]) =>
       submit(interaction, async (content) => {
-        const { guildId, member } = interaction;
+        const { guildId, member, user } = interaction;
         await assertMayPublish(member, await getAnnouncement(guildId, id));
-        return updateContent(guildId, id, Number(version), content);
+        return updateContent(guildId, id, Number(version), content, user.id);
       }),
   },
 ];

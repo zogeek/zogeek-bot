@@ -91,13 +91,29 @@ function setup() {
       ),
     ),
   );
+  /** Ce que Discord répond quand le bot cherche un bannissement. */
+  const ban = (userId: string, error?: Error) => {
+    const get = client.rest.get.bind(client.rest);
+    client.rest.get = vi.fn((route: `/${string}`) =>
+      !route.endsWith(`/bans/${userId}`)
+        ? get(route)
+        : error
+          ? Promise.reject(error)
+          : Promise.resolve({ user: { id: userId, username: 'zoe', discriminator: '0' } }),
+    );
+  };
   const channelId = addChannel();
   const create = (
     repeat: AnnouncementRepeat = 'ONCE',
-    { runAt = MONDAY, roleId = null as string | null, content = 'Live ce soir !' } = {},
+    {
+      runAt = MONDAY,
+      roleId = null as string | null,
+      content = 'Live ce soir !',
+      createdBy = snowflake(),
+    } = {},
   ) =>
     createAnnouncement(
-      { guildId: guild.id, channelId, roleId, content, repeat, createdBy: snowflake() },
+      { guildId: guild.id, channelId, roleId, content, repeat, createdBy },
       runAt,
       BEFORE,
     );
@@ -109,6 +125,7 @@ function setup() {
     addMember,
     addChannel,
     addRole,
+    ban,
     sent,
     post,
     channelId,
@@ -189,7 +206,9 @@ describe('annonces : accès simultanés', () => {
   it('ne garde qu’une modification faite à partir du même texte', async () => {
     const { guild, create } = setup();
     const { id, version } = await create();
-    expect(await race(5, () => updateContent(guild.id, id, version, snowflake()))).toBe(1);
+    expect(
+      await race(5, () => updateContent(guild.id, id, version, snowflake(), snowflake())),
+    ).toBe(1);
   });
 
   it('ne laisse pas de tâche pour une annonce supprimée pendant un changement de date', async () => {
@@ -304,6 +323,60 @@ describe('publication des annonces', () => {
     expect(JSON.stringify(sent)).not.toContain('Live ce soir');
   });
 
+  it('arrête les annonces d’un membre banni, jusqu’à ce que l’équipe les reprenne', async () => {
+    const { guild, addChannel, ban, create, run, sent } = setup();
+    const journal = addChannel();
+    await updateGuildConfig(guild.id, { logsChannel: journal });
+    const [createdBy, admin] = [snowflake(), snowflake()];
+    const { id } = await create('DAILY', { createdBy, roleId: guild.id });
+    ban(createdBy);
+    await run(id, MONDAY);
+    expect(sent.map((message) => message.channelId)).toEqual([journal]);
+    expect(JSON.stringify(sent)).toContain('/announce schedule');
+    expect(await find(id)).toMatchObject({
+      nextRunAt: null,
+      problem: expect.stringContaining('banni') as string,
+    });
+
+    const change = { minute: 1080, changedBy: admin };
+    const { nextRunAt } = await reschedule(guild.id, id, change, MONDAY);
+    await run(id, nextRunAt ?? MONDAY);
+    expect(sent.at(-1)?.content).toContain('Live ce soir !');
+  });
+
+  it('arrête aussi une annonce dont un membre banni a changé le texte', async () => {
+    const { guild, ban, create, run, sent } = setup();
+    const editor = snowflake();
+    const { id, version } = await create('WEEKLY');
+    await updateContent(guild.id, id, version, 'Piège', editor);
+    ban(editor);
+    await run(id, MONDAY);
+    expect(sent).toHaveLength(0);
+    expect((await find(id))?.nextRunAt).toBeNull();
+  });
+
+  it('publie si l’auteur est seulement parti, ou si le bot ne peut pas lire les bannissements', async () => {
+    const { ban, create, run, sent } = setup();
+    const refusal = (code: RESTJSONErrorCodes, status: number) =>
+      new DiscordAPIError({ code, message: 'Refus' }, code, status, 'GET', '', {});
+    for (const error of [
+      refusal(RESTJSONErrorCodes.UnknownBan, 404),
+      refusal(RESTJSONErrorCodes.MissingPermissions, 403),
+    ]) {
+      const createdBy = snowflake();
+      ban(createdBy, error);
+      await run((await create('ONCE', { createdBy })).id, MONDAY);
+    }
+    expect(sent).toHaveLength(2);
+
+    // Panne : ne rien décider, le planificateur réessaiera.
+    const createdBy = snowflake();
+    ban(createdBy, refusal(0, 503));
+    const { id } = await create('ONCE', { createdBy });
+    await expect(run(id, MONDAY)).rejects.toThrow('Refus');
+    expect((await find(id))?.nextRunAt).toEqual(MONDAY);
+  });
+
   it('ne publie rien quand le module est désactivé', async () => {
     const { guild, create, run, sent } = setup();
     const { id } = await create('DAILY');
@@ -337,7 +410,7 @@ describe('changement de date', () => {
     const { id } = await create();
     const other = snowflake();
     await expect(reschedule(other, id, { minute: 1 })).rejects.toThrow("n'existe plus");
-    await expect(updateContent(other, id, 1, 'X')).rejects.toThrow("n'existe plus");
+    await expect(updateContent(other, id, 1, 'X', other)).rejects.toThrow("n'existe plus");
     await expect(deleteAnnouncement(other, id)).rejects.toThrow("n'existe plus");
     expect(await find(id)).toMatchObject({ content: 'Live ce soir !', version: 1 });
   });
@@ -417,7 +490,7 @@ describe('/announce', () => {
     const channel = addChannel();
     await run('schedule', { announcement, time: '20h', channel });
     expect(await rows()).toMatchObject([
-      { content: 'Live annulé', minute: 1200, channelId: channel },
+      { content: 'Live annulé', minute: 1200, channelId: channel, createdBy: base.user.id },
     ]);
     const list = (await run('list')).reply?.embeds?.[0]?.data;
     expect(list?.description).toContain('> Live annulé');
