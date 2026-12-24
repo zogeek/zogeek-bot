@@ -20,9 +20,17 @@ import { isGone } from '../../../lib/discord-errors';
 import { noMaskedLinks, truncate } from '../../../lib/format';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { sendPrivate } from '../../../lib/private-message';
+import { numberChoices } from '../../../lib/search';
 import { channelSetting } from '../../../lib/settings';
 import { SUGGESTIONS_MODULE, refreshMessage } from '../suggestion.message';
-import { decide, deleteSuggestion, getPending, getSuggestion, reopen } from '../suggestion.service';
+import {
+  decide,
+  deleteSuggestion,
+  getChoices,
+  getPending,
+  getSuggestion,
+  reopen,
+} from '../suggestion.service';
 
 type Interaction = ChatInputCommandInteraction<'cached'>;
 
@@ -32,8 +40,9 @@ const MAX_PREVIEW = 300;
 const numberOption = (option: SlashCommandIntegerOption) =>
   option
     .setName('number')
-    .setDescription('Numéro de la suggestion, dans le titre de son message')
+    .setDescription('La suggestion, à choisir dans la liste ou par son numéro')
     .setRequired(true)
+    .setAutocomplete(true)
     .setMinValue(1)
     .setMaxValue(1_000_000);
 const answerOption = (option: SlashCommandStringOption) =>
@@ -214,5 +223,24 @@ export const suggestions: Command = {
     } else {
       await interaction.editReply(await run(interaction));
     }
+  },
+
+  async autocomplete(interaction) {
+    const { guildId, options } = interaction;
+    const subcommand = options.getSubcommand();
+    // Seulement celles que la sous-commande accepte.
+    const status =
+      subcommand === 'delete'
+        ? undefined
+        : subcommand === 'reopen'
+          ? { not: SuggestionStatus.PENDING }
+          : SuggestionStatus.PENDING;
+    const rows = await getChoices(guildId, status);
+    await interaction.respond(
+      numberChoices(
+        rows.map(({ number, content }) => ({ number, text: content })),
+        options.getFocused(),
+      ),
+    );
   },
 };

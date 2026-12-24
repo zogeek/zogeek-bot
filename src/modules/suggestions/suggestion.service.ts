@@ -1,7 +1,7 @@
 import { UserError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { discordTransaction, prisma } from '../../database/client';
-import { SuggestionStatus, type Suggestion } from '../../generated/prisma/client';
+import { SuggestionStatus, type Prisma, type Suggestion } from '../../generated/prisma/client';
 import { paginate } from '../../lib/pagination';
 
 export interface Votes {
@@ -89,6 +89,19 @@ export async function getSuggestion(guildId: string, number: number): Promise<Su
       `La suggestion n°${number} n'existe pas. Son numéro est dans le titre de son message.`,
     );
   return suggestion;
+}
+
+/** Suggestions qu'une sous-commande peut viser, les plus récentes d'abord. */
+export function getChoices(
+  guildId: string,
+  status?: Prisma.SuggestionWhereInput['status'],
+): Promise<{ number: number; content: string }[]> {
+  return prisma.suggestion.findMany({
+    where: { guildId, status },
+    orderBy: { number: 'desc' },
+    take: 100,
+    select: { number: true, content: true },
+  });
 }
 
 /** Suggestion et votes actuels, ou `null` si elle a été supprimée. */

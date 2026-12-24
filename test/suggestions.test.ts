@@ -1,6 +1,7 @@
 import {
   Collection,
   PermissionsBitField,
+  type AutocompleteInteraction,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
 } from 'discord.js';
@@ -216,6 +217,26 @@ describe('/suggest et /suggestions', () => {
     const shown = () => channel.messages.edit.mock.lastCall?.[1];
     return { guildId, channel, author, manage, propose, click, shown };
   }
+
+  it('propose les suggestions que chaque sous-commande accepte', async () => {
+    const { guildId, create } = service();
+    await create();
+    await create();
+    await decide(guildId, 1, approve());
+    const choices = async (subcommand: string, search = '') => {
+      const respond = vi.fn((_list: { name: string; value: number }[]) => Promise.resolve());
+      await suggestions.autocomplete?.({
+        guildId,
+        options: { getSubcommand: () => subcommand, getFocused: () => search },
+        respond,
+      } as unknown as AutocompleteInteraction<'cached'>);
+      return respond.mock.calls[0]?.[0];
+    };
+    expect(await choices('approve')).toEqual([{ name: 'n°2 · Un salon musique', value: 2 }]);
+    expect((await choices('reopen'))?.map(({ value }) => value)).toEqual([1]);
+    expect((await choices('delete'))?.map(({ value }) => value)).toEqual([2, 1]);
+    expect(await choices('delete', 'inconnu')).toEqual([]);
+  });
 
   it('va de la proposition à la décision', async () => {
     const { guildId, channel, author, manage, propose, click, shown } = setup();
