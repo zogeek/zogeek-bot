@@ -6,6 +6,7 @@ import {
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
+import { missingPermissions } from '../../../lib/permissions';
 import { lockChannel, unlockChannel, type WriteAccess } from '../lock.service';
 
 async function setLocked(
@@ -27,6 +28,11 @@ async function setLocked(
     throw new UserError(
       'Les membres ne peuvent déjà pas écrire dans ce salon. Il ne reste rien à verrouiller.',
     );
+  }
+  // Discord refuse qu'un bot règle une permission qu'il n'a pas lui-même sur le serveur.
+  const { me } = guild.members;
+  if (locked && me && !me.permissions.has(PermissionFlagsBits.SendMessagesInThreads)) {
+    throw new UserError(missingPermissions(['SendMessagesInThreads'], 'serveur'));
   }
   // Avant tout `await` : discord.js modifie `everyone` dès que le salon change.
   const setting = (permission: bigint) =>

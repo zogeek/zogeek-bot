@@ -53,6 +53,7 @@ function setup(subcommand = '') {
     guild: {
       id: guildId,
       ownerId: 'proprio',
+      members: { me: null },
       roles: { everyone: {}, cache: new Map([[role.id, role]]) },
     },
     memberPermissions: new PermissionsBitField(PermissionsBitField.All),
@@ -140,6 +141,19 @@ describe('/lock', () => {
     await expect(
       lock.execute(interaction as unknown as ChatInputCommandInteraction<'cached'>),
     ).rejects.toThrow(UserError);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('/lock sans la permission des fils', () => {
+  // Discord refuse qu'un bot règle une permission qu'il n'a pas lui-même.
+  it('dit quelle permission manque au bot', async () => {
+    const { calls, interaction } = setup();
+    const permissions = new PermissionsBitField(['ManageRoles', 'SendMessages']);
+    Object.assign(interaction.guild, { members: { me: { permissions } } });
+    await expect(
+      lock.execute(interaction as unknown as ChatInputCommandInteraction<'cached'>),
+    ).rejects.toThrow('Envoyer des messages dans les fils');
     expect(calls).toEqual([]);
   });
 });

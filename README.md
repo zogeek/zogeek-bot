@@ -41,7 +41,7 @@ npm run dev
 
 Dans le [portail développeur Discord](https://discord.com/developers/applications), activer **Server Members Intent** et **Message Content Intent** (onglet _Bot_). Sans eux, le bot ne peut pas se connecter.
 
-Permissions à donner au bot : gérer le serveur, les rôles, les salons et les messages, bannir, expulser, exclure temporairement, voir les logs du serveur, voir les salons, se connecter, parler et déplacer des membres en vocal, envoyer des messages, intégrer des liens, joindre des fichiers, lire l'historique. Son rôle doit être placé au-dessus de ceux qu'il gère.
+Permissions à donner au bot : gérer le serveur, les rôles, les salons et les messages, bannir, expulser, exclure temporairement, voir les logs du serveur, voir les salons, se connecter, parler et déplacer des membres en vocal, envoyer des messages, y compris dans les fils, intégrer des liens, joindre des fichiers, lire l'historique. Son rôle doit être placé au-dessus de ceux qu'il gère.
 
 ### Premiers réglages
 
