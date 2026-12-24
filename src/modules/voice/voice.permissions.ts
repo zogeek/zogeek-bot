@@ -106,16 +106,35 @@ export function lockedOverwrites(
   return staffRoles.reduce((all, id) => grant(all, id, OverwriteType.Role, Connect), closed);
 }
 
-/** Rend aux rôles les permissions du salon de création, et garde celles des membres. */
+/**
+ * Rend aux rôles le seul droit d'entrer, celui du salon de création : `lockedOverwrites` n'a changé
+ * que lui. Le reste a pu être réglé par l'équipe, par exemple avec `/lock` : le propriétaire du
+ * salon ne doit pas pouvoir l'annuler.
+ */
 export function unlockedOverwrites(
   current: Overwrite[],
   hub: Overwrite[],
   allowed: bigint,
 ): Overwrite[] {
-  return [
-    ...copyOverwrites(hub, allowed).filter(({ type }) => type === OverwriteType.Role),
-    ...current.filter(({ type }) => type === OverwriteType.Member),
-  ];
+  const isRole = ({ type }: Overwrite) => type === OverwriteType.Role;
+  const origin = new Map(
+    copyOverwrites(hub, allowed).map((overwrite) => [overwrite.id, overwrite]),
+  );
+  const known = new Set(current.map(({ id }) => id));
+  const added = hub
+    .filter((overwrite) => isRole(overwrite) && !known.has(overwrite.id))
+    .map((overwrite) => ({ ...overwrite, allow: 0n, deny: 0n }));
+  return [...current, ...added]
+    .map((overwrite) => {
+      if (!isRole(overwrite)) return overwrite;
+      const { allow = 0n, deny = 0n } = origin.get(overwrite.id) ?? {};
+      return {
+        ...overwrite,
+        allow: (overwrite.allow & ~Connect) | (allow & Connect),
+        deny: (overwrite.deny & ~Connect) | (deny & Connect),
+      };
+    })
+    .filter((overwrite) => !isRole(overwrite) || (overwrite.allow | overwrite.deny) !== 0n);
 }
 
 export function staffRoles(guild: Guild): string[] {

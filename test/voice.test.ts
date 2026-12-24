@@ -33,7 +33,8 @@ import {
 import { claimVoice, openVoice, releaseVoice } from '../src/modules/voice/voice.service';
 import { race, snowflake } from './helpers';
 
-const { Administrator, Connect, ManageChannels, Speak, ViewChannel } = PermissionFlagsBits;
+const { Administrator, Connect, ManageChannels, SendMessages, Speak, ViewChannel } =
+  PermissionFlagsBits;
 const OLD = new Date(Date.now() - 3_600_000);
 const apiError = (code: RESTJSONErrorCodes) =>
   new DiscordAPIError({ code, message: 'refus' }, code, 400, 'PATCH', '', {});
@@ -220,6 +221,26 @@ describe('salons vocaux : permissions', () => {
     // Un salon privé ne doit pas devenir public en étant déverrouillé.
     const byId = (list: Overwrite[]) => [...list].sort((a, b) => a.id.localeCompare(b.id));
     expect(byId(unlockedOverwrites(locked, hub, allowed))).toEqual(byId(created));
+  });
+
+  it('garde au déverrouillage ce que l’équipe a changé dans le salon', () => {
+    const rights = allowed | Speak | SendMessages;
+    const open = [role('everyone', SendMessages, 0n), role('membre', ViewChannel | Connect, 0n)];
+    const created = initialOverwrites(open, { ownerId: 'proprio', botId: 'bot', allowed: rights });
+    // `/lock` de l'équipe, et un rôle rendu muet à la main.
+    const changed = [
+      ...created.filter(({ id }) => id !== 'everyone'),
+      role('everyone', 0n, SendMessages),
+      role('muet', 0n, Speak),
+    ];
+    const locked = lockedOverwrites(changed, 'everyone', ['modo']);
+    for (const before of [changed, locked]) {
+      const unlocked = unlockedOverwrites(before, open, rights);
+      expect(find(unlocked, 'everyone')).toEqual(role('everyone', 0n, SendMessages));
+      expect(find(unlocked, 'muet')).toEqual(role('muet', 0n, Speak));
+      expect(find(unlocked, 'membre')).toEqual(role('membre', ViewChannel | Connect, 0n));
+      expect(find(unlocked, 'modo')).toBeUndefined();
+    }
   });
 
   it('remplit le nom sans dépasser la limite de Discord', () => {
