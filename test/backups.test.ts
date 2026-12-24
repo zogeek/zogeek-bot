@@ -399,6 +399,73 @@ describe('sauvegardes', () => {
     );
   });
 
+  it("ne se fie pas à un rôle plus bas qui porte le nom d'un rôle supprimé", async () => {
+    const { SendMessages, BanMembers, ViewChannel } = PermissionFlagsBits;
+    /** Rôles du haut vers le bas : le bot, Admin (supprimé), Staff (refait à la main), Modo, Membre. */
+    const restore = async (staffPosition: number) => {
+      const { guild, roles, channels, ...calls } = fakeGuild();
+      roles.set('staff', role('staff', 'Staff', 3));
+      roles.set('admin', role('admin', 'Admin', 4));
+      roles.set('bot', role('bot', 'Bot', 5, true));
+      await createBackup(guild, 'admin');
+      const [backup] = await getBackups(guild.id);
+      const snapshot = await getSnapshot(guild.id, backup?.id ?? '');
+      const saved = snapshot.channels.find(({ id }) => id === 'txt');
+      if (!saved) throw new Error('Salon non sauvegardé');
+      saved.overwrites = [
+        { id: 'staff', type: OverwriteType.Role, allow: String(ViewChannel), deny: '0' },
+      ];
+      roles.delete('admin');
+      roles.delete('staff');
+      channels.delete('txt');
+      roles.set('refait', role('refait', 'Staff', staffPosition));
+      Object.assign(guild.members.me ?? {}, {
+        permissions: new PermissionsBitField([SendMessages, BanMembers, ViewChannel]),
+        roles: { highest: roles.get('bot') },
+      });
+      const { limited } = await restoreSnapshot(guild, snapshot);
+      const options = calls.createChannel.mock.calls[0]?.[0] as unknown as {
+        permissionOverwrites: { id: string; allow: bigint }[];
+      };
+      return {
+        limited,
+        order: calls.setPositions.mock.calls[0]?.[0].map(({ role }) => role),
+        access: options.permissionOverwrites,
+      };
+    };
+
+    const same = await restore(3);
+    expect(same.limited).toEqual([]);
+    expect(same.access).toEqual([expect.objectContaining({ id: 'refait', allow: ViewChannel })]);
+
+    // Sous Modo, qui peut se le donner : ni accès au salon, ni repère pour placer Admin.
+    const low = await restore(0.5);
+    expect(low.limited).toEqual(['Staff']);
+    expect(low.access).toEqual([expect.objectContaining({ id: 'refait', allow: 0n })]);
+    expect(low.order?.slice(-2)).toEqual(['modo', 'new-Admin']);
+  });
+
+  it('retient aussi les autres pouvoirs de modération tant que le rôle est mal placé', async () => {
+    const { SendMessages, MoveMembers, ViewAuditLog } = PermissionFlagsBits;
+    const { guild, roles, createRole, editRole } = fakeGuild();
+    roles.set('admin', role('admin', 'Admin', 2.5));
+    await createBackup(guild, 'admin');
+    const [backup] = await getBackups(guild.id);
+    const snapshot = await getSnapshot(guild.id, backup?.id ?? '');
+    for (const saved of snapshot.roles) {
+      saved.permissions = String(SendMessages | MoveMembers | ViewAuditLog);
+    }
+    roles.delete('admin');
+    roles.set('bot', role('bot', 'Bot', 1.5, true));
+    Object.assign(guild.members.me ?? {}, {
+      permissions: new PermissionsBitField([SendMessages, MoveMembers, ViewAuditLog]),
+      roles: { highest: roles.get('bot') },
+    });
+    expect((await restoreSnapshot(guild, snapshot)).limited).toEqual(['Admin']);
+    expect(createRole.mock.calls[0]?.[0].permissions).toBe(SendMessages);
+    expect(editRole).not.toHaveBeenCalled();
+  });
+
   it('continue quand un élément échoue', async () => {
     const { guild, channels, createChannel } = fakeGuild();
     await createBackup(guild, 'admin');
