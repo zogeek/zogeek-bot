@@ -31,6 +31,9 @@ Ne pas le refaire dans les commandes :
 - **Réglages par serveur** : `getGuildSettings` et `updateGuildConfig`. Ne pas écrire dans `GuildConfig` autrement, le cache serait faux.
 
 - **Rôle distribué par le bot** : `assertAssignableRole` quand un membre le choisit, `assertDistributable` ou `roleProblem` au moment de le donner (`src/lib/roles.ts`).
+- **Listes longues** : `paginate`, `pagedMessage` et `pageButton` (`src/lib/pagination.ts`). Déclarer le `pageButton` dans `components`, et trier avec un second critère unique pour qu'aucune ligne ne change de page.
+- **Commande de réglage** : répondre avec `settingsMessage` (`src/lib/settings.ts`), qui montre ce qui vient de changer puis l'état complet.
+- **Permission manquante, membre absent** : `missingPermissions` et `permissionNames` (noms français de Discord) dans `src/lib/permissions.ts`, `requireMember` dans `src/lib/members.ts`.
 - **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`.
 - **Sanction** : `sanctionWithNotice` (message privé) autour de `applySanction`.
 - **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules. Avant d'y recopier le contenu d'un salon, vérifier `wouldExpose` : le journal peut être visible par tous.
@@ -39,6 +42,9 @@ Ne pas le refaire dans les commandes :
 
 - Noms de commandes, sous-commandes et options en anglais, descriptions en français.
 - Textes affichés en français, en tutoyant l'utilisateur, avec un emoji en tête.
+- Un refus dit ce qui bloque, puis quoi faire : « Ta banque est pleine. Retire des coins avec `/withdraw`. » Une liste vide dit comment la remplir. Une commande citée entre accents graves doit exister (vérifié par `test/design.test.ts`).
+- Couleurs : `Colors` donne le sens de chacune. Confirmation courte en texte simple ; liste, profil ou réglages dans un embed. Une information par ligne, sans `|` : l'écran d'un téléphone est étroit.
+- Nombres et accords : `formatNumber`, `plural` et `truncate` dans `src/lib/format.ts`, jamais « message(s) ».
 - `flags: MessageFlags.Ephemeral` pour une réponse privée (`ephemeral: true` est déprécié).
 - Discord exige une réponse sous 3 secondes : `deferReply()` puis `editReply()` pour tout traitement long.
 - Journaliser avec `logger`, pas `console`.
