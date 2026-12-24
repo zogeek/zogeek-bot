@@ -19,6 +19,7 @@ import { Registry } from '../src/core/registry';
 import { Scheduler } from '../src/core/scheduler';
 import { prisma } from '../src/database/client';
 import type { AnnouncementRepeat } from '../src/generated/prisma/client';
+import { sendProblem } from '../src/lib/channels';
 import { announcementsModule } from '../src/modules/announcements';
 import {
   MAX_ANNOUNCEMENTS,
@@ -345,7 +346,7 @@ describe('changement de date', () => {
 describe('/announce', () => {
   interface Reply {
     content?: string;
-    embeds?: { data: { description?: string; footer?: { text: string } } }[];
+    embeds?: { data: { description?: string; footer?: { text: string }; fields?: unknown } }[];
     components?: { toJSON(): { components: { custom_id: string }[] } }[];
   }
   const registry = new Registry([announcementsModule]);
@@ -457,6 +458,62 @@ describe('/announce', () => {
     await expect(run('create', { time })).rejects.toThrow('Tu ne peux pas écrire');
     expect((await submit(modal, 'Coucou'))?.content).toContain('Tu ne peux pas écrire');
     expect(await rows()).toEqual([]);
+  });
+
+  it('montre un aperçu, et signale une mention qui ne notifiera personne', async () => {
+    const { guild, run, submit, addRole, rows } = commands();
+    const role = addRole(0n, true);
+    const send = async (text: string, values: Record<string, string> = {}) =>
+      submit((await run('create', { time: '18h', ...values })).modal, text);
+
+    const plain = await send('# Live\nce soir');
+    expect(plain?.embeds?.[0]?.data.description).toBe('# Live\nce soir');
+    expect(plain?.content).not.toContain('⚠️');
+    for (const text of ['Salut @everyone', 'Salut @rôle', `Salut <@&${role}>`, 'Salut <@12>'])
+      expect((await send(text))?.content).toContain('ne notifie personne');
+    // Le rôle choisi est notifié : le citer aussi dans le texte n'est pas une erreur.
+    const chosen = await send(`Salut <@&${role}> et @rôle`, { role });
+    expect(chosen?.content).not.toContain('⚠️');
+    expect(chosen?.embeds?.[0]?.data.description).toMatch(new RegExp(`^<@&${role}>\nSalut`));
+
+    const [row] = await rows();
+    await prisma.announcement.update({ where: { id: row?.id }, data: { nextRunAt: null } });
+    const stopped = await submit(`announcements:edit:${row?.id}:1`, 'Corrigé');
+    expect(stopped?.content).toContain('/announce schedule');
+    expect(guild.id).toBe(row?.guildId);
+  });
+
+  it('affiche la liste même quand toutes les publications échouent', async () => {
+    const { guild, receive, run, create, channelId, addRole } = commands();
+    const role = addRole(0n);
+    for (let i = 0; i < 5; i++)
+      await create('MONTHLY', { roleId: role, content: 'é'.repeat(1900) });
+    const everyone = {
+      id: guild.id,
+      type: 0,
+      allow: '0',
+      deny: String(ViewChannel | SendMessages),
+    };
+    receive('ChannelUpdate', {
+      ...{ id: channelId, guild_id: guild.id, type: ChannelType.GuildText },
+      permission_overwrites: [everyone],
+    });
+    const channel = guild.channels.cache.get(channelId);
+    const problem = channel ? sendProblem(channel) : null;
+    expect(problem).toContain('Voir les salons');
+    const where = { guildId: guild.id };
+    const list = async () => (await run('list')).reply?.embeds?.[0]?.data;
+
+    // La même raison que maintenant n'est expliquée qu'une fois.
+    await prisma.announcement.updateMany({ where, data: { problem } });
+    const same = await list();
+    expect(same?.fields).toMatchObject([{ name: '⚠️ Salons fermés', value: problem }]);
+    expect(same?.description).not.toContain('Un administrateur');
+    // Une ancienne raison, différente, reste affichée.
+    await prisma.announcement.updateMany({ where, data: { problem: `${problem} Avant.` } });
+    const other = await list();
+    expect(other?.description).toContain('Un administrateur');
+    expect(other?.description?.length).toBeLessThanOrEqual(4096);
   });
 
   it('prévient si le bot lui-même ne peut pas notifier le rôle', async () => {

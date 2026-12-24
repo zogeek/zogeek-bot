@@ -1,5 +1,6 @@
 import {
   ActionRowBuilder,
+  EmbedBuilder,
   MessageFlags,
   ModalBuilder,
   PermissionFlagsBits,
@@ -17,9 +18,11 @@ import { UserError } from '../../core/errors';
 import type { Component } from '../../core/module';
 import { AnnouncementRepeat, type Announcement } from '../../generated/prisma/client';
 import { fetchChannel } from '../../lib/channels';
+import { Colors } from '../../lib/colors';
 import { keepDraft } from '../../lib/draft';
+import { formatDateTime } from '../../lib/format';
 import { createAnnouncement, getAnnouncement, updateContent } from './announcement.service';
-import { assertCanAnnounce } from './mention';
+import { announcementMessage, assertCanAnnounce, silentMentions } from './mention';
 import { ANNOUNCEMENTS_MODULE } from './publish';
 import { REPEATS } from './schedule';
 
@@ -53,7 +56,8 @@ export function createForm(options: {
   const seconds = runAt.getTime() / 1000;
   return form(
     customId(ANNOUNCEMENTS_MODULE, 'create', channelId, repeat, seconds, roleId ?? ''),
-    'Nouvelle annonce',
+    // Une date mal comprise se voit avant d'écrire le texte.
+    `Annonce du ${formatDateTime(runAt)}`,
   );
 }
 
@@ -62,7 +66,9 @@ export const editForm = ({ id, version, content }: Announcement) =>
 
 /** « dans #général, le lundi 4 janvier 2027 18:00. Répétition : toutes les semaines. » */
 export function summary({ channelId, nextRunAt, repeat }: Announcement): string {
-  if (!nextRunAt) return `dans <#${channelId}>, sans date prévue.`;
+  if (!nextRunAt) {
+    return `dans <#${channelId}>, mais arrêtée. Redonne-lui une date avec \`/announce schedule\`.`;
+  }
   return (
     `dans <#${channelId}>, ${time(nextRunAt, TimestampStyles.LongDateTime)}.` +
     (repeat === 'ONCE' ? '' : ` Répétition : ${REPEATS[repeat].toLowerCase()}.`)
@@ -102,7 +108,16 @@ async function submit(
     assertAnnouncer(interaction.member);
     const row = await save(content);
     await interaction.editReply({
-      content: `✅ Annonce enregistrée ${summary(row)}\nRetrouve-la avec \`/announce list\`.`,
+      content:
+        `✅ Annonce enregistrée ${summary(row)}\nRetrouve-la avec \`/announce list\`.` +
+        silentMentions(interaction.guild, row),
+      // Une fois publiée, une erreur de mise en forme serait vue par tout le monde.
+      embeds: [
+        new EmbedBuilder()
+          .setColor(Colors.primary)
+          .setTitle('👀 Aperçu')
+          .setDescription(announcementMessage(row.guildId, row.roleId, row.content).content),
+      ],
       allowedMentions: { parse: [] },
     });
   });
