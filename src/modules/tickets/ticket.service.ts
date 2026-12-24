@@ -1,5 +1,4 @@
 import { UserError } from '../../core/errors';
-import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
 import { discordTransaction, prisma } from '../../database/client';
 import type { Prisma, Ticket } from '../../generated/prisma/client';
@@ -53,15 +52,14 @@ export async function openTicket(
   },
 ): Promise<Ticket> {
   const { guildId, ownerId, subject, createChannel } = options;
-  // Crée la ligne GuildConfig au besoin : elle sert de verrou ci-dessous.
-  await getGuildSettings(guildId);
   let channel: Awaited<ReturnType<typeof createChannel>> | undefined;
 
   try {
     return await discordTransaction(async (tx) => {
       // Une ouverture à la fois par serveur : numéros uniques et pas de double ticket.
-      await tx.$queryRaw`
-        SELECT "id" FROM "GuildConfig" WHERE "guildId" = ${guildId} FOR UPDATE`;
+      // Pas en bloquant GuildConfig : l'équipe ne pourrait plus rien régler en attendant Discord.
+      const lock = `ticket:${guildId}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))`;
 
       await assertCanOpen(options, tx);
       // Salon supprimé pendant que le bot était éteint.
