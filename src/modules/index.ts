@@ -1,5 +1,6 @@
 import type { BotModule } from '../core/module';
 import { adminModule } from './admin';
+import { announcementsModule } from './announcements';
 import { backupsModule } from './backups';
 import { birthdaysModule } from './birthdays';
 import { economyModule } from './economy';
@@ -30,6 +31,7 @@ export const modules: BotModule[] = [
   voiceModule,
   welcomeModule,
   birthdaysModule,
+  announcementsModule,
   rolesModule,
   moderationModule,
   securityModule,
