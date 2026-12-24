@@ -319,6 +319,7 @@ describe('compteurs : mise à jour', () => {
     await refreshCounters(real);
     await setModuleEnabled(guildId, COUNTERS_MODULE, true);
     guild.available = false;
+    await refreshCounters(real);
     channels.clear();
     await refreshCounters(real);
     expect(channel.setName).not.toHaveBeenCalled();
