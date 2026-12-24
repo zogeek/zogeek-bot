@@ -6,6 +6,7 @@ import {
   PermissionsBitField,
   type Client,
   type Guild,
+  type GuildBasedChannel,
   type GuildMember,
   type PartialGuildMember,
   type Role,
@@ -15,6 +16,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { UserError } from '../src/core/errors';
 import { updateGuildConfig } from '../src/core/guild-settings';
 import { Registry } from '../src/core/registry';
+import { assertCanSend } from '../src/lib/channels';
 import { assertAssignableRole, roleProblem } from '../src/lib/roles';
 import { giveRewards, setReward } from '../src/modules/levels/reward.service';
 import { logsModule } from '../src/modules/logs';
@@ -226,5 +228,22 @@ describe('rappels', () => {
     );
     expect(send).toHaveBeenCalledOnce();
     await expect(run(new Error('réseau'))).rejects.toThrow('réseau');
+  });
+});
+
+describe('assertCanSend', () => {
+  const channel = (thread: boolean, permission: bigint) =>
+    ({
+      guild: { members: { me: {} } },
+      isThread: () => thread,
+      permissionsFor: () => new PermissionsBitField([PermissionFlagsBits.ViewChannel, permission]),
+    }) as unknown as GuildBasedChannel;
+
+  it('vérifie la permission propre aux fils', () => {
+    const { SendMessages, SendMessagesInThreads } = PermissionFlagsBits;
+    expect(() => assertCanSend(channel(false, SendMessages))).not.toThrow();
+    expect(() => assertCanSend(channel(false, SendMessagesInThreads))).toThrow(UserError);
+    expect(() => assertCanSend(channel(true, SendMessagesInThreads))).not.toThrow();
+    expect(() => assertCanSend(channel(true, SendMessages))).toThrow(UserError);
   });
 });

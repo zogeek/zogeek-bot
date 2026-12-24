@@ -8,7 +8,10 @@ export function assertCanSend(
   extra: PermissionResolvable[] = [],
 ): void {
   const me = channel.guild.members.me;
-  const needed = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, ...extra];
+  const send = channel.isThread()
+    ? PermissionFlagsBits.SendMessagesInThreads
+    : PermissionFlagsBits.SendMessages;
+  const needed = [PermissionFlagsBits.ViewChannel, send, ...extra];
   if (me && !channel.permissionsFor(me).has(needed)) {
     throw new UserError(`Je ne peux pas écrire dans ${channel}. Vérifie mes permissions.`);
   }
