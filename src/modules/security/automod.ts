@@ -3,11 +3,13 @@ import {
   AutoModerationRuleEventType,
   AutoModerationRuleKeywordPresetType,
   AutoModerationRuleTriggerType,
+  escapeMarkdown,
   type AutoModerationRuleCreateOptions,
   type Guild,
 } from 'discord.js';
 
 import { UserError } from '../../core/errors';
+import { plural, truncate } from '../../lib/format';
 
 /** Liens d'invitation, dans une écriture commune à Discord et à JavaScript. */
 export const INVITE_PATTERN = '(discord\\.gg|discord(app)?\\.com/invite)/[a-z0-9-]+';
@@ -130,9 +132,13 @@ export function parseWords(text: string): string[] {
   const words = [...new Set(text.split(',').map((word) => word.trim().toLowerCase()))].filter(
     Boolean,
   );
-  if (words.some((word) => word.length > 60)) {
+  // Il manque souvent une virgule : dire où, la liste peut compter des centaines de mots.
+  const tooLong = words.filter((word) => word.length > 60);
+  const [first] = tooLong;
+  if (first) {
+    const others = tooLong.length > 1 ? `, comme ${plural(tooLong.length - 1, 'autre')}` : '';
     throw new UserError(
-      'Un mot interdit fait plus de 60 caractères. Sépare les mots par des virgules.',
+      `Ce passage dépasse 60 caractères${others} : ||${escapeMarkdown(truncate(first, 60))}||. Vérifie qu'une virgule sépare chaque mot.`,
     );
   }
   return words.slice(0, 1000);

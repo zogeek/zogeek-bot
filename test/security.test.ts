@@ -181,6 +181,8 @@ describe('AutoMod', () => {
   it('nettoie la liste des mots', () => {
     expect(parseWords(' Un, deux ,,un')).toEqual(['un', 'deux']);
     expect(parseWords('')).toEqual([]);
-    expect(() => parseWords('x'.repeat(61))).toThrow(UserError);
+    expect(() => parseWords(`court, ${'x'.repeat(61)}, ${'y'.repeat(70)}`)).toThrow(
+      /comme 1 autre : \|\|x+…\|\|/,
+    );
   });
 });

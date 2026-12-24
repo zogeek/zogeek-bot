@@ -5,6 +5,7 @@ import {
   PermissionFlagsBits,
   PermissionsBitField,
   RESTJSONErrorCodes,
+  type APIEmbed,
   type ChatInputCommandInteraction,
   type Client,
   type Message,
@@ -375,6 +376,26 @@ describe('/sticky', () => {
     const { reply } = await run('list');
     expect(reply).not.toContain('secret');
     expect(reply).toContain('que tu ne vois pas');
+  });
+
+  it('affiche toute la liste même si le bot a perdu l’accès à chaque salon', async () => {
+    const { guildId, channels, channel, botPermissions, run } = fakeServer();
+    const ids = Array.from({ length: MAX_STICKIES }, () => snowflake());
+    for (const id of ids) channels.set(id, { ...channel, id, toString: () => `<#${id}>` });
+    await prisma.stickyMessage.createMany({
+      data: ids.map((channelId) => ({
+        ...{ guildId, channelId, content: 'é'.repeat(1500) },
+        ...{ createdBy: snowflake(), messageId: snowflake() },
+      })),
+    });
+    botPermissions.mockReturnValue(new PermissionsBitField());
+    const { embeds } = JSON.parse((await run('list')).reply) as { embeds: APIEmbed[] };
+    const { description = '', fields = [] } = embeds[0] ?? {};
+    for (const id of ids) expect(description).toContain(`⚠️ <#${id}>`);
+    expect(description.length).toBeLessThanOrEqual(4096);
+    expect(fields[0]?.value).toContain('Intégrer des liens');
+    expect(fields[0]?.value).toContain('et 17 autres');
+    expect(fields[0]?.value.length).toBeLessThanOrEqual(1024);
   });
 
   it('oublie les salons disparus, sauf pendant une panne de Discord', async () => {

@@ -35,6 +35,7 @@ Ne pas le refaire dans les commandes :
 - **Rôle donné pour une durée** : `giveTempRole` (`src/modules/roles/temp-role.service.ts`), qui gère la fin, le départ du membre et le retrait à la main.
 - **Plusieurs rôles à un membre** : `roles.add(role)` un par un. Avec une liste, discord.js renvoie tous les rôles depuis son cache et annule un changement fait au même moment.
 - **Listes longues** : `paginate`, `pagedMessage` et `pageButton` (`src/lib/pagination.ts`). Déclarer le `pageButton` dans `components`, et trier avec un second critère unique pour qu'aucune ligne ne change de page.
+- **Raisons sous une liste** : `problemFields` (`src/lib/settings.ts`) explique chaque blocage une seule fois. Répété à chaque ligne, il ferait dépasser la limite de Discord.
 - **Commande de réglage** : répondre avec `settingsMessage` (`src/lib/settings.ts`), qui montre ce qui vient de changer puis l'état complet. Une liste va dans `description` : un champ est limité à 1024 caractères. Afficher un salon ou un rôle enregistré avec `channelSetting` et `roleSetting`, qui signalent celui qui a été supprimé ou que le bot ne peut plus utiliser.
 - **Texte à variables** (`{membre}`) : `fillVariables`, et `variableWarning` au moment du réglage (`src/lib/template.ts`).
 - **Liste proposée pendant la frappe** : chercher avec `matches` (`src/lib/search.ts`), qui ignore les accents. Deux choix différents ne doivent pas avoir le même nom : ajouter une date, un prix ou une quantité. Pour une option « numéro » : `numberChoices`.
@@ -57,7 +58,8 @@ Ne pas le refaire dans les commandes :
 - **Annonce programmée** : `createdBy` est le dernier membre qui l'a réglée. Toute modification le met à jour : s'il est banni, l'annonce s'arrête.
 - **Module désactivé** : `disabledNote` dans le `BotModule` dit à l'équipe ce qui continue ou se bloque quand elle le coupe avec `/modules disable`.
 - **Message d'un membre recopié ailleurs** : `messageText` et `messageFiles` (`src/lib/message-content.ts`), jamais `message.content` seul : il est vide pour un message transféré, un sondage ou un sticker.
-- **Long texte écrit par un membre** : `keepDraft` (`src/lib/draft.ts`) lui rend son texte en cas de refus. Lui passer `cooldownSeconds` si la commande en a un : le délai court déjà. Sans `deferReply` : `draftMessage`.
+- **Refus après un long texte** : le répartiteur rend tout seul au membre les textes d'un formulaire et les options d'au moins 40 caractères (`typedText`, `src/lib/draft.ts`), même si l'anti-spam ou une panne arrête la commande. Une réponse publique (`deferReply` sans `Ephemeral`) ne les rend pas : vérifier avant d'y répondre.
+- **Refus avec un délai à annoncer, ou texte court à rendre** : `keepDraft` (`src/lib/draft.ts`), en lui passant `cooldownSeconds` si la commande en a un : le délai court déjà. Sans `deferReply` : `draftMessage`.
 - **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules. Avant d'y recopier le contenu d'un salon, vérifier `wouldExpose` (`auditWouldExpose` pour une action d'audit) : le journal peut être visible par tous.
 
 ## Conventions

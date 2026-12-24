@@ -1,10 +1,16 @@
+import { randomUUID } from 'node:crypto';
+
 import {
+  ApplicationCommandOptionType,
   ApplicationCommandType,
+  Collection,
+  ComponentType,
   ContextMenuCommandBuilder,
   DiscordAPIError,
   HTTPError,
   MessageFlags,
   SlashCommandBuilder,
+  type EmbedBuilder,
   type Interaction,
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
@@ -42,7 +48,7 @@ const makeCommand = (execute: Command['execute'], extra: Partial<Command> = {}):
 
 /** Imite juste assez une interaction Discord pour le répartiteur. */
 function fakeInteraction(
-  kind: 'command' | 'button' | 'messageAction',
+  kind: 'command' | 'button' | 'messageAction' | 'modal',
   overrides: Record<string, unknown> = {},
 ) {
   const fake = {
@@ -60,7 +66,8 @@ function fakeInteraction(
     isMessageContextMenuCommand: () => kind === 'messageAction',
     isButton: () => kind === 'button',
     isAnySelectMenu: () => false,
-    isModalSubmit: () => false,
+    isModalSubmit: () => kind === 'modal',
+    options: { data: [] as unknown[] },
     reply: vi.fn(() => Promise.resolve()),
     editReply: vi.fn(() => Promise.resolve()),
     followUp: vi.fn(() => Promise.resolve()),
@@ -147,6 +154,8 @@ describe('interactions', () => {
     expect(await shown(refusal(50013, 403))).toContain('mon rôle est trop bas');
     expect(await shown(refusal(10003, 404))).toContain('ne trouve plus le salon');
     expect(await shown(refusal(30013, 400))).toContain('nombre maximum de salons');
+    expect(await shown(refusal(60003, 401))).toContain('deux facteurs');
+    expect(await shown(refusal(30035, 400))).toContain('maximum de bannissements');
     expect(await shown(refusal(0, 503))).toContain('Discord a un problème');
     expect(await shown(new HTTPError(502, 'Bad Gateway', 'POST', '', {}))).toContain(
       'Discord a un problème',
@@ -219,6 +228,70 @@ describe('interactions', () => {
     await handler(user.interaction);
     await handler(user.interaction);
     expect(execute).toHaveBeenCalledOnce();
+  });
+});
+
+describe('texte rendu après un refus', () => {
+  const { String: Text, Subcommand } = ApplicationCommandOptionType;
+  const long = 'Bienvenue {membre} ! Lis les règles, puis choisis tes rôles.';
+  const message = { name: 'text', type: Text, value: long };
+  /** Texte rendu, ou `undefined`. */
+  const returned = (mock: { mock: { calls: unknown[][] } }) => {
+    const [reply] = mock.mock.calls.at(-1) as [{ embeds?: EmbedBuilder[] }];
+    return reply.embeds?.[0]?.data.description;
+  };
+
+  it('rend la longue option d’une sous-commande, sans les choix de liste', async () => {
+    const command = makeCommand(() => Promise.reject(new UserError('Salon fermé')));
+    const id = { name: 'item', type: Text, value: randomUUID() };
+    const data = [{ name: 'message', type: Subcommand, options: [id, message] }];
+    const { fake, interaction } = fakeInteraction('command', { options: { data } });
+    await handle(makeModule({ commands: [command] }), interaction);
+    expect(returned(fake.reply)).toBe(long);
+
+    const short = fakeInteraction('command', { options: { data: [id] } });
+    await handle(makeModule({ commands: [command] }), short.interaction);
+    expect(returned(short.fake.reply)).toBeUndefined();
+  });
+
+  it('le rend aussi quand l’anti-spam arrête la commande', async () => {
+    const command = makeCommand(() => Promise.resolve(), { cooldownSeconds: 60 });
+    const handler = createInteractionHandler(new Registry([makeModule({ commands: [command] })]));
+    const { fake, interaction } = fakeInteraction('command', { options: { data: [message] } });
+    await handler(interaction);
+    expect(fake.reply).not.toHaveBeenCalled();
+    await handler(interaction);
+    expect(returned(fake.reply)).toBe(long);
+  });
+
+  it('rend un formulaire si le module est désactivé ou si Discord est en panne', async () => {
+    const fields = new Collection<string, unknown>([
+      ['name', { type: ComponentType.TextInput, value: 'Règles' }],
+      ['vide', { type: ComponentType.TextInput, value: '' }],
+      ['content', { type: ComponentType.TextInput, value: 'é'.repeat(4000) }],
+    ]);
+    const form = { customId: 'demo:create', fields: { fields } };
+    const execute = () => Promise.reject(new HTTPError(503, 'Panne', 'POST', '', {}));
+    const module = makeModule({ components: [{ kind: 'modal', id: 'create', execute }] });
+    const down = fakeInteraction('modal', { ...form, deferred: true, ephemeral: true });
+    await handle(module, down.interaction);
+    expect(returned(down.fake.editReply)).toBe(`Règles\n\n${'é'.repeat(4000)}`);
+
+    const off = fakeInteraction('modal', form);
+    await setModuleEnabled(off.fake.guildId, 'demo', false);
+    await handle(module, off.interaction);
+    expect(returned(off.fake.reply)).toContain('Règles');
+  });
+
+  it('ne le montre pas à tous, ni après une réponse déjà donnée', async () => {
+    const command = makeCommand(() => Promise.reject(new UserError('Refusé')));
+    const options = { data: [message] };
+    const open = fakeInteraction('command', { options, deferred: true, ephemeral: false });
+    await handle(makeModule({ commands: [command] }), open.interaction);
+    expect(returned(open.fake.editReply)).toBeUndefined();
+    const done = fakeInteraction('command', { options, replied: true, ephemeral: true });
+    await handle(makeModule({ commands: [command] }), done.interaction);
+    expect(returned(done.fake.followUp)).toBeUndefined();
   });
 });
 

@@ -5,7 +5,6 @@ import {
   SlashCommandBuilder,
   TimestampStyles,
   time,
-  userMention,
   type Guild,
   type SlashCommandChannelOption,
   type SlashCommandStringOption,
@@ -17,9 +16,10 @@ import { type AnnouncementRepeat, type Announcement } from '../../../generated/p
 import { sendProblem } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
 import { formatDelay, noMaskedLinks, truncate } from '../../../lib/format';
+import { memberLabels } from '../../../lib/members';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { matches } from '../../../lib/search';
-import { channelSetting } from '../../../lib/settings';
+import { channelSetting, problemFields } from '../../../lib/settings';
 import {
   MAX_ANNOUNCEMENTS,
   deleteAnnouncement,
@@ -67,7 +67,7 @@ const repeatOption = (option: SlashCommandStringOption) =>
     .setDescription('Répétition, à partir de ce jour')
     .addChoices(Object.entries(REPEATS).map(([value, name]) => ({ name, value })));
 
-function describe(guild: Guild, row: Announcement): string {
+function describe(guild: Guild, row: Announcement, label: (userId: string) => string): string {
   const { channelId, roleId, nextRunAt, repeat, problem, createdBy, content } = row;
   const channel = guild.channels.cache.get(channelId);
   const closed = channel ? sendProblem(channel) : null;
@@ -84,7 +84,7 @@ function describe(guild: Guild, row: Announcement): string {
     // Un salon fermé est expliqué une seule fois, sous la liste.
     problem &&
       `⚠️ Dernière publication manquée${problem === closed ? '.' : ` : ${truncate(problem, 300)}`}`,
-    `👤 ${userMention(createdBy)}`,
+    `👤 ${label(createdBy)}`,
     `> ${noMaskedLinks(truncate(content.replace(/\s+/g, ' '), 150))}`,
   ]
     .filter(Boolean)
@@ -93,19 +93,20 @@ function describe(guild: Guild, row: Announcement): string {
 
 async function listPage(guild: Guild, viewerId: string, page: number) {
   const { total, pages, rows } = await listAnnouncements(guild.id, PAGE_SIZE, page);
+  const label = await memberLabels(
+    guild,
+    rows.map(({ createdBy }) => createdBy),
+  );
+  const channels = new Set(rows.map(({ channelId }) => guild.channels.cache.get(channelId)));
+  const problems = [...channels].flatMap((channel) => (channel && sendProblem(channel)) ?? []);
   const embed = new EmbedBuilder()
     .setColor(Colors.primary)
     .setTitle('📣 Annonces programmées')
     .setDescription(
-      rows.map((row) => describe(guild, row)).join('\n\n') ||
+      rows.map((row) => describe(guild, row, label)).join('\n\n') ||
         'Aucune pour le moment. Prépares-en une avec `/announce create`.',
-    );
-  const channels = new Set(rows.map(({ channelId }) => guild.channels.cache.get(channelId)));
-  const problems = [...channels].map((channel) => channel && sendProblem(channel)).filter(Boolean);
-  // Trois suffisent pour commencer, et tiennent dans un champ.
-  if (problems.length > 0) {
-    embed.addFields({ name: '⚠️ Salons fermés', value: problems.slice(0, 3).join('\n') });
-  }
+    )
+    .addFields(problemFields('⚠️ Salons fermés', problems));
   return pagedMessage(
     embed,
     pages,

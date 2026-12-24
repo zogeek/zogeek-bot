@@ -16,6 +16,7 @@ import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { formatDateTime, plural, truncate } from '../../../lib/format';
+import { memberLabels } from '../../../lib/members';
 import { matches } from '../../../lib/search';
 import { createBackup, deleteBackup, getBackups, getSnapshot } from '../backup.service';
 import { assertCanRestoreAccess, findMissing } from '../snapshot';
@@ -65,9 +66,14 @@ export const backup: Command = {
       return;
     }
     if (subcommand === 'list') {
-      const lines = (await getBackups(guildId)).map(
+      const backups = await getBackups(guildId);
+      const label = await memberLabels(
+        guild,
+        backups.flatMap(({ createdBy }) => createdBy ?? []),
+      );
+      const lines = backups.map(
         ({ createdAt, automatic, createdBy }) =>
-          `${time(createdAt, TimestampStyles.ShortDateTime)} · ${automatic ? '🤖 automatique' : `👤 <@${createdBy}>`}`,
+          `${time(createdAt, TimestampStyles.ShortDateTime)} · ${automatic || !createdBy ? '🤖 automatique' : `👤 ${label(createdBy)}`}`,
       );
       const embed = new EmbedBuilder()
         .setColor(Colors.primary)
