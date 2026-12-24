@@ -40,6 +40,8 @@ Ne pas le refaire dans les commandes :
 - **Texte à variables** (`{membre}`) : `fillVariables`, et `variableWarning` au moment du réglage (`src/lib/template.ts`).
 - **Liste proposée pendant la frappe** : chercher avec `matches` (`src/lib/search.ts`), qui ignore les accents. Deux choix différents ne doivent pas avoir le même nom : ajouter une date, un prix ou une quantité. Pour une option « numéro » : `numberChoices`.
 - **Commande qui agit sur tout le serveur** : si sa permission peut se donner dans un seul salon (« Gérer les messages », les rôles ou les salons), commencer par `assertServerWide` (`src/lib/permissions.ts`).
+- **Salons créés dans une catégorie** : `categoryWithRoom` ignore une catégorie pleine ; passer `fullCategoryProblem` à `channelSetting` pour le dire à l'équipe (`src/lib/channels.ts`).
+- **Bouton envoyé dans un salon** : la réponse de la commande signale ce qui l'empêche déjà de marcher (`ticketProblem`, `missingChannel`). Sinon, c'est le premier membre qui clique qui le découvre.
 - **Permission manquante, membre absent** : `missingPermissions` et `permissionNames` (noms français de Discord) dans `src/lib/permissions.ts`, `requireMember` dans `src/lib/members.ts`.
 - **Permissions réglées dans un salon** : Discord refuse à un bot de régler une permission qu'il n'a pas lui-même sur le serveur. Le vérifier avant, et le dire (`ticketProblem`, `hubProblem`).
 - **Date ou heure choisie par un membre** : `parisInstant` et `parisParts` (`src/lib/paris-time.ts`), changement d'heure compris. Enregistrer aussi l'heure voulue pour une répétition : ajouter 24 h la décalerait.

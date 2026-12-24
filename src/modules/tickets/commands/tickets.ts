@@ -13,7 +13,7 @@ import { customId } from '../../../core/custom-id';
 import { UserError } from '../../../core/errors';
 import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
-import { assertCanSend } from '../../../lib/channels';
+import { assertCanSend, fullCategoryProblem } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
 import { channelSetting, roleSetting, settingsMessage } from '../../../lib/settings';
 import { canNotify, ticketProblem } from '../ticket.channel';
@@ -73,13 +73,16 @@ export const tickets: Command = {
         .setLabel('Ouvrir un ticket')
         .setEmoji('🎫')
         .setStyle(ButtonStyle.Primary);
+      const problem = ticketProblem(guild);
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await channel.send({
         embeds: [embed],
         components: [new ActionRowBuilder<ButtonBuilder>().addComponents(open)],
       });
       await interaction.editReply(
-        '✅ Panneau envoyé. Choisis qui répond aux tickets avec `/tickets settings`.',
+        '✅ Panneau envoyé. Choisis qui répond aux tickets avec `/tickets settings`.' +
+          // Sinon, le premier membre qui clique découvrirait la panne.
+          (problem ? `\n⚠️ Son bouton ne marchera pas encore. ${problem}` : ''),
       );
       return;
     }
@@ -117,7 +120,7 @@ export const tickets: Command = {
           },
           {
             name: '📁 Catégorie des nouveaux tickets',
-            value: channelSetting(guild, config.ticketCategory, 'Aucune'),
+            value: channelSetting(guild, config.ticketCategory, 'Aucune', fullCategoryProblem),
           },
         ],
         {

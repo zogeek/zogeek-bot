@@ -9,6 +9,7 @@ import {
 import { UserError } from '../../../core/errors';
 import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
+import { fullCategoryProblem } from '../../../lib/channels';
 import { channelSetting, settingsMessage } from '../../../lib/settings';
 import { variableWarning } from '../../../lib/template';
 import { DEFAULT_NAME, isMuted } from '../voice.channel';
@@ -82,7 +83,10 @@ export const voicehub: Command = {
               guild,
               config.voiceHub,
               'Aucun, la fonction est arrêtée. Choisis-le avec `/voicehub set`.',
-              (channel) => (channel.type === ChannelType.GuildVoice ? hubProblem(channel) : null),
+              (channel) =>
+                channel.type === ChannelType.GuildVoice
+                  ? (hubProblem(channel) ?? fullCategoryProblem(channel.parent))
+                  : null,
             ),
           },
           { name: '✏️ Nom des salons créés', value: inlineCode(config.voiceName ?? DEFAULT_NAME) },
