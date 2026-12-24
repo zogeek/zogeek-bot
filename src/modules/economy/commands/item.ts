@@ -96,9 +96,12 @@ export const item: Command = {
       content: `✅ ${itemLabel(saved)} est en vente. Voici ce que les membres verront dans \`/shop\`.`,
       // Une option oubliée efface le texte ou le rôle d'avant : le montrer tout de suite.
       embeds: [
-        new EmbedBuilder().setColor(Colors.primary).setDescription(describeItem(saved)).setFooter({
-          text: "Pour changer l'objet, relance /item set avec toutes ses options : celles que tu oublies sont effacées.",
-        }),
+        new EmbedBuilder()
+          .setColor(Colors.primary)
+          .setDescription(describeItem(saved, interaction.guild))
+          .setFooter({
+            text: "Pour changer l'objet, relance /item set avec toutes ses options : celles que tu oublies sont effacées.",
+          }),
       ],
       flags: MessageFlags.Ephemeral,
     });

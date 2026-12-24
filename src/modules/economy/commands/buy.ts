@@ -4,6 +4,7 @@ import type { Command } from '../../../core/module';
 import { formatCoins } from '../../../lib/format';
 import { itemLabel, respondWithItems } from '../item-choices';
 import { buyItem, getShop } from '../shop.service';
+import { walletAfter } from '../wallet';
 
 export const buy: Command = {
   data: new SlashCommandBuilder()
@@ -34,7 +35,7 @@ export const buy: Command = {
     );
     const next = item.roleId ? 'Utilise-le avec `/use`.' : 'Retrouve-le dans `/inventory`.';
     await interaction.reply(
-      `🛒 Tu as acheté ${quantity} × ${itemLabel(item)} pour **${formatCoins(total)}** !\n${next}`,
+      `🛒 Tu as acheté ${quantity} × ${itemLabel(item)} pour **${formatCoins(total)}** !\n${await walletAfter(interaction.user.id, interaction.guildId)}\n${next}`,
     );
   },
 

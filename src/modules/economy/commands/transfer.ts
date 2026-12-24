@@ -5,6 +5,7 @@ import type { Command } from '../../../core/module';
 import { formatCoins } from '../../../lib/format';
 import { requireMember } from '../../../lib/members';
 import { MAX_AMOUNT, transferCoins } from '../economy.service';
+import { walletAfter } from '../wallet';
 
 export const transfer: Command = {
   data: new SlashCommandBuilder()
@@ -29,6 +30,8 @@ export const transfer: Command = {
       throw new UserError("Les bots n'ont pas de portefeuille. Choisis un membre.");
 
     await transferCoins(interaction.user.id, recipient.id, interaction.guildId, amount);
-    await interaction.reply(`✅ Tu as envoyé **${formatCoins(amount)}** à ${recipient} !`);
+    await interaction.reply(
+      `✅ Tu as envoyé **${formatCoins(amount)}** à ${recipient} !\n${await walletAfter(interaction.user.id, interaction.guildId)}`,
+    );
   },
 };
