@@ -2,20 +2,29 @@ import { PermissionFlagsBits, PollLayoutType, SlashCommandBuilder } from 'discor
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
+import { permissionNames } from '../../../lib/permissions';
 
 const CHOICES = ['choice1', 'choice2', 'choice3', 'choice4', 'choice5'] as const;
 
 const data = new SlashCommandBuilder()
   .setName('poll')
-  .setDescription('Lance un sondage')
+  .setDescription('Lance un sondage dans ce salon, avec 2 à 5 réponses')
   .addStringOption((option) =>
-    option.setName('question').setDescription('La question').setRequired(true).setMaxLength(300),
+    option
+      .setName('question')
+      .setDescription('La question à poser')
+      .setRequired(true)
+      .setMaxLength(300),
   );
 CHOICES.forEach((name, index) =>
   data.addStringOption((option) =>
     option
       .setName(name)
-      .setDescription(`Réponse ${index + 1}`)
+      .setDescription(
+        index < 2
+          ? `Réponse ${index + 1} proposée aux membres`
+          : `Réponse ${index + 1} (facultative)`,
+      )
       .setRequired(index < 2)
       .setMaxLength(55),
   ),
@@ -29,7 +38,9 @@ data
       .setMaxValue(768),
   )
   .addBooleanOption((option) =>
-    option.setName('multiple').setDescription('Autoriser plusieurs réponses'),
+    option
+      .setName('multiple')
+      .setDescription('Autoriser plusieurs réponses par membre (non par défaut)'),
   );
 
 export const poll: Command = {
@@ -40,7 +51,9 @@ export const poll: Command = {
     const { options } = interaction;
     // Le sondage est envoyé par le bot : Discord ne vérifie pas la permission du membre.
     if (!interaction.memberPermissions.has(PermissionFlagsBits.SendPolls)) {
-      throw new UserError("Tu n'as pas la permission de créer des sondages ici.");
+      throw new UserError(
+        `Il te faut la permission ${permissionNames(['SendPolls'])} dans ce salon. Essaie dans un autre salon, ou demande à l'équipe.`,
+      );
     }
     const answers = CHOICES.map((name) => options.getString(name))
       .filter((text) => text !== null)

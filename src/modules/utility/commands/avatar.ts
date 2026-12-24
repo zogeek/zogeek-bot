@@ -6,8 +6,10 @@ import { Colors } from '../../../lib/colors';
 export const avatar: Command = {
   data: new SlashCommandBuilder()
     .setName('avatar')
-    .setDescription("Affiche l'avatar d'un utilisateur en grand")
-    .addUserOption((option) => option.setName('user').setDescription('Toi par défaut')),
+    .setDescription("Affiche ton avatar en grand, ou celui d'un autre membre")
+    .addUserOption((option) =>
+      option.setName('user').setDescription('Le membre à regarder (toi par défaut)'),
+    ),
 
   async execute(interaction) {
     const user = interaction.options.getUser('user') ?? interaction.user;

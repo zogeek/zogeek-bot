@@ -9,6 +9,7 @@ import {
 
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
+import { formatNumber } from '../../../lib/format';
 
 const FEATURES: [GuildFeature, string][] = [
   [GuildFeature.Verified, '✅ Vérifié'],
@@ -20,7 +21,7 @@ const FEATURES: [GuildFeature, string][] = [
 export const serverinfo: Command = {
   data: new SlashCommandBuilder()
     .setName('serverinfo')
-    .setDescription('Affiche les informations du serveur'),
+    .setDescription('Affiche les membres, les salons et les boosts du serveur'),
   cooldownSeconds: 10,
 
   async execute(interaction) {
@@ -40,7 +41,7 @@ export const serverinfo: Command = {
 
     const embed = new EmbedBuilder()
       .setColor(Colors.primary)
-      .setTitle(`📊 Informations de ${guild.name}`)
+      .setTitle(`📊 Informations sur ${guild.name}`)
       .setThumbnail(guild.iconURL({ size: 1024 }))
       .setImage(guild.bannerURL({ size: 1024 }))
       .addFields(
@@ -54,18 +55,18 @@ export const serverinfo: Command = {
         {
           name: '👥 Membres',
           value: [
-            `**Total :** ${guild.memberCount}`,
-            `**Humains :** ${guild.memberCount - bots}`,
-            `**Bots :** ${bots}`,
-            `**En ligne :** ${guild.approximatePresenceCount ?? 'inconnu'}`,
+            `**Total :** ${formatNumber(guild.memberCount)}`,
+            `**Humains :** ${formatNumber(guild.memberCount - bots)}`,
+            `**Bots :** ${formatNumber(bots)}`,
+            `**En ligne :** ${guild.approximatePresenceCount === null ? 'inconnu' : formatNumber(guild.approximatePresenceCount)}`,
           ].join('\n'),
           inline: true,
         },
         {
           name: '📢 Salons',
           value: [
-            `**Texte :** ${countChannels(ChannelType.GuildText)}`,
-            `**Vocal :** ${countChannels(ChannelType.GuildVoice)}`,
+            `**Textuels :** ${countChannels(ChannelType.GuildText)}`,
+            `**Vocaux :** ${countChannels(ChannelType.GuildVoice)}`,
             `**Catégories :** ${countChannels(ChannelType.GuildCategory)}`,
           ].join('\n'),
           inline: true,
@@ -75,9 +76,9 @@ export const serverinfo: Command = {
           value: `**Niveau :** ${guild.premiumTier}\n**Boosts :** ${guild.premiumSubscriptionCount ?? 0}`,
           inline: true,
         },
-        { name: '🎯 Fonctionnalités', value: features.join('\n') || 'Aucune' },
-      )
-      .setTimestamp();
+      );
+    if (features.length > 0)
+      embed.addFields({ name: '🎯 Particularités', value: features.join('\n') });
 
     await interaction.editReply({ embeds: [embed] });
   },

@@ -71,7 +71,9 @@ export async function createReminder(options: {
   const { guildId, runAt, ...payload } = options;
   const count = await prisma.scheduledTask.count({ where: ownedBy(guildId, payload.userId) });
   if (count >= MAX_REMINDERS) {
-    throw new UserError(`Tu as déjà ${MAX_REMINDERS} rappels en attente.`);
+    throw new UserError(
+      `Tu as déjà ${MAX_REMINDERS} rappels en attente. Supprimes-en un avec \`/reminder delete\`.`,
+    );
   }
   await scheduleTask(reminderTask, { key: randomUUID(), runAt, payload, guildId });
 }
@@ -92,5 +94,6 @@ export async function deleteReminder(guildId: string, userId: string, key: strin
   const { count } = await prisma.scheduledTask.deleteMany({
     where: { ...ownedBy(guildId, userId), key },
   });
-  if (count === 0) throw new UserError("Ce rappel n'existe plus.");
+  if (count === 0)
+    throw new UserError("Ce rappel n'existe plus. Regarde ceux qui restent avec `/reminder list`.");
 }

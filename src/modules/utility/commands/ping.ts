@@ -4,7 +4,9 @@ import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 
 export const ping: Command = {
-  data: new SlashCommandBuilder().setName('ping').setDescription('Affiche la latence du bot'),
+  data: new SlashCommandBuilder()
+    .setName('ping')
+    .setDescription('Vérifie que le bot répond, et en combien de temps'),
 
   async execute(interaction) {
     const response = await interaction.reply({
@@ -23,10 +25,10 @@ export const ping: Command = {
       .setColor(color)
       .setTitle('🏓 Pong !')
       .addFields(
-        { name: '📡 Latence du bot', value: `\`${latency}ms\``, inline: true },
+        { name: '📡 Réponse du bot', value: `\`${latency} ms\``, inline: true },
         {
-          name: '💓 Latence API Discord',
-          value: apiLatency < 0 ? '`mesure en cours`' : `\`${Math.round(apiLatency)}ms\``,
+          name: '💓 Lien avec Discord',
+          value: apiLatency < 0 ? 'Mesure en cours' : `\`${Math.round(apiLatency)} ms\``,
           inline: true,
         },
       );
