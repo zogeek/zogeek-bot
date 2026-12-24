@@ -10,6 +10,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 💰 Économie       | `/balance` `/daily` `/work` `/deposit` `/withdraw` `/transfer` `/history` `/richest` `/shop` `/buy` `/sell` `/use` `/inventory` `/coinflip` `/slots` `/crime` `/rob` `/item` `/coins` |
 | 📈 Niveaux        | `/rank` `/leaderboard` `/rewards`                                                                                                                                                     |
 | 🎉 Giveaways      | `/giveaway`                                                                                                                                                                           |
+| 💡 Suggestions    | `/suggest` `/suggestions`                                                                                                                                                             |
 | 🎫 Tickets        | `/ticket` `/tickets`                                                                                                                                                                  |
 | 🔊 Salons vocaux  | `/voice` `/voicehub`                                                                                                                                                                  |
 | 👋 Accueil        | `/welcome`                                                                                                                                                                            |
@@ -45,7 +46,7 @@ Permissions à donner au bot : gérer le serveur, les rôles, les salons et les 
 2. `/tickets settings`, puis `/tickets panel` dans le salon d'aide.
 3. `/security filter` et `/security antiraid`. Rien n'est activé par défaut.
 4. `/item set` pour remplir la boutique, `/rewards set` pour les rôles de niveau.
-5. `/voicehub set` pour les salons vocaux temporaires.
+5. `/voicehub set` pour les salons vocaux temporaires, `/suggestions settings` pour les suggestions.
 
 ### Salons vocaux temporaires
 
@@ -62,6 +63,12 @@ Un membre qui rejoint ce salon est déplacé dans le sien, supprimé dès qu'il 
 | `/voice claim`                 | Reprend un salon que son propriétaire a quitté                        |
 
 Les salons créés copient les permissions du salon à rejoindre : ne pas y interdire de parler, et le réserver aux rôles voulus pour des salons privés. L'équipe désigne ici les rôles qui gèrent les salons ou déplacent des membres.
+
+### Suggestions
+
+1. Choisir le salon avec `/suggestions settings`. Il peut être en lecture seule : le bot y publie lui-même.
+2. Les membres proposent une idée avec `/suggest` et votent avec 👍 et 👎. Un second clic retire le vote.
+3. L'équipe voit les mieux notées avec `/suggestions list`, puis répond avec `/suggestions approve` ou `/suggestions reject`. L'auteur est prévenu en message privé. `reopen` annule la décision, `delete` efface la suggestion et ses votes.
 
 ### Base créée avant les migrations
 
@@ -109,3 +116,5 @@ Ne lancer qu'une seule instance du bot par token : arrêter `npm run dev` avant 
 ### Données personnelles
 
 Le bot lit les messages. Le texte d'un message supprimé et l'archive d'un ticket sont envoyés dans le salon du journal : le réserver à l'équipe. Si ce salon est visible par tous, le bot masque le texte des salons privés et refuse d'archiver les tickets. Rien de tout cela n'est enregistré dans la base.
+
+Le texte d'une suggestion, son auteur et les votes de chaque membre sont enregistrés jusqu'à `/suggestions delete`. Le bot n'affiche que le total des votes.
