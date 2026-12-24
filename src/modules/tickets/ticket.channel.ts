@@ -116,16 +116,20 @@ export function canNotify({ guild, mentionable }: Role): boolean {
 /**
  * Montre ou cache le salon aux membres invités (le staff y accède par son rôle). Leur accès est
  * retiré, pas interdit : une interdiction passerait avant le rôle d'un membre de l'équipe.
+ * Une interdiction posée à la main reste. Seul l'auteur retrouve toujours son ticket : l'équipe le
+ * rouvre pour lui, et une ancienne version du bot lui interdisait le salon à la fermeture.
  */
-export async function setParticipantsAccess(channel: TextChannel, visible: boolean): Promise<void> {
+export async function setParticipantsAccess(
+  channel: TextChannel,
+  visible: boolean,
+  ownerId: string,
+): Promise<void> {
   const participants = [...channel.permissionOverwrites.cache.values()].filter(
     ({ id, type, allow, deny }) =>
       type === OverwriteType.Member &&
       id !== channel.client.user.id &&
-      // Ne pas donner accès à un membre à qui l'équipe a interdit ce salon, ni lever l'interdiction.
-      (visible
-        ? allow.has(PermissionFlagsBits.SendMessages)
-        : !deny.has(PermissionFlagsBits.ViewChannel)),
+      (!visible || allow.has(PermissionFlagsBits.SendMessages)) &&
+      (!deny.has(PermissionFlagsBits.ViewChannel) || (visible && id === ownerId)),
   );
   for (const { id } of participants) {
     // Sans `type`, discord.js cherche l'ID dans son cache et échoue si le membre n'y est pas.

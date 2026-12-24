@@ -148,7 +148,7 @@ describe('tickets', () => {
   // Après un redémarrage, le cache de discord.js ne contient presque aucun membre.
   it("cache le ticket d'un membre absent du cache, par exemple parti du serveur", async () => {
     const { channel, ownerId, put } = realGuild();
-    await setParticipantsAccess(channel, false);
+    await setParticipantsAccess(channel, false, ownerId);
     expect(put).toHaveBeenCalledOnce();
     expect(put.mock.calls[0]?.[0]).toContain(ownerId);
     expect(put.mock.calls[0]?.[1]).toMatchObject({ body: { type: OverwriteType.Member } });
@@ -164,7 +164,7 @@ describe('tickets', () => {
       allow: '0',
       deny: String(PermissionFlagsBits.ViewChannel),
     });
-    await setParticipantsAccess(channel, false);
+    await setParticipantsAccess(channel, false, ownerId);
     // L'interdiction posée à la main reste.
     expect(put).toHaveBeenCalledOnce();
     expect(put.mock.calls[0]?.[0]).toContain(ownerId);
@@ -177,7 +177,7 @@ describe('tickets', () => {
   it("rouvre le ticket à ses participants, pas à un membre à qui l'accès a été interdit", async () => {
     const { channel, ownerId, put } = realGuild();
     const { ViewChannel, SendMessages, ReadMessageHistory } = PermissionFlagsBits;
-    const blocked = snowflake();
+    const [guest, blocked, removed] = [snowflake(), snowflake(), snowflake()];
     const set = (id: string, allow: bigint, deny: bigint) =>
       (
         channel.permissionOverwrites as unknown as {
@@ -185,12 +185,14 @@ describe('tickets', () => {
         }
       )._add({ id, type: OverwriteType.Member, allow: String(allow), deny: String(deny) });
     set(ownerId, SendMessages | ReadMessageHistory, ViewChannel);
+    set(guest, SendMessages | ReadMessageHistory, 0n);
     set(blocked, 0n, ViewChannel);
+    // Ajouté avec /ticket add, puis interdit à la main dans les permissions du salon.
+    set(removed, SendMessages | ReadMessageHistory, ViewChannel);
 
-    await setParticipantsAccess(channel, true);
-    const routes = put.mock.calls.map(([route]) => route);
-    expect(routes).toHaveLength(1);
-    expect(routes[0]).toContain(ownerId);
+    await setParticipantsAccess(channel, true, ownerId);
+    const reopened = put.mock.calls.map(([route]) => route.split('/').at(-1));
+    expect(reopened).toEqual([ownerId, guest]);
   });
 
   it("ne rend pas l'accès à un membre de l'équipe à qui ce ticket est interdit", async () => {
