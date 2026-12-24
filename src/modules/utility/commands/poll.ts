@@ -55,6 +55,13 @@ export const poll: Command = {
         `Il te faut la permission ${permissionNames(['SendPolls'])} dans ce salon. Essaie dans un autre salon, ou demande à l'équipe.`,
       );
     }
+    // Une commande marche aussi dans un salon en lecture seule, comme celui des annonces.
+    const send = interaction.channel?.isThread() ? 'SendMessagesInThreads' : 'SendMessages';
+    if (!interaction.memberPermissions.has(send)) {
+      throw new UserError(
+        `Il te faut la permission ${permissionNames([send])} dans ce salon. Lance ton sondage là où tu peux écrire.`,
+      );
+    }
     const answers = CHOICES.map((name) => options.getString(name))
       .filter((text) => text !== null)
       .map((text) => ({ text }));

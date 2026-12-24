@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { UserError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { missingPermissions } from '../../lib/permissions';
+import { SENSITIVE } from '../../lib/roles';
 
 const SAVED_TYPES = [
   ChannelType.GuildCategory,
@@ -148,6 +149,8 @@ export function findMissing(guild: Guild, snapshot: Snapshot) {
   return { roles, channels, roleIds, channelIds };
 }
 
+const SENSITIVE_BITS = SENSITIVE.reduce((bits, bit) => bits | bit, 0n);
+
 /** Interdictions qui rendent un salon privé ou en lecture seule. */
 const ACCESS = [
   PermissionFlagsBits.ViewChannel,
@@ -174,15 +177,20 @@ export function assertCanRestoreAccess(guild: Guild, channels: SavedChannel[]): 
   }
 }
 
+interface RestoreResult {
+  roles: number;
+  channels: number;
+  failed: number;
+  /** Rôles recréés sans leurs permissions sensibles, faute de pouvoir les remettre à leur place. */
+  limited: string[];
+}
+
 /** Recrée ce qui manque. Ne supprime et ne modifie jamais l'existant. */
-export async function restoreSnapshot(
-  guild: Guild,
-  snapshot: Snapshot,
-): Promise<{ roles: number; channels: number; failed: number }> {
+export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise<RestoreResult> {
   const missing = findMissing(guild, snapshot);
   assertCanRestoreAccess(guild, missing.channels);
   const { roleIds, channelIds } = missing;
-  const result = { roles: 0, channels: 0, failed: 0 };
+  const result: RestoreResult = { roles: 0, channels: 0, failed: 0, limited: [] };
   const reason = "Restauration d'une sauvegarde";
 
   // Le bot ne peut pas donner une permission qu'il n'a pas lui-même.
@@ -199,7 +207,9 @@ export async function restoreSnapshot(
     }
   };
 
-  // Un nouveau rôle arrive tout en bas : créer du plus haut au plus bas garde l'ordre.
+  const createdRoles = new Set<string>();
+  // Un nouveau rôle arrive tout en bas, où un modérateur pourrait se le donner : ses permissions
+  // sensibles attendent qu'il soit à sa place. Créer du plus haut au plus bas garde l'ordre.
   for (const role of missing.roles) {
     await attempt(role.name, async () => {
       const created = await guild.roles.create({
@@ -207,12 +217,27 @@ export async function restoreSnapshot(
         colors: { primaryColor: role.color },
         hoist: role.hoist,
         mentionable: role.mentionable,
-        permissions: allowed(role.permissions),
+        permissions: allowed(role.permissions) & ~SENSITIVE_BITS,
         reason,
       });
       roleIds.set(role.id, created.id);
+      createdRoles.add(created.id);
       result.roles++;
     });
+  }
+
+  const placed = await placeRoles(guild, snapshot, roleIds, createdRoles);
+  for (const role of missing.roles) {
+    const id = roleIds.get(role.id);
+    const wanted = allowed(role.permissions);
+    if (!id || (wanted & SENSITIVE_BITS) === 0n) continue;
+    try {
+      if (!placed.has(id)) throw new Error('Rôle impossible à remettre à sa place');
+      await guild.roles.edit(id, { permissions: wanted, reason });
+    } catch (error) {
+      result.limited.push(role.name);
+      logger.warn({ err: error, guildId: guild.id, name: role.name }, 'Rôle restauré limité');
+    }
   }
 
   await loadMembers(guild, missing.channels);
@@ -232,6 +257,47 @@ export async function restoreSnapshot(
     });
   }
   return result;
+}
+
+/**
+ * Remet les rôles recréés juste au-dessus de celui qu'ils dominaient dans la sauvegarde.
+ * Renvoie ceux qui ont retrouvé leur place : le bot ne peut rien placer au-dessus de son rôle.
+ */
+async function placeRoles(
+  guild: Guild,
+  snapshot: Snapshot,
+  roleIds: ReadonlyMap<string, string>,
+  created: ReadonlySet<string>,
+): Promise<ReadonlySet<string>> {
+  const placed = new Set<string>();
+  const top = guild.members.me?.roles.highest.id;
+  if (created.size === 0 || !top) return placed;
+  // Du plus bas au plus haut, @everyone compris.
+  const order = [...guild.roles.cache.values()]
+    .sort((a, b) => a.position - b.position)
+    .map(({ id }) => id)
+    .filter((id) => !created.has(id));
+  let below = guild.id;
+  for (const saved of snapshot.roles.toReversed()) {
+    const id = roleIds.get(saved.id);
+    if (!id) continue;
+    if (created.has(id)) {
+      const ceiling = order.indexOf(top);
+      const wanted = order.indexOf(below) + 1;
+      order.splice(Math.min(wanted, ceiling), 0, id);
+      // Hors de portée : les rôles qui le dominaient le sont aussi.
+      if (wanted > ceiling) continue;
+      placed.add(id);
+    }
+    below = id;
+  }
+  try {
+    await guild.roles.setPositions(order.map((role, position) => ({ role, position })));
+    return placed;
+  } catch (error) {
+    logger.warn({ err: error, guildId: guild.id }, 'Rôles restaurés non remis à leur place');
+    return new Set();
+  }
 }
 
 /** Charge les membres cités dans les permissions : après un redémarrage, le cache est presque vide. */

@@ -3,7 +3,7 @@ import { PermissionFlagsBits, type GuildMember, type Role } from 'discord.js';
 import { UserError } from '../core/errors';
 
 /** Un rôle distribué automatiquement ne doit donner aucun de ces pouvoirs. */
-const SENSITIVE = [
+export const SENSITIVE = [
   PermissionFlagsBits.Administrator,
   PermissionFlagsBits.ManageGuild,
   PermissionFlagsBits.ManageRoles,

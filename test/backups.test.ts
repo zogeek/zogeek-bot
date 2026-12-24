@@ -95,6 +95,8 @@ function fakeGuild() {
   const createRole = vi.fn((options: { name: string; permissions: bigint }) =>
     Promise.resolve({ id: `new-${options.name}` }),
   );
+  const setPositions = vi.fn((_order: { role: string; position: number }[]) => Promise.resolve());
+  const editRole = vi.fn((_id: string, _options: { permissions: bigint }) => Promise.resolve());
   const createChannel = vi.fn((options: { name: string }) =>
     Promise.resolve({ id: `new-${options.name}` }),
   );
@@ -103,15 +105,28 @@ function fakeGuild() {
   const guild = {
     id,
     available: true,
-    roles: { cache: roles, create: createRole },
+    roles: { cache: roles, create: createRole, edit: editRole, setPositions },
     channels: { cache: channels, create: createChannel },
     members: {
       cache: members,
       fetch: fetchMembers,
-      me: { permissions: new PermissionsBitField([PermissionFlagsBits.SendMessages]) },
+      me: {
+        permissions: new PermissionsBitField([PermissionFlagsBits.SendMessages]),
+        roles: { highest: roles.get('bot') },
+      },
     },
   } as unknown as Guild;
-  return { guild, roles, channels, members, fetchMembers, createRole, createChannel };
+  return {
+    guild,
+    roles,
+    channels,
+    members,
+    fetchMembers,
+    createRole,
+    editRole,
+    setPositions,
+    createChannel,
+  };
 }
 
 describe('sauvegardes', () => {
@@ -127,7 +142,7 @@ describe('sauvegardes', () => {
     createRole.mockClear();
     const result = await restoreSnapshot(guild, snapshot);
 
-    expect(result).toEqual({ roles: 1, channels: 2, failed: 0 });
+    expect(result).toEqual({ roles: 1, channels: 2, failed: 0, limited: [] });
     // Le bot n'a pas BanMembers : il ne peut pas redonner cette permission.
     expect(createRole.mock.calls[0]?.[0]).toMatchObject({
       name: 'Modo',
@@ -155,7 +170,12 @@ describe('sauvegardes', () => {
     const snapshot = await getSnapshot(guild.id, backup?.id ?? '');
     roles.delete('sep1');
     channels.delete('txt');
-    expect(await restoreSnapshot(guild, snapshot)).toEqual({ roles: 1, channels: 1, failed: 0 });
+    expect(await restoreSnapshot(guild, snapshot)).toEqual({
+      roles: 1,
+      channels: 1,
+      failed: 0,
+      limited: [],
+    });
     expect(createRole).toHaveBeenCalledOnce();
     expect(createChannel).toHaveBeenCalledOnce();
 
@@ -232,6 +252,67 @@ describe('sauvegardes', () => {
     expect(await restore(UseExternalEmojis)).toMatchObject({ channels: 1, failed: 0 });
   });
 
+  /** Rôles du haut vers le bas : le bot, Admin (supprimé), Modo, Membre. */
+  async function restoreAdmin(botPosition: number, setup?: (guild: Guild) => void) {
+    const fake = fakeGuild();
+    const { guild, roles } = fake;
+    roles.set('admin', role('admin', 'Admin', 3));
+    roles.set('bot', role('bot', 'Bot', 4, true));
+    await createBackup(guild, 'admin');
+    const [backup] = await getBackups(guild.id);
+    const snapshot = await getSnapshot(guild.id, backup?.id ?? '');
+    roles.delete('admin');
+    roles.set('bot', role('bot', 'Bot', botPosition, true));
+    Object.assign(guild.members.me ?? {}, {
+      permissions: new PermissionsBitField([
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.BanMembers,
+      ]),
+      roles: { highest: roles.get('bot') },
+    });
+    setup?.(guild);
+    return { ...fake, result: await restoreSnapshot(guild, snapshot) };
+  }
+
+  it('remet un rôle à sa place avant de lui rendre ses permissions sensibles', async () => {
+    const { SendMessages, BanMembers } = PermissionFlagsBits;
+    const { guild, result, createRole, setPositions, editRole } = await restoreAdmin(4);
+    // Créé tout en bas : un modérateur pourrait se le donner s'il avait déjà ses permissions.
+    expect(createRole.mock.calls[0]?.[0].permissions).toBe(SendMessages);
+    expect(setPositions.mock.calls[0]?.[0].map(({ role }) => role)).toEqual([
+      guild.id,
+      'membre',
+      'modo',
+      'new-Admin',
+      'bot',
+    ]);
+    expect(editRole).toHaveBeenCalledExactlyOnceWith(
+      'new-Admin',
+      expect.objectContaining({ permissions: SendMessages | BanMembers }),
+    );
+    expect(result).toEqual({ roles: 1, channels: 0, failed: 0, limited: [] });
+  });
+
+  it('ne rend pas ses permissions sensibles à un rôle impossible à remettre à sa place', async () => {
+    // Le rôle du bot est sous Modo : Admin ne peut plus passer au-dessus de Modo.
+    const low = await restoreAdmin(1.5);
+    expect(low.setPositions.mock.calls[0]?.[0].map(({ role }) => role)).toEqual([
+      low.guild.id,
+      'membre',
+      'new-Admin',
+      'bot',
+      'modo',
+    ]);
+    expect(low.editRole).not.toHaveBeenCalled();
+    expect(low.result).toMatchObject({ roles: 1, failed: 0, limited: ['Admin'] });
+
+    const refused = await restoreAdmin(4, (guild) => {
+      guild.roles.setPositions = () => Promise.reject(new Error('refus'));
+    });
+    expect(refused.editRole).not.toHaveBeenCalled();
+    expect(refused.result).toMatchObject({ roles: 1, failed: 0, limited: ['Admin'] });
+  });
+
   it('continue quand un élément échoue', async () => {
     const { guild, channels, createChannel } = fakeGuild();
     await createBackup(guild, 'admin');
@@ -239,7 +320,12 @@ describe('sauvegardes', () => {
     channels.clear();
     createChannel.mockRejectedValueOnce(new Error('refus'));
     const snapshot = await getSnapshot(guild.id, backup?.id ?? '');
-    expect(await restoreSnapshot(guild, snapshot)).toEqual({ roles: 0, channels: 1, failed: 1 });
+    expect(await restoreSnapshot(guild, snapshot)).toEqual({
+      roles: 0,
+      channels: 1,
+      failed: 1,
+      limited: [],
+    });
   });
 
   it("ne lit pas la sauvegarde d'un autre serveur et ignore les salons temporaires", async () => {

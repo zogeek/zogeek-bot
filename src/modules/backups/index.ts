@@ -2,7 +2,7 @@ import { PermissionFlagsBits } from 'discord.js';
 
 import { UserError } from '../../core/errors';
 import type { BotModule } from '../../core/module';
-import { plural } from '../../lib/format';
+import { plural, truncate } from '../../lib/format';
 import { BACKUPS_MODULE, getSnapshot, runAutomaticBackups } from './backup.service';
 import { backup } from './commands/backup';
 import { restoreSnapshot } from './snapshot';
@@ -39,6 +39,9 @@ export const backupsModule: BotModule = {
             `✅ Recréé : ${plural(result.roles, 'rôle')} et ${plural(result.channels, 'salon')}.` +
               (result.failed > 0
                 ? `\n⚠️ ${plural(result.failed, 'élément manque', 'éléments manquent')} encore. Vérifie mes permissions, puis relance \`/backup restore\`.`
+                : '') +
+              (result.limited.length > 0
+                ? `\n⚠️ Recréé sans permissions sensibles, car je n'ai pas pu remettre à leur place : ${truncate(result.limited.map((name) => `@${name}`).join(', '), 1000)}. Dans Paramètres du serveur > Rôles, remonte-les d'abord, puis rends-leur leurs permissions.`
                 : ''),
           );
         } finally {

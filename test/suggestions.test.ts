@@ -114,7 +114,7 @@ describe('suggestions : enregistrement', () => {
     const { create } = service();
     const suggestion = { ...(await create()), content: '[Discord](https://exemple.fr)' };
     const { embeds } = suggestionMessage(suggestion, { up: 0, down: 0 });
-    expect(embeds[0]?.data.description).toContain('\\[Discord]');
+    expect(embeds[0]?.data.description).not.toContain('](');
   });
 });
 

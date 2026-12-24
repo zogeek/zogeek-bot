@@ -16,6 +16,7 @@ import { UserError } from '../../core/errors';
 import type { GuildConfig } from '../../generated/prisma/client';
 import { categoryWithRoom } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
+import { noMaskedLinks } from '../../lib/format';
 import { NOT_A_TICKET } from './ticket.service';
 
 const MEMBER_ACCESS = [
@@ -116,7 +117,7 @@ export function ticketEmbed(subject: string, owner: GuildMember): EmbedBuilder {
     .setColor(Colors.primary)
     .setTitle('🎫 Nouveau ticket')
     .setDescription(
-      `**Sujet :** ${subject}\n\nExplique ta demande ici, l'équipe va te répondre. Quand c'est réglé, clique sur **Fermer**.`,
+      `**Sujet :** ${noMaskedLinks(subject)}\n\nExplique ta demande ici, l'équipe va te répondre. Quand c'est réglé, clique sur **Fermer**.`,
     )
     .setFooter({ text: `Ouvert par ${owner.user.username}` });
 }

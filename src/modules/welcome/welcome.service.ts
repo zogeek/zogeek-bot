@@ -33,7 +33,12 @@ export async function sendWelcome(
   });
 }
 
+/**
+ * Un rôle dispense d'accepter les règles du serveur : si Discord les demande, l'attendre.
+ * `giveRoleAfterRules` prend alors le relais.
+ */
 export async function giveAutoRole(member: GuildMember): Promise<void> {
+  if (member.pending) return;
   const { config } = await getGuildSettings(member.guild.id);
   if (!config.autoRole || member.user.bot) return;
   const role = member.guild.roles.cache.get(config.autoRole);
@@ -43,4 +48,12 @@ export async function giveAutoRole(member: GuildMember): Promise<void> {
     return;
   }
   await member.roles.add(role, 'Rôle automatique');
+}
+
+/** `pending` est inconnu pour un membre absent du cache : son rôle a pu lui être retiré exprès. */
+export async function giveRoleAfterRules(
+  before: GuildMember | PartialGuildMember,
+  after: GuildMember,
+): Promise<void> {
+  if (before.pending === true && !after.pending) await giveAutoRole(after);
 }

@@ -10,6 +10,7 @@ import { UserError } from '../../core/errors';
 import type { Ticket } from '../../generated/prisma/client';
 import { assertCanSend } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
+import { noMaskedLinks } from '../../lib/format';
 import { getLogChannel, wouldExpose } from '../logs/log.service';
 
 /** Au-delà, seuls les messages les plus récents sont gardés. */
@@ -40,7 +41,7 @@ export async function archiveTicket(channel: TextChannel, ticket: Ticket): Promi
         .setColor(Colors.primary)
         .setTitle(`🎫 Archive du ticket n°${ticket.number}`)
         .setDescription(
-          `**Sujet :** ${ticket.subject}\n**Ouvert par :** <@${ticket.ownerId}>\n**Messages :** ${messages.length}`,
+          `**Sujet :** ${noMaskedLinks(ticket.subject)}\n**Ouvert par :** <@${ticket.ownerId}>\n**Messages :** ${messages.length}`,
         )
         .setTimestamp(),
     ],
