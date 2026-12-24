@@ -11,6 +11,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 📈 Niveaux        | `/rank` `/leaderboard` `/rewards`                                                                                                                                                     |
 | 🎉 Giveaways      | `/giveaway`                                                                                                                                                                           |
 | 🎫 Tickets        | `/ticket` `/tickets`                                                                                                                                                                  |
+| 🔊 Salons vocaux  | `/voice` `/voicehub`                                                                                                                                                                  |
 | 👋 Accueil        | `/welcome`                                                                                                                                                                            |
 | 🎭 Rôles          | `/roles`                                                                                                                                                                              |
 | 🛡️ Modération     | `/warn` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                                           |
@@ -36,7 +37,7 @@ npm run dev
 
 Dans le [portail développeur Discord](https://discord.com/developers/applications), activer **Server Members Intent** et **Message Content Intent** (onglet _Bot_). Sans eux, le bot ne peut pas se connecter.
 
-Permissions à donner au bot : gérer le serveur, les rôles, les salons et les messages, bannir, expulser, exclure temporairement, voir les logs du serveur, voir les salons, envoyer des messages, intégrer des liens, joindre des fichiers, lire l'historique. Son rôle doit être placé au-dessus de ceux qu'il gère.
+Permissions à donner au bot : gérer le serveur, les rôles, les salons et les messages, bannir, expulser, exclure temporairement, voir les logs du serveur, voir les salons, se connecter, parler et déplacer des membres en vocal, envoyer des messages, intégrer des liens, joindre des fichiers, lire l'historique. Son rôle doit être placé au-dessus de ceux qu'il gère.
 
 ### Premiers réglages
 
@@ -44,6 +45,23 @@ Permissions à donner au bot : gérer le serveur, les rôles, les salons et les 
 2. `/tickets settings`, puis `/tickets panel` dans le salon d'aide.
 3. `/security filter` et `/security antiraid`. Rien n'est activé par défaut.
 4. `/item set` pour remplir la boutique, `/rewards set` pour les rôles de niveau.
+5. `/voicehub set` pour les salons vocaux temporaires.
+
+### Salons vocaux temporaires
+
+1. Créer un salon vocal, par exemple « ➕ Créer un salon », dans la catégorie voulue.
+2. Lancer `/voicehub set channel:➕ Créer un salon`. L'option `name` change le nom des salons créés ; `{pseudo}` y est remplacé par le nom du membre.
+
+Un membre qui rejoint ce salon est déplacé dans le sien, supprimé dès qu'il n'y reste que des bots. Il le règle avec `/voice` :
+
+| Commande                       | Effet                                                                 |
+| ------------------------------ | --------------------------------------------------------------------- |
+| `/voice rename` `/voice limit` | Change le nom (deux fois par 10 minutes) ou le nombre de places       |
+| `/voice lock` `/voice unlock`  | Ferme le salon aux membres non invités, sauf à l'équipe, ou le rouvre |
+| `/voice allow` `/voice kick`   | Invite un membre, ou le sort et l'empêche de revenir                  |
+| `/voice claim`                 | Reprend un salon que son propriétaire a quitté                        |
+
+Les salons créés copient les permissions du salon à rejoindre : ne pas y interdire de parler, et le réserver aux rôles voulus pour des salons privés. L'équipe désigne ici les rôles qui gèrent les salons ou déplacent des membres.
 
 ### Base créée avant les migrations
 
