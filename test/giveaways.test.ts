@@ -1,11 +1,18 @@
-import { DiscordAPIError, type ChatInputCommandInteraction, type Client } from 'discord.js';
+import {
+  DiscordAPIError,
+  type ButtonInteraction,
+  type ChatInputCommandInteraction,
+  type Client,
+} from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { prisma } from '../src/database/client';
 import { giveaway as command } from '../src/modules/giveaways/commands/giveaway';
+import { giveawaysModule } from '../src/modules/giveaways';
 import { endTask } from '../src/modules/giveaways/end.task';
 import {
+  countEntries,
   drawGiveaway,
   rerollGiveaway,
   toggleEntry,
@@ -22,7 +29,7 @@ const createGiveaway = (winnerCount = 1, requiredRole: string | null = null) =>
       prize: 'Nitro',
       winnerCount,
       requiredRole,
-      endsAt: new Date(),
+      endsAt: new Date(Date.now() + 60_000),
     },
   });
 const everyone = () => Promise.resolve(true);
@@ -37,8 +44,10 @@ describe('giveaways', () => {
   it('inscrit puis désinscrit', async () => {
     const { id } = await createGiveaway();
     const userId = snowflake();
-    expect(await toggleEntry(id, userId)).toEqual({ joined: true, count: 1 });
-    expect(await toggleEntry(id, userId)).toEqual({ joined: false, count: 0 });
+    expect(await toggleEntry(id, userId)).toBe(true);
+    expect(await countEntries(id)).toBe(1);
+    expect(await toggleEntry(id, userId)).toBe(false);
+    expect(await countEntries(id)).toBe(0);
   });
 
   it('retient un seul tirage, sans doublon ni membre inéligible', async () => {
@@ -96,6 +105,7 @@ describe('giveaways', () => {
         fetch: () =>
           Promise.resolve({
             isSendable: () => true,
+            isThread: () => false,
             messages: { edit: () => Promise.resolve() },
             send,
           }),
@@ -125,7 +135,7 @@ describe('/giveaway sur un giveaway dont la fin a été abandonnée', () => {
   const execute = (subcommand: string, guildId: string, id: string) =>
     command.execute({
       guildId,
-      guild: { channels: { cache: new Map() } },
+      guild: { channels: { fetch: () => Promise.resolve(null) } },
       user: { id: snowflake() },
       options: { getSubcommand: () => subcommand, getString: () => id },
       deferReply: () => Promise.resolve(),
@@ -153,5 +163,145 @@ describe('/giveaway sur un giveaway dont la fin a été abandonnée', () => {
 
     const drawn = await drawGiveaway(await createGiveaway(), everyone);
     await expect(execute('cancel', drawn.guildId, drawn.id)).rejects.toThrow(UserError);
+  });
+});
+
+const apiError = (code: number, message: string) =>
+  new DiscordAPIError({ code, message }, code, 400, 'PATCH', '', {});
+
+/** Salon qui refuse de modifier un message tant que le fil est archivé, comme Discord. */
+function fakeChannel(thread = false) {
+  const shown: { embeds: { data: { description?: string } }[] }[] = [];
+  const channel = {
+    archived: thread,
+    isThread: () => thread,
+    isSendable: () => true,
+    isTextBased: () => true,
+    setArchived: (archived: boolean) => {
+      channel.archived = archived;
+      return Promise.resolve();
+    },
+    send: vi.fn((_message: { content: string }) => {
+      channel.archived = false;
+      return Promise.resolve();
+    }),
+    messages: {
+      edit: (_id: string, message: (typeof shown)[number]) => {
+        if (channel.archived) return Promise.reject(apiError(50083, 'Thread is archived'));
+        shown.push(message);
+        return Promise.resolve();
+      },
+    },
+  };
+  return { channel, lastText: () => shown.at(-1)?.embeds[0]?.data.description ?? '' };
+}
+
+describe('clic au moment de la fin', () => {
+  const button = giveawaysModule.components?.find(({ id }) => id === 'join');
+  const click = (
+    giveaway: { id: string; guildId: string },
+    show: (message: { embeds: { data: { description?: string } }[] }) => Promise<unknown>,
+  ) => {
+    if (button?.kind !== 'button') throw new Error('Bouton introuvable');
+    return button.execute(
+      {
+        guildId: giveaway.guildId,
+        user: { id: snowflake() },
+        member: { roles: { cache: new Map() } },
+        update: show,
+        editReply: show,
+        deferUpdate: () => Promise.resolve(),
+        followUp: () => Promise.resolve(),
+      } as unknown as ButtonInteraction<'cached'>,
+      [giveaway.id],
+    );
+  };
+
+  it("n'inscrit et ne retire plus personne après la fin ou le tirage", async () => {
+    const ended = await createGiveaway();
+    const [userId = ''] = await join(ended.id, 1);
+    await prisma.giveaway.update({ where: { id: ended.id }, data: { endsAt: new Date() } });
+    await expect(toggleEntry(ended.id, userId)).rejects.toThrow(UserError);
+    await expect(toggleEntry(ended.id, snowflake())).rejects.toThrow(UserError);
+    expect(await countEntries(ended.id)).toBe(1);
+
+    const drawn = await drawGiveaway(await createGiveaway(), everyone);
+    await expect(toggleEntry(drawn.id, snowflake())).rejects.toThrow(UserError);
+  });
+
+  it('affiche le bon total quand une mise à jour arrive en retard', async () => {
+    const giveaway = await createGiveaway();
+    let text = '';
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    let first = true;
+    const show = async (message: { embeds: { data: { description?: string } }[] }) => {
+      const late = first;
+      first = false;
+      if (late) await slow;
+      text = message.embeds[0]?.data.description ?? '';
+    };
+    const clicks = [click(giveaway, show)];
+    await vi.waitFor(() => expect(first).toBe(false));
+    clicks.push(click(giveaway, show));
+    await vi.waitFor(async () => expect(await countEntries(giveaway.id)).toBe(2));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release();
+    await Promise.all(clicks);
+    await vi.waitFor(() => expect(text).toContain('Participants : **2**'));
+  });
+});
+
+describe('giveaway dans un fil archivé', () => {
+  it('annonce quand même le résultat', async () => {
+    const giveaway = await createGiveaway();
+    const [winner] = await join(giveaway.id, 1);
+    const { channel, lastText } = fakeChannel(true);
+    const client = {
+      guilds: { fetch: () => Promise.resolve({ members: { fetch: () => Promise.resolve({}) } }) },
+      channels: { fetch: () => Promise.resolve(channel) },
+    } as unknown as Client<true>;
+    await endTask.run(
+      { giveawayId: giveaway.id },
+      { client, guildId: giveaway.guildId, attempt: 1 },
+    );
+    expect(channel.send).toHaveBeenCalledOnce();
+    expect(lastText()).toContain(`<@${winner}>`);
+  });
+});
+
+describe('/giveaway reroll', () => {
+  async function reroll(channel: unknown) {
+    const giveaway = await createGiveaway();
+    await join(giveaway.id, 2);
+    await drawGiveaway(giveaway, everyone);
+    const editReply = vi.fn((_text: string) => Promise.resolve());
+    await command.execute({
+      guildId: giveaway.guildId,
+      guild: {
+        // Un fil archivé n'est plus dans le cache après un redémarrage.
+        channels: { cache: new Map(), fetch: () => Promise.resolve(channel) },
+        members: { fetch: () => Promise.resolve({}) },
+      },
+      user: { id: snowflake() },
+      options: { getSubcommand: () => 'reroll', getString: () => giveaway.id },
+      deferReply: () => Promise.resolve(),
+      editReply,
+    } as unknown as ChatInputCommandInteraction<'cached'>);
+    const { winnerIds } = await prisma.giveaway.findUniqueOrThrow({ where: { id: giveaway.id } });
+    return { winner: winnerIds[0] ?? '', reply: editReply.mock.calls[0]?.[0] };
+  }
+
+  it('annonce et affiche le nouveau gagnant dans le message du giveaway', async () => {
+    const { channel, lastText } = fakeChannel(true);
+    const { winner } = await reroll(channel);
+    expect(channel.send.mock.calls[0]?.[0].content).toContain(winner);
+    expect(lastText()).toContain(winner);
+  });
+
+  it("ne prétend pas avoir annoncé le tirage si le salon n'existe plus", async () => {
+    const { winner, reply } = await reroll(null);
+    expect(reply).toContain(winner);
+    expect(reply).not.toContain('annoncé :');
   });
 });

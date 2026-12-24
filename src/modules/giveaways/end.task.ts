@@ -5,9 +5,10 @@ import { logger } from '../../core/logger';
 import { defineTask } from '../../core/module';
 import { prisma } from '../../database/client';
 import type { Giveaway } from '../../generated/prisma/client';
+import { wakeThread } from '../../lib/channels';
 import { isGone } from '../../lib/discord-errors';
-import { giveawayMessage, mentions } from './giveaway.message';
-import { countEntries, drawGiveaway, type IsEligible } from './giveaway.service';
+import { mentions, refreshGiveaway } from './giveaway.message';
+import { drawGiveaway, type IsEligible } from './giveaway.service';
 
 /** Le gagnant doit encore être sur le serveur et avoir le rôle demandé. */
 export function eligibility(guild: Guild, giveaway: Giveaway): IsEligible {
@@ -46,9 +47,12 @@ async function announce(client: Client, giveaway: Giveaway): Promise<void> {
   const channel = await client.channels.fetch(giveaway.channelId);
   if (!channel?.isSendable()) return;
   if (giveaway.messageId) {
-    const message = giveawayMessage(giveaway, await countEntries(giveaway.id));
+    const { messageId } = giveaway;
+    await wakeThread(channel);
     // Message effacé : annoncer quand même les gagnants.
-    await channel.messages.edit(giveaway.messageId, message).catch((error: unknown) => {
+    await refreshGiveaway(giveaway.id, (message) =>
+      channel.messages.edit(messageId, message),
+    ).catch((error: unknown) => {
       if (!isGone(error)) throw error;
     });
   }
