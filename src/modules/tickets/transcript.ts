@@ -16,6 +16,8 @@ import { getLogChannel, wouldExpose } from '../logs/log.service';
 /** Au-delà, seuls les messages les plus récents sont gardés. */
 const MAX_MESSAGES = 2000;
 const PAGE_SIZE = 100;
+/** Discord refuse un fichier de plus de 10 Mo : le ticket ne pourrait plus jamais être supprimé. */
+const MAX_BYTES = 9_000_000;
 
 /**
  * Envoie la conversation dans le journal. Lève une erreur si l'envoi échoue : le salon
@@ -33,15 +35,19 @@ export async function archiveTicket(channel: TextChannel, ticket: Ticket): Promi
   }
 
   const { messages, complete } = await fetchMessages(channel);
-  const header = complete ? [] : [`(seuls les ${messages.length} derniers messages sont gardés)`];
-  const text = [...header, ...messages.map(formatMessage)].join('\n');
+  const lines = lastLines(messages.map(formatMessage));
+  const header =
+    complete && lines.length === messages.length
+      ? []
+      : [`(seuls les ${lines.length} derniers messages sont gardés)`];
+  const text = [...header, ...lines].join('\n');
   await logChannel.send({
     embeds: [
       new EmbedBuilder()
         .setColor(Colors.primary)
         .setTitle(`🎫 Archive du ticket n°${ticket.number}`)
         .setDescription(
-          `**Sujet :** ${noMaskedLinks(ticket.subject)}\n**Ouvert par :** <@${ticket.ownerId}>\n**Messages :** ${messages.length}`,
+          `**Sujet :** ${noMaskedLinks(ticket.subject)}\n**Ouvert par :** <@${ticket.ownerId}>\n**Messages :** ${lines.length}`,
         )
         .setTimestamp(),
     ],
@@ -49,6 +55,16 @@ export async function archiveTicket(channel: TextChannel, ticket: Ticket): Promi
     allowedMentions: { parse: [] },
   });
   return true;
+}
+
+/** Les derniers messages qui tiennent dans un fichier. */
+function lastLines(lines: string[]): string[] {
+  let size = 0;
+  const tooBig = lines.findLastIndex((line) => {
+    size += Buffer.byteLength(line, 'utf8') + 1;
+    return size > MAX_BYTES;
+  });
+  return lines.slice(tooBig + 1);
 }
 
 /** Du plus ancien au plus récent. */
