@@ -208,3 +208,17 @@ describe('verrouillage enregistré', () => {
     expect(seen).toEqual([true]);
   });
 });
+
+describe('/slowmode', () => {
+  it('nomme la permission qui manque au bot dans un fil', async () => {
+    const { calls, interaction } = setup();
+    interaction.channel.isThread = () => true;
+    await expect(
+      slowmode.execute({
+        ...interaction,
+        appPermissions: new PermissionsBitField('ManageChannels'),
+      } as unknown as ChatInputCommandInteraction<'cached'>),
+    ).rejects.toThrow('Gérer les fils');
+    expect(calls).toEqual([]);
+  });
+});

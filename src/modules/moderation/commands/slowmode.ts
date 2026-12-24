@@ -3,6 +3,7 @@ import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { formatDuration } from '../../../lib/format';
+import { missingPermissions } from '../../../lib/permissions';
 
 export const slowmode: Command = {
   data: new SlashCommandBuilder()
@@ -22,6 +23,13 @@ export const slowmode: Command = {
   async execute(interaction) {
     const seconds = interaction.options.getInteger('seconds', true);
     if (!interaction.channel) throw new UserError('Lance cette commande dans un salon de texte.');
+    // Dans un fil, Discord demande une autre permission que dans un salon.
+    if (
+      interaction.channel.isThread() &&
+      !interaction.appPermissions.has(PermissionFlagsBits.ManageThreads)
+    ) {
+      throw new UserError(missingPermissions(['ManageThreads']));
+    }
     await interaction.deferReply();
     await interaction.channel.setRateLimitPerUser(seconds, `Par ${interaction.user.tag}`);
     await interaction.editReply(
