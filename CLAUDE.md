@@ -59,6 +59,7 @@ Ne pas le refaire dans les commandes :
 - **Invitation utilisée par un membre** : Discord ne la donne pas. `inviteTracker` (`src/modules/invites/tracker.ts`) la déduit et l'enregistre dans `Arrival` ; `code` vide veut dire inconnue. Ne pas relire les invitations ailleurs pour la deviner.
 - **Tous les membres du serveur** : `loadMembers` (`src/lib/members.ts`), jamais `members.cache` seul : il est presque vide après un redémarrage.
 - **Annonce programmée** : `createdBy` est le dernier membre qui l'a réglée. Toute modification le met à jour : s'il est banni, l'annonce s'arrête.
+- **Site extérieur** : une adresse donnée par un membre ne sert jamais telle quelle. `readAccount` (`src/modules/youtube/feed.ts`) vérifie le site et reconstruit l'adresse ; `download` limite la durée et la taille. Dans un test, remplacer `fetch` avec `vi.stubGlobal`.
 - **Module désactivé** : `disabledNote` dans le `BotModule` dit à l'équipe ce qui continue ou se bloque quand elle le coupe avec `/modules disable`.
 - **Message d'un membre recopié ailleurs** : `messageText` et `messageFiles` (`src/lib/message-content.ts`), jamais `message.content` seul : il est vide pour un message transféré, un sondage ou un sticker.
 - **Refus après un long texte** : le répartiteur rend tout seul au membre les textes d'un formulaire et les options d'au moins 40 caractères (`typedText`, `src/lib/draft.ts`), même si l'anti-spam ou une panne arrête la commande. Après une réponse publique (`deferReply` sans `Ephemeral`), ils arrivent dans un second message, privé.
