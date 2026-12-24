@@ -49,6 +49,7 @@ Ne pas le refaire dans les commandes :
 - **Avertissement donné ou annulé** : finir par `showWarnings` (`src/modules/moderation/warn-summary.ts`), qui montre au modérateur seul le total compté et le prochain palier.
 - **Mouvement de coins** : montrer ce qu'il reste au membre avec `walletLine` ou `walletAfter` (`src/modules/economy/wallet.ts`).
 - **Message privé** : `sendPrivate` (`src/lib/private-message.ts`), qui n'échoue jamais. Un membre touché par une action du bot sans avoir lancé de commande (expulsé, déconnecté) doit savoir pourquoi, avec une limite pour ne pas écrire à toute une vague.
+- **Message publié pour l'équipe** (signalement, candidature) : `fetchPost` pour le retrouver, `canSeeStaffPost` pour vérifier que le membre a accès à son salon (`src/lib/channels.ts`), `notifiedRoleSetting` (`src/lib/settings.ts`) pour afficher le rôle notifié.
 - **Archive en fichier texte** : `plainText` (`src/lib/message-content.ts`), car les mentions et les dates de Discord n'y sont que des numéros.
 - **Membres dans une liste** : `memberLabels` (`src/lib/members.ts`), qui écrit le nom de ceux qui sont partis. Discord afficherait leur mention comme un simple numéro. Dans le journal, relu longtemps après : `mentionAndName`, ou `describeMember` si seul l'ID est connu.
 - **Sanction levée** : `noticeLifted` (`src/modules/moderation/notice.ts`) prévient le membre, qui avait reçu la sanction en privé.

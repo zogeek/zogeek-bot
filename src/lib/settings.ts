@@ -1,5 +1,6 @@
 import {
   EmbedBuilder,
+  PermissionFlagsBits,
   channelMention,
   roleMention,
   type APIEmbedField,
@@ -75,4 +76,24 @@ export function roleSetting(
   if (!role) return "⚠️ Ce rôle n'existe plus. Choisis-en un autre.";
   const found = given ? roleProblem(role) : null;
   return roleMention(id) + (found ? `\n⚠️ ${found}` : '');
+}
+
+/** Rôle que le bot mentionne dans `channel`, avec un avertissement s'il ne sera pas notifié. */
+export function notifiedRoleSetting(
+  guild: Guild,
+  id: string | null,
+  channel: GuildBasedChannel | undefined,
+): string {
+  const shown = roleSetting(guild, id, 'Aucun', { given: false });
+  const role = id ? guild.roles.cache.get(id) : undefined;
+  const { me } = guild.members;
+  const silent =
+    role &&
+    channel &&
+    me &&
+    !role.mentionable &&
+    !channel.permissionsFor(me).has(PermissionFlagsBits.MentionEveryone);
+  return silent
+    ? `${shown}\n⚠️ Ce rôle ne sera pas notifié. Dans Paramètres du serveur > Rôles, permets à tout le monde de le mentionner.`
+    : shown;
 }

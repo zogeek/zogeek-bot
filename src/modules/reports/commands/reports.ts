@@ -14,14 +14,15 @@ import {
 import { UserError } from '../../../core/errors';
 import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
+import { canSeeStaffPost } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
 import { noMaskedLinks, plural, truncate } from '../../../lib/format';
 import { describeMember } from '../../../lib/members';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { assertMemberHas, permissionNames } from '../../../lib/permissions';
 import { numberChoices } from '../../../lib/search';
-import { channelSetting, roleSetting, settingsMessage } from '../../../lib/settings';
-import { answerDecision, canSeeReports } from '../decision';
+import { channelSetting, notifiedRoleSetting, settingsMessage } from '../../../lib/settings';
+import { answerDecision } from '../decision';
 import { REPORTS_MODULE, reportLabel } from '../report.message';
 import { getOpenReports } from '../report.service';
 import { reportsProblem } from '../submit';
@@ -42,7 +43,7 @@ const numberOption = (option: SlashCommandIntegerOption) =>
 async function listPage(member: GuildMember, page: number) {
   const { total, pages, reports } = await getOpenReports(
     member.guild.id,
-    (channelId) => canSeeReports(member, channelId),
+    (channelId) => canSeeStaffPost(member, channelId),
     PAGE_SIZE,
     page,
   );
@@ -115,16 +116,6 @@ async function settings(interaction: Interaction) {
     ? guild.channels.cache.get(config.reportsChannel)
     : undefined;
   const problem = channel ? await reportsProblem(channel) : null;
-  const role = config.reportsRole ? guild.roles.cache.get(config.reportsRole) : undefined;
-  const { me } = guild.members;
-  const silent =
-    role &&
-    channel &&
-    me &&
-    !role.mentionable &&
-    !channel.permissionsFor(me).has(PermissionFlagsBits.MentionEveryone)
-      ? '\n⚠️ Ce rôle ne sera pas notifié. Dans Paramètres du serveur > Rôles, permets à tout le monde de le mentionner.'
-      : '';
   return settingsMessage(
     '🚩 Signalements',
     [
@@ -139,7 +130,7 @@ async function settings(interaction: Interaction) {
       },
       {
         name: '🔔 Rôle notifié',
-        value: roleSetting(guild, config.reportsRole, 'Aucun', { given: false }) + silent,
+        value: notifiedRoleSetting(guild, config.reportsRole, channel),
       },
     ],
     {
@@ -209,7 +200,7 @@ export const reports: Command = {
 
   async autocomplete(interaction) {
     const { client, guildId, member, options } = interaction;
-    const canSee = (channelId: string) => canSeeReports(member, channelId);
+    const canSee = (channelId: string) => canSeeStaffPost(member, channelId);
     const { reports: open } = await getOpenReports(guildId, canSee, 100, 0);
     const rows = open.map(({ number, targetId, entries: [first] }) => ({
       number,
