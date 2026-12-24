@@ -57,6 +57,14 @@ export function truncate(text: string, max: number): string {
   return text.length > max ? `${cut(text, max - 1).trimEnd()}…` : text;
 }
 
+/**
+ * Pour un texte de membre placé dans une liste : ses lignes suivantes s'affichent en citation, et ne
+ * peuvent pas imiter la ligne d'un autre.
+ */
+export function quoteNextLines(text: string): string {
+  return text.trim().replace(/\s*[\r\n\u2028\u2029]\s*/g, '\n> ');
+}
+
 const MEDALS = ['🥇', '🥈', '🥉'];
 
 /** Place dans un classement, à partir de 0 : une médaille, puis « **4.** ». */

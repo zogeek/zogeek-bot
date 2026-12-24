@@ -20,7 +20,7 @@ import { ReportStatus, type Report } from '../../generated/prisma/client';
 import { fetchChannel } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
 import { isGone } from '../../lib/discord-errors';
-import { noMaskedLinks, plural, truncate } from '../../lib/format';
+import { noMaskedLinks, plural, quoteNextLines, truncate } from '../../lib/format';
 import { LatestRunner } from '../../lib/latest-runner';
 import { nameOf } from '../logs/audit-entry';
 import { countWarnings } from '../moderation/warn.service';
@@ -102,7 +102,7 @@ export function reportMessage(
   const maxReason = entries.length > 3 ? 300 : 1000;
   const reasons = entries.map(
     ({ reporterId, reason }) =>
-      `• ${userMention(reporterId)}${reason ? ` : ${truncate(noMaskedLinks(reason), maxReason)}` : ''}`,
+      `• ${userMention(reporterId)}${reason ? ` : ${truncate(noMaskedLinks(quoteNextLines(reason)), maxReason)}` : ''}`,
   );
   if (total > entries.length) reasons.push(`… et ${plural(total - entries.length, 'autre')}`);
 
