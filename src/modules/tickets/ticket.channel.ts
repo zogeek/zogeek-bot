@@ -14,10 +14,8 @@ import {
 import { customId } from '../../core/custom-id';
 import { UserError } from '../../core/errors';
 import type { GuildConfig } from '../../generated/prisma/client';
+import { categoryWithRoom } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
-
-/** Limite de Discord. */
-const MAX_CHANNELS_PER_CATEGORY = 50;
 
 const MEMBER_ACCESS = [
   PermissionFlagsBits.ViewChannel,
@@ -60,17 +58,12 @@ export async function createTicketChannel(
   const category = config.ticketCategory
     ? guild.channels.cache.get(config.ticketCategory)
     : undefined;
-  const parent =
-    category?.type === ChannelType.GuildCategory &&
-    category.children.cache.size < MAX_CHANNELS_PER_CATEGORY
-      ? category.id
-      : undefined;
   const role = config.ticketRole ? guild.roles.cache.get(config.ticketRole) : undefined;
 
   return guild.channels.create({
     name: `ticket-${String(number).padStart(4, '0')}`,
     type: ChannelType.GuildText,
-    parent,
+    parent: categoryWithRoom(category),
     reason: `Ticket de ${owner.user.tag}`,
     permissionOverwrites: [
       { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
