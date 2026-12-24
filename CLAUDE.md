@@ -22,13 +22,13 @@ Bot Discord modulaire destiné à remplacer les bots du serveur (modération, ti
 
 Ne pas le refaire dans les commandes :
 
-- **Erreurs** : lever `UserError('message en français')` pour un refus, l'utilisateur le voit en privé. Toute autre erreur est journalisée et masquée. Pas de `try/catch` pour afficher une erreur.
+- **Erreurs** : lever `UserError('message en français')` pour un refus, l'utilisateur le voit en privé. Toute autre erreur est journalisée et masquée. Un refus de Discord (permission, salon disparu, panne) est expliqué par `explainDiscordError` (`src/lib/discord-errors.ts`). Pas de `try/catch` pour afficher une erreur.
 - **Serveur uniquement** : `interaction.guildId` et `interaction.member` sont toujours définis.
 - **Module désactivé** : commandes, composants et événements sont filtrés par serveur. Les tâches programmées s'exécutent quand même (un bannissement temporaire doit se terminer) ; un événement qui les accompagne déclare `evenIfDisabled`.
 - **Anti-spam et permissions du bot** : champs `cooldownSeconds` et `botPermissions` de la commande. Les boutons, menus et formulaires sont limités ensemble à 5 par membre toutes les 10 secondes.
 - **Boutons, menus, formulaires durables** : les déclarer dans `components` avec `customId(module, id, ...args)`. Pour un composant temporaire géré par un collecteur, prendre un customId qui ne commence pas par `<module>:`.
 - **Clic droit sur un message** : `messageActions` d'un `BotModule` (`MessageAction`, 5 au plus par bot), avec les mêmes vérifications qu'une commande. Nom en anglais, traduit par `setNameLocalization('fr', ...)`.
-- **Action différée** (fin de giveaway, débannissement, rappel) : `defineTask` + `scheduleTask`, jamais `setTimeout`. `run` peut être rejoué après un crash et doit le supporter. Avant d'y lire les rôles ou les salons en mémoire, vérifier `guild.available` : ils peuvent manquer pendant une panne de Discord. Lever alors une erreur, le planificateur réessaiera.
+- **Action différée** (fin de giveaway, débannissement, rappel) : `defineTask` + `scheduleTask`, jamais `setTimeout`. `run` peut être rejoué après un crash et doit le supporter. Avant d'y lire les rôles ou les salons en mémoire, vérifier `guild.available` : ils peuvent manquer pendant une panne de Discord. Lever alors une erreur, le planificateur réessaiera. Si Discord refuse pour une permission (`isForbidden`), le dire une fois dans le journal : personne n'attend de réponse.
 - **Réglages par serveur** : `getGuildSettings` et `updateGuildConfig`. Ne pas écrire dans `GuildConfig` autrement, le cache serait faux.
 
 - **Rôle distribué par le bot** : `assertAssignableRole` quand un membre le choisit (`assertMayDistribute` si la commande est ouverte à qui gère le serveur : elle vérifie aussi « Gérer les rôles »), `assertDistributable` ou `roleProblem` au moment de le donner (`src/lib/roles.ts`).
@@ -37,7 +37,7 @@ Ne pas le refaire dans les commandes :
 - **Listes longues** : `paginate`, `pagedMessage` et `pageButton` (`src/lib/pagination.ts`). Déclarer le `pageButton` dans `components`, et trier avec un second critère unique pour qu'aucune ligne ne change de page.
 - **Commande de réglage** : répondre avec `settingsMessage` (`src/lib/settings.ts`), qui montre ce qui vient de changer puis l'état complet. Une liste va dans `description` : un champ est limité à 1024 caractères. Afficher un salon ou un rôle enregistré avec `channelSetting` et `roleSetting`, qui signalent celui qui a été supprimé ou que le bot ne peut plus utiliser.
 - **Texte à variables** (`{membre}`) : `fillVariables`, et `variableWarning` au moment du réglage (`src/lib/template.ts`).
-- **Liste proposée pendant la frappe** : chercher avec `matches` (`src/lib/search.ts`), qui ignore les accents. Deux choix différents ne doivent pas avoir le même nom : ajouter une date, un prix ou une quantité.
+- **Liste proposée pendant la frappe** : chercher avec `matches` (`src/lib/search.ts`), qui ignore les accents. Deux choix différents ne doivent pas avoir le même nom : ajouter une date, un prix ou une quantité. Pour une option « numéro » : `numberChoices`.
 - **Commande qui agit sur tout le serveur** : si sa permission peut se donner dans un seul salon (« Gérer les messages », les rôles ou les salons), commencer par `assertServerWide` (`src/lib/permissions.ts`).
 - **Permission manquante, membre absent** : `missingPermissions` et `permissionNames` (noms français de Discord) dans `src/lib/permissions.ts`, `requireMember` dans `src/lib/members.ts`.
 - **Permissions réglées dans un salon** : Discord refuse à un bot de régler une permission qu'il n'a pas lui-même sur le serveur. Le vérifier avant, et le dire (`ticketProblem`, `hubProblem`).

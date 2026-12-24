@@ -1,11 +1,20 @@
-import { MessageFlags, PermissionFlagsBits, type Guild, type GuildMember } from 'discord.js';
+import {
+  MessageFlags,
+  PermissionFlagsBits,
+  hyperlink,
+  type ButtonInteraction,
+  type ChatInputCommandInteraction,
+  type Guild,
+  type GuildMember,
+} from 'discord.js';
 
 import { UserError } from '../../core/errors';
 import type { Component } from '../../core/module';
 import { ReportStatus, type Report } from '../../generated/prisma/client';
+import { plural } from '../../lib/format';
 import { permissionNames } from '../../lib/permissions';
 import { sendPrivate } from '../../lib/private-message';
-import { refreshReport } from './report.message';
+import { describeMember, postLink, refreshReport } from './report.message';
 import { closeReport, findReport, getReporters, reopenReport } from './report.service';
 
 export type Decision = 'resolve' | 'dismiss' | 'reopen';
@@ -21,22 +30,50 @@ export function canSeeReports(member: GuildMember, channelId: string): boolean {
     : member.permissions.has(PermissionFlagsBits.ManageGuild);
 }
 
-async function notifyReporters(guild: Guild, { id, number }: Report, resolved: boolean) {
-  const text = resolved
+/** Prévient les auteurs, et dit au modérateur combien l'ont été. */
+async function notifyReporters(
+  guild: Guild,
+  { id, number, targetId, sourceId, messageId }: Report,
+  resolved: boolean,
+): Promise<string> {
+  const { total, userIds } = await getReporters(id, MAX_NOTIFIED);
+  if (total === 0) return "ℹ️ Personne à prévenir : ses auteurs ont été effacés avec l'ancienneté.";
+  const answer = resolved
     ? `✅ L'équipe de **${guild.name}** a traité ton signalement n°${number}. Merci de l'avoir prévenue.`
     : `ℹ️ L'équipe de **${guild.name}** a examiné ton signalement n°${number} et n'y donne pas suite.`;
-  for (const reporterId of await getReporters(id, MAX_NOTIFIED)) {
-    const member = await guild.members.fetch(reporterId).catch(() => null);
-    if (member) await sendPrivate(member, text);
+  // La réponse peut arriver des jours après : un numéro seul ne rappelle rien.
+  const lines = [answer, `**Membre signalé :** ${await describeMember(guild.client, targetId)}`];
+  if (sourceId && messageId) {
+    const link = postLink(guild.id, sourceId, messageId);
+    lines.push(`**Message :** ${hyperlink('Voir le message', link)}`);
   }
+  const text = lines.join('\n');
+  let reached = 0;
+  for (const reporterId of userIds) {
+    const member = await guild.members.fetch(reporterId).catch(() => null);
+    if (member && (await sendPrivate(member, text))) reached++;
+  }
+  const notified = `${plural(reached, 'auteur prévenu', 'auteurs prévenus')} en privé`;
+  if (reached === total) return `📨 ${notified}.`;
+  const missed = userIds.length - reached;
+  const why = [
+    missed > 0 &&
+      plural(
+        missed,
+        'est parti ou a fermé ses messages privés',
+        'sont partis ou ont fermé leurs messages privés',
+      ),
+    total > MAX_NOTIFIED && `je n'écris qu'aux ${MAX_NOTIFIED} premiers`,
+  ].filter(Boolean);
+  return `ℹ️ ${notified} sur ${total} : ${why.join(', et ')}.`;
 }
 
 /** Applique la décision d'un modérateur et renvoie la réponse à lui montrer. */
-export async function decideReport(
+async function decideReport(
   member: GuildMember,
   key: { id: string } | { number: number },
   decision: Decision,
-): Promise<{ answer: string; notify: () => Promise<void> }> {
+): Promise<{ answer: string; notify: () => Promise<string | null> }> {
   const { guild } = member;
   // Un bouton n'hérite pas des permissions de la commande.
   if (!member.permissions.has(PermissionFlagsBits.ModerateMembers)) {
@@ -66,8 +103,8 @@ export async function decideReport(
   }
   const shown = await refreshReport(guild, report.id);
   const done = {
-    resolve: 'traité. Ses auteurs sont prévenus en privé',
-    dismiss: 'classé sans suite. Ses auteurs sont prévenus en privé',
+    resolve: 'traité',
+    dismiss: 'classé sans suite',
     reopen: 'rouvert',
   }[decision];
   return {
@@ -76,9 +113,22 @@ export async function decideReport(
       (shown ? '' : "\n⚠️ Je n'ai pas pu modifier son message : il a peut-être été supprimé."),
     notify: () =>
       decision === 'reopen'
-        ? Promise.resolve()
+        ? Promise.resolve(null)
         : notifyReporters(guild, report, decision === 'resolve'),
   };
+}
+
+/** Applique la décision et y répond, après un `deferReply` privé. */
+export async function answerDecision(
+  interaction: ButtonInteraction<'cached'> | ChatInputCommandInteraction<'cached'>,
+  key: { id: string } | { number: number },
+  decision: Decision,
+): Promise<void> {
+  const { answer, notify } = await decideReport(interaction.member, key, decision);
+  // Sans attendre les messages privés, qui peuvent être lents.
+  await interaction.editReply(answer);
+  const note = await notify();
+  if (note) await interaction.editReply(`${answer}\n${note}`);
 }
 
 const decisionButton = (decision: Decision): Component => ({
@@ -86,9 +136,7 @@ const decisionButton = (decision: Decision): Component => ({
   id: decision,
   async execute(interaction, [id = '']) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const { answer, notify } = await decideReport(interaction.member, { id }, decision);
-    await interaction.editReply(answer);
-    await notify();
+    await answerDecision(interaction, { id }, decision);
   },
 });
 

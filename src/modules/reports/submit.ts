@@ -15,8 +15,7 @@ import { getGuildSettings } from '../../core/guild-settings';
 import { sendProblem } from '../../lib/channels';
 import { keepDraft } from '../../lib/draft';
 import { isPublic } from '../logs/log.service';
-import { countWarnings } from '../moderation/warn.service';
-import { refreshReport, reportMessage } from './report.message';
+import { getTargetInfo, refreshReport, reportMessage } from './report.message';
 import { addReport, getDetails } from './report.service';
 
 /** Ce qui empêche ce salon de recevoir les signalements, ou `null`. */
@@ -74,8 +73,7 @@ export async function submitReport(
     const { config } = await getGuildSettings(guildId);
     const role = config.reportsRole;
     const quote = message?.quote;
-    // Avant la transaction, qui n'a pas à prendre une seconde connexion.
-    const warnings = await countWarnings(guildId, target.id);
+    const info = await getTargetInfo(guild.client, guildId, target.id);
     const { report, joined } = await addReport(
       {
         guildId,
@@ -89,7 +87,7 @@ export async function submitReport(
         const details = await getDetails(id, tx);
         if (!details) throw new Error('Signalement introuvable');
         return channel.send({
-          ...reportMessage(details, warnings, quote),
+          ...reportMessage(details, info, quote),
           ...(role && { content: roleMention(role), allowedMentions: { roles: [role] } }),
         });
       },

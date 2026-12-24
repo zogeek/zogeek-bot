@@ -1,6 +1,8 @@
 import {
   ApplicationCommandType,
   ContextMenuCommandBuilder,
+  DiscordAPIError,
+  HTTPError,
   MessageFlags,
   SlashCommandBuilder,
   type Interaction,
@@ -128,6 +130,29 @@ describe('interactions', () => {
         content: expect.stringMatching(/Référence : `[0-9a-f]{8}`$/) as string,
       }),
     );
+  });
+
+  it('explique un refus de Discord au lieu de parler d’une erreur du bot', async () => {
+    const refusal = (code: number, status: number) =>
+      new DiscordAPIError({ code, message: 'détail' }, code, status, 'POST', '', {});
+    const shown = async (error: Error) => {
+      const command = makeCommand(() => Promise.reject(error));
+      const { fake, interaction } = fakeInteraction('command');
+      await handle(makeModule({ commands: [command] }), interaction);
+      const [message] = fake.reply.mock.calls[0] as unknown as [{ content: string }];
+      expect(message.content).toMatch(/Référence : `[0-9a-f]{8}`$/);
+      expect(message.content).not.toContain('détail');
+      return message.content;
+    };
+    expect(await shown(refusal(50013, 403))).toContain('mon rôle est trop bas');
+    expect(await shown(refusal(10003, 404))).toContain('ne trouve plus le salon');
+    expect(await shown(refusal(30013, 400))).toContain('nombre maximum de salons');
+    expect(await shown(refusal(0, 503))).toContain('Discord a un problème');
+    expect(await shown(new HTTPError(502, 'Bad Gateway', 'POST', '', {}))).toContain(
+      'Discord a un problème',
+    );
+    // Requête mal formée : c'est bien un défaut du bot.
+    expect(await shown(refusal(50035, 400))).toContain('erreur est survenue de mon côté');
   });
 
   it("n'écrase pas le message d'origine après un deferUpdate", async () => {

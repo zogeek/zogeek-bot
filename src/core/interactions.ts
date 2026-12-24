@@ -9,6 +9,7 @@ import {
   type RepliableInteraction,
 } from 'discord.js';
 
+import { explainDiscordError } from '../lib/discord-errors';
 import { formatDuration } from '../lib/format';
 import { missingPermissions } from '../lib/permissions';
 import { parseCustomId } from './custom-id';
@@ -185,8 +186,11 @@ async function replyWithError(interaction: RepliableInteraction, error: unknown)
       },
       'Erreur pendant une interaction',
     );
+    const problem =
+      explainDiscordError(error) ??
+      'Une erreur est survenue de mon côté. Réessaie dans un instant.';
     content =
-      "❌ Une erreur est survenue de mon côté. Réessaie dans un instant. Si elle revient, donne cette référence à l'équipe du serveur.\n" +
+      `❌ ${problem} Si l'erreur revient, donne cette référence à l'équipe du serveur.\n` +
       `Référence : \`${reference}\``;
   }
 

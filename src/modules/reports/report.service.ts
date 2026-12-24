@@ -83,7 +83,11 @@ export async function addReport(
       if (existing && existing.entries.length > 0) {
         throw new UserError(
           existing.status === ReportStatus.OPEN
-            ? `Tu l'as déjà signalé : c'est le signalement n°${existing.number}. L'équipe va le regarder.`
+            ? `Tu l'as déjà signalé : c'est le signalement n°${existing.number}. L'équipe va le regarder. ${
+                message
+                  ? 'Pour ajouter un détail, utilise `/report`.'
+                  : "Pour ajouter un détail, signale le message en cause par un clic droit, ou écris directement à l'équipe."
+              }`
             : `L'équipe a déjà répondu à ton signalement n°${existing.number}. S'il y a du nouveau, utilise \`/report\`.`,
         );
       }
@@ -203,13 +207,17 @@ export async function movePost(id: string, channelId: string, postId: string): P
 }
 
 /** Membres à prévenir de la décision, les premiers d'abord. */
-export async function getReporters(reportId: string, limit: number): Promise<string[]> {
+export async function getReporters(
+  reportId: string,
+  limit: number,
+): Promise<{ total: number; userIds: string[] }> {
+  const total = await prisma.reportEntry.count({ where: { reportId } });
   const entries = await prisma.reportEntry.findMany({
     where: { reportId },
     orderBy: [{ createdAt: 'asc' }, { reporterId: 'asc' }],
     take: limit,
   });
-  return entries.map(({ reporterId }) => reporterId);
+  return { total, userIds: entries.map(({ reporterId }) => reporterId) };
 }
 
 /** Signalements à traiter, les plus anciens d'abord, parmi les salons acceptés par `canSee`. */

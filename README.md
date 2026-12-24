@@ -148,11 +148,11 @@ Exemple : `/temprole add user:@zoe role:@VIP duration:30j`. Il faut la permissio
 2. Un membre signale un message par un clic droit (ou un appui long sur téléphone), puis Applications > Signaler à l'équipe. Pour signaler une personne : `/report`.
 3. L'équipe répond avec les boutons **Traité** ou **Sans suite**, et peut rouvrir. Les auteurs du signalement sont prévenus en privé.
 
-| Commande                                               | Effet                                                              |
-| ------------------------------------------------------ | ------------------------------------------------------------------ |
-| `/reports list`                                        | Affiche les signalements à traiter, les plus anciens d'abord       |
-| `/reports resolve` `/reports dismiss`                  | Répond par numéro, utile si le message du signalement a été effacé |
-| `/reports settings` `/reports disable` `/reports view` | Règle, ferme ou affiche les signalements                           |
+| Commande                                               | Effet                                                        |
+| ------------------------------------------------------ | ------------------------------------------------------------ |
+| `/reports list`                                        | Affiche les signalements à traiter, les plus anciens d'abord |
+| `/reports resolve` `/reports dismiss`                  | Répond depuis une liste, même si le message a été effacé     |
+| `/reports settings` `/reports disable` `/reports view` | Règle, ferme ou affiche les signalements                     |
 
 - Répondre demande la permission « Exclure temporairement des membres » et l'accès au salon ; régler demande « Gérer le serveur ». Un modérateur ne peut pas répondre à un signalement qui le vise, sauf le propriétaire du serveur.
 - Le membre signalé n'est jamais prévenu. Tous ceux qui voient le salon de l'équipe savent qui a signalé.

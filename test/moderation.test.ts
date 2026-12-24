@@ -3,12 +3,13 @@ import {
   MessageType,
   type ChatInputCommandInteraction,
   type Client,
+  type EmbedBuilder,
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { runListener } from '../src/core/events';
-import { setModuleEnabled } from '../src/core/guild-settings';
+import { setModuleEnabled, updateGuildConfig } from '../src/core/guild-settings';
 import { Scheduler } from '../src/core/scheduler';
 import { prisma } from '../src/database/client';
 import { SanctionType } from '../src/generated/prisma/client';
@@ -143,6 +144,32 @@ describe('fin du bannissement temporaire', () => {
   it('accepte un membre déjà débanni, mais signale les autres erreurs', async () => {
     await expect(run(() => Promise.reject(unknownBan()))).resolves.toBeUndefined();
     await expect(run(() => Promise.reject(new Error('panne')))).rejects.toThrow('panne');
+  });
+
+  it('signale une seule fois au journal un membre que Discord refuse de débannir', async () => {
+    const [guildId, userId, logs] = [snowflake(), snowflake(), snowflake()];
+    await updateGuildConfig(guildId, { logsChannel: logs });
+    const send = vi.fn((_message: { embeds: EmbedBuilder[] }) => Promise.resolve());
+    let refusal: Error | null = new Error('panne');
+    const guild = {
+      id: guildId,
+      bans: { remove: () => (refusal ? Promise.reject(refusal) : Promise.resolve()) },
+      channels: { cache: new Map([[logs, { isSendable: () => true, send }]]) },
+    };
+    const client = { guilds: { fetch: () => Promise.resolve(guild) } } as unknown as Client<true>;
+    const end = (attempt: number) => unbanTask.run({ userId }, { client, guildId, attempt });
+
+    await expect(end(1)).rejects.toThrow('panne');
+    expect(send).not.toHaveBeenCalled();
+    refusal = new DiscordAPIError({ code: 50013, message: 'refus' }, 50013, 403, 'DELETE', '', {});
+    await expect(end(2)).rejects.toThrow('refus');
+    await expect(end(3)).rejects.toThrow('refus');
+    expect(send).toHaveBeenCalledOnce();
+    const { description } = send.mock.calls[0]?.[0].embeds[0]?.data ?? {};
+    expect(description).toContain(userId);
+    expect(description).toContain('/unban');
+    refusal = null;
+    await expect(end(4)).resolves.toBeUndefined();
   });
 
   it('est annulée par un débannissement à la main, même si le module est désactivé', async () => {
