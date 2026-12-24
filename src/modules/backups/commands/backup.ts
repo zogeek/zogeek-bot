@@ -15,7 +15,8 @@ import { customId } from '../../../core/custom-id';
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
-import { plural, truncate } from '../../../lib/format';
+import { formatDateTime, plural, truncate } from '../../../lib/format';
+import { matches } from '../../../lib/search';
 import { createBackup, deleteBackup, getBackups, getSnapshot } from '../backup.service';
 import { assertCanRestoreAccess, findMissing } from '../snapshot';
 
@@ -108,19 +109,14 @@ export const backup: Command = {
 
   async autocomplete(interaction) {
     const backups = await getBackups(interaction.guildId);
-    const format = new Intl.DateTimeFormat('fr-FR', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone: 'Europe/Paris',
-    });
-    const search = interaction.options.getFocused().toLowerCase();
+    const search = interaction.options.getFocused();
     await interaction.respond(
       backups
         .map(({ id, createdAt, automatic }) => ({
-          name: `${format.format(createdAt)}${automatic ? ' (automatique)' : ''}`,
+          name: `${formatDateTime(createdAt)}${automatic ? ' (automatique)' : ''}`,
           value: id,
         }))
-        .filter(({ name }) => name.toLowerCase().includes(search))
+        .filter(({ name }) => matches(name, search))
         .slice(0, 25),
     );
   },

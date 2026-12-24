@@ -43,6 +43,7 @@ describe('/config announcements', () => {
     const reply = vi.fn(() => Promise.resolve());
     const interaction = {
       guildId,
+      guild: { channels: { cache: new Map() } },
       options: {
         getSubcommand: () => 'announcements',
         getChannel: () =>

@@ -7,7 +7,7 @@ import { prisma } from '../../database/client';
 import type { Giveaway } from '../../generated/prisma/client';
 import { wakeThread } from '../../lib/channels';
 import { isGone } from '../../lib/discord-errors';
-import { mentions, refreshGiveaway } from './giveaway.message';
+import { refreshGiveaway, resultMessage } from './giveaway.message';
 import { drawGiveaway, type IsEligible } from './giveaway.service';
 
 /** Le gagnant doit encore être sur le serveur et avoir le rôle demandé. */
@@ -56,11 +56,5 @@ async function announce(client: Client, giveaway: Giveaway): Promise<void> {
       if (!isGone(error)) throw error;
     });
   }
-  await channel.send({
-    content:
-      giveaway.winnerIds.length > 0
-        ? `🎉 Bravo ${mentions(giveaway.winnerIds)} ! ${giveaway.winnerIds.length > 1 ? 'Vous gagnez' : 'Tu gagnes'} **${giveaway.prize}** !`
-        : `😢 Personne ne gagne **${giveaway.prize}** : aucun participant ne pouvait être tiré.`,
-    allowedMentions: { users: giveaway.winnerIds },
-  });
+  await channel.send(resultMessage(giveaway));
 }

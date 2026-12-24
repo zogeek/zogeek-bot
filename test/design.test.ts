@@ -16,7 +16,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
-import { setModuleEnabled } from '../src/core/guild-settings';
+import { setModuleEnabled, updateGuildConfig } from '../src/core/guild-settings';
 import type { Command } from '../src/core/module';
 import { Registry } from '../src/core/registry';
 import { prisma } from '../src/database/client';
@@ -29,7 +29,9 @@ import { modules } from '../src/modules';
 import { history } from '../src/modules/economy/commands/history';
 import { inventory } from '../src/modules/economy/commands/inventory';
 import { richest } from '../src/modules/economy/commands/richest';
+import { buyItem, sellItem } from '../src/modules/economy/shop.service';
 import { leaderboard } from '../src/modules/levels/commands/leaderboard';
+import { logsModule } from '../src/modules/logs';
 import { describeEntry } from '../src/modules/logs/audit-entry';
 import { sanctions } from '../src/modules/moderation/commands/sanctions';
 import { FIRST_STEPS, SETUP_STEPS, help, helpMenu } from '../src/modules/utility/commands/help';
@@ -210,6 +212,41 @@ describe('longues listes', () => {
     }
   });
 
+  it('montre sa place au lecteur, sauf sur la page où il est déjà', async () => {
+    const guildId = snowflake();
+    await prisma.user.createMany({
+      data: Array.from({ length: 14 }, () => ({
+        userId: snowflake(),
+        guildId,
+        xp: 900,
+        coins: 90,
+      })),
+    });
+    const viewer = snowflake();
+    await prisma.user.create({ data: { userId: viewer, guildId, xp: 400, level: 2, coins: 40 } });
+    for (const command of [leaderboard, richest]) {
+      const [first, second] = await readPages(command, guildId, viewer);
+      expect(textOf([first as Sent])).toContain('📍 Ta place : **15** · ');
+      expect(textOf([second as Sent])).not.toContain('📍');
+      expect(textOf(await readPages(command, guildId, snowflake()))).not.toContain('📍');
+    }
+  });
+
+  it('nomme les objets dans l’historique de coins, même retirés de la vente', async () => {
+    const guildId = snowflake();
+    const { userId } = await createUser(guildId, { coins: 100 });
+    const category = 'COLLECTIBLE' as const;
+    const item = await prisma.item.create({
+      data: { guildId, name: 'Épée', price: 30, sellPrice: 10, category },
+    });
+    await buyItem(userId, guildId, item.id, 2);
+    await prisma.item.update({ where: { id: item.id }, data: { available: false } });
+    await sellItem(userId, guildId, item.id, 1);
+    const text = textOf(await readPages(history, guildId, userId));
+    expect(text).toMatch(/\+10 coins\*\* · 💸 Vente · 📦 \*\*Épée/);
+    expect(text).toMatch(/-60 coins\*\* · 🛒 Achat · 📦 \*\*Épée/);
+  });
+
   it("donne accès à tout l'historique de coins et à tout l'inventaire", async () => {
     const guildId = snowflake();
     const { id, userId } = await createUser(guildId);
@@ -352,6 +389,37 @@ describe('journal lisible', () => {
     expect(text).toContain('➕ **Expulser des membres** ➖ **Bannir des membres**');
     expect(text).toContain('inconnu : 1 → 2');
     expect(text).toContain('Rôles ajoutés : VIP');
+  });
+
+  it('nomme un membre parti, que Discord ne sait plus afficher', async () => {
+    const entry = {
+      action: AuditLogEvent.MemberKick,
+      executorId: '1',
+      targetId: '2',
+      targetType: 'User',
+      changes: [],
+    };
+    const describeKick = (target: unknown) =>
+      describeEntry({ ...entry, target } as unknown as GuildAuditLogsEntry, 'bot')?.data
+        .description;
+    expect(describeKick({ username: 'zoé' })).toContain('<@2> · **zoé**');
+    // Membre absent du cache : son nom est inconnu.
+    expect(describeKick({ username: null })).toMatch(/<@2>$/m);
+    expect(describeKick(null)).toMatch(/<@2>$/m);
+
+    const journal = { id: snowflake(), isSendable: () => true, send: vi.fn() };
+    const guildId = snowflake();
+    await updateGuildConfig(guildId, { logsChannel: journal.id });
+    const left = logsModule.events?.find(({ event }) => event === 'guildMemberRemove');
+    await (left?.execute as (member: unknown) => Promise<void>)({
+      id: '2',
+      user: { username: '_zoé_' },
+      guild: { id: guildId, channels: { cache: new Map([[journal.id, journal]]) } },
+      toString: () => '<@2>',
+    });
+    expect(embedOf(journal.send.mock.calls[0]?.[0] as Sent).description).toBe(
+      '<@2> · **\\_zoé\\_** (`2`)',
+    );
   });
 
   it('montre la fin ou la levée d’une exclusion', () => {

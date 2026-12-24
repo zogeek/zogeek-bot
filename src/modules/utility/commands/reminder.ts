@@ -3,7 +3,8 @@ import { EmbedBuilder, MessageFlags, SlashCommandBuilder, TimestampStyles, time 
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
-import { truncate } from '../../../lib/format';
+import { formatDelay, truncate } from '../../../lib/format';
+import { matches } from '../../../lib/search';
 import { createReminder, deleteReminder, getReminders } from '../reminder.service';
 
 export const reminder: Command = {
@@ -76,13 +77,19 @@ export const reminder: Command = {
   },
 
   async autocomplete(interaction) {
-    const search = interaction.options.getFocused().toLowerCase();
+    const search = interaction.options.getFocused();
     const reminders = await getReminders(interaction.guildId, interaction.user.id);
     await interaction.respond(
       reminders
-        .filter(({ text }) => text.toLowerCase().includes(search))
+        // La date distingue deux rappels au même texte.
+        .map(({ key, text, runAt }) => ({
+          name: truncate(`${formatDelay(runAt)} · ${text}`, 100),
+          text,
+          value: key,
+        }))
+        .filter(({ text }) => matches(text, search))
         .slice(0, 25)
-        .map(({ key, text }) => ({ name: truncate(text, 100), value: key })),
+        .map(({ name, value }) => ({ name, value })),
     );
   },
 };

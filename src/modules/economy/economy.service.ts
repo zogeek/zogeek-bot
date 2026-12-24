@@ -4,6 +4,7 @@ import { getOrCreateUser, lockUsers } from '../../database/users';
 import {
   TransactionType,
   type CooldownType,
+  type Item,
   type Transaction,
   type User,
 } from '../../generated/prisma/client';
@@ -140,7 +141,7 @@ export async function getTransactionHistory(
   userId: string,
   guildId: string,
   { page = 0, size = 10 } = {},
-): Promise<{ total: number; pages: Pages; rows: Transaction[] }> {
+): Promise<{ total: number; pages: Pages; rows: (Transaction & { item: Item | null })[] }> {
   const user = await getOrCreateUser(userId, guildId);
   const where = { userId: user.id };
   const total = await prisma.transaction.count({ where });
@@ -151,7 +152,15 @@ export async function getTransactionHistory(
     skip: pages.skip,
     take: size,
   });
-  return { total, pages, rows };
+  // Un objet retiré de la vente garde sa ligne : son nom se retrouve toujours.
+  const ids = rows.flatMap(({ itemId }) => itemId ?? []);
+  const items = ids.length > 0 ? await prisma.item.findMany({ where: { id: { in: ids } } }) : [];
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return {
+    total,
+    pages,
+    rows: rows.map((row) => ({ ...row, item: byId.get(row.itemId ?? '') ?? null })),
+  };
 }
 
 /** Membres les plus riches, banque comprise. */
@@ -170,11 +179,32 @@ export async function countRichest(guildId: string): Promise<number> {
   return Number(row?.total ?? 0);
 }
 
+/** Place et fortune du membre, dans le même ordre que `getRichest`. `null` s'il n'a rien. */
+export async function getWealthRank(
+  userId: string,
+  guildId: string,
+): Promise<{ rank: number; total: number } | null> {
+  const [row] = await prisma.$queryRaw<{ total: bigint; ahead: bigint }[]>`
+    SELECT me."total", (
+      SELECT COUNT(*) FROM "User" AS other
+      WHERE other."guildId" = ${guildId} AND (
+        other."coins"::bigint + other."bank" > me."total"
+        OR (other."coins"::bigint + other."bank" = me."total" AND other."userId" < me."userId")
+      )
+    ) AS "ahead"
+    FROM (
+      SELECT "userId", "coins"::bigint + "bank" AS "total" FROM "User"
+      WHERE "guildId" = ${guildId} AND "userId" = ${userId}
+    ) AS me
+    WHERE me."total" > 0`;
+  return row ? { rank: Number(row.ahead) + 1, total: Number(row.total) } : null;
+}
+
 /** À appeler sur un solde verrouillé. */
 export function assertBalance(coins: number, change: number): void {
   if (coins + change < 0) {
     throw new UserError(
-      `Tu n'as que **${formatCoins(coins)}** dans ton portefeuille. Gagnes-en avec \`/daily\` et \`/work\`, ou regarde ta banque avec \`/balance\`.`,
+      `Il te faut **${formatCoins(-change)}**, mais tu n'as que **${formatCoins(coins)}** dans ton portefeuille. Gagnes-en avec \`/daily\` et \`/work\`, ou regarde ta banque avec \`/balance\`.`,
     );
   }
   if (coins + change > MAX_AMOUNT) {

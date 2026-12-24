@@ -2,20 +2,23 @@ import type { GuildMember, PartialGuildMember } from 'discord.js';
 
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
-import { cut } from '../../lib/format';
+import { cut, formatNumber } from '../../lib/format';
 import { roleProblem } from '../../lib/roles';
+import { fillVariables } from '../../lib/template';
 
 export const DEFAULT_WELCOME = '👋 Bienvenue {membre} sur **{serveur}** ! Nous sommes {nombre}.';
 
+/** Utilisables dans les messages de bienvenue et de départ. */
+export const VARIABLES = ['membre', 'pseudo', 'serveur', 'nombre'] as const;
+
 export function fillTemplate(template: string, member: GuildMember | PartialGuildMember): string {
-  const values: Record<string, string> = {
+  const values: Record<(typeof VARIABLES)[number], string> = {
     membre: `<@${member.id}>`,
     pseudo: member.user.username,
     serveur: member.guild.name,
-    nombre: String(member.guild.memberCount),
+    nombre: formatNumber(member.guild.memberCount),
   };
-  const text = template.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
-  return cut(text, 2000);
+  return cut(fillVariables(template, values), 2000);
 }
 
 export async function sendWelcome(

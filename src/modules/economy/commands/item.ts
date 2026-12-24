@@ -98,6 +98,10 @@ export const item: Command = {
   },
 
   async autocomplete(interaction) {
-    await respondWithItems(interaction, await getShop(interaction.guildId));
+    const items = await getShop(interaction.guildId);
+    await respondWithItems(
+      interaction,
+      items.map((item) => ({ item })),
+    );
   },
 };

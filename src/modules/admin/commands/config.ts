@@ -1,17 +1,11 @@
-import {
-  ChannelType,
-  MessageFlags,
-  PermissionFlagsBits,
-  SlashCommandBuilder,
-  channelMention,
-} from 'discord.js';
+import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
-import { assertCanSend } from '../../../lib/channels';
+import { assertCanSend, sendProblem } from '../../../lib/channels';
 import { formatCoins, formatDuration, formatNumber } from '../../../lib/format';
-import { settingsMessage } from '../../../lib/settings';
+import { channelSetting, settingsMessage } from '../../../lib/settings';
 import { isPublic } from '../../logs/log.service';
 import { updateEconomySettings, updateXpSettings } from '../config.service';
 
@@ -101,7 +95,7 @@ export const configCommand: Command = {
     ),
 
   async execute(interaction) {
-    const { guildId, options } = interaction;
+    const { guild, guildId, options } = interaction;
     const subcommand = options.getSubcommand();
 
     if (subcommand === 'announcements') {
@@ -140,9 +134,7 @@ export const configCommand: Command = {
     }
 
     const { config } = await getGuildSettings(guildId);
-    const journal = config.logsChannel
-      ? interaction.guild.channels.cache.get(config.logsChannel)
-      : undefined;
+    const journal = config.logsChannel ? guild.channels.cache.get(config.logsChannel) : undefined;
     const warning =
       subcommand === 'logs' && journal && (await isPublic(journal))
         ? "\n⚠️ Ce salon est visible par tous : réserve-le à l'équipe. En attendant, le texte des salons privés y est masqué et les tickets ne peuvent pas être archivés."
@@ -150,13 +142,18 @@ export const configCommand: Command = {
     const fields = [
       {
         name: '📣 Annonces de niveau',
-        value: config.levelUpChannel
-          ? channelMention(config.levelUpChannel)
-          : 'Dans le salon du message',
+        value: channelSetting(
+          guild,
+          config.levelUpChannel,
+          'Dans le salon du message',
+          sendProblem,
+        ),
       },
       {
         name: '📜 Journal',
-        value: config.logsChannel ? channelMention(config.logsChannel) : 'Désactivé',
+        value: channelSetting(guild, config.logsChannel, 'Désactivé', (channel) =>
+          sendProblem(channel, [PermissionFlagsBits.EmbedLinks]),
+        ),
       },
       { name: '✨ XP par message', value: `${config.xpMin} à ${config.xpMax}`, inline: true },
       {

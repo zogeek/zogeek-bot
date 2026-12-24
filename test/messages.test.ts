@@ -4,9 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { Registry } from '../src/core/registry';
 import type { Giveaway } from '../src/generated/prisma/client';
 import { modules } from '../src/modules';
-import { giveawayMessage } from '../src/modules/giveaways/giveaway.message';
+import { giveawayMessage, resultMessage } from '../src/modules/giveaways/giveaway.message';
 import { ticketComponents } from '../src/modules/tickets/components';
 import { closedButtons, openedButtons } from '../src/modules/tickets/ticket.channel';
+import { snowflake } from './helpers';
 
 /** `toJSON` applique les limites de Discord (longueurs, champs obligatoires). */
 describe('messages envoyés à Discord', () => {
@@ -31,6 +32,28 @@ describe('messages envoyés à Discord', () => {
       const [module = '', id = ''] = ('custom_id' in button ? button.custom_id : '').split(':');
       expect(registry.getComponent(module, 'button', id)).toBeDefined();
     }
+  });
+
+  it('dit aux gagnants à qui demander leur lot, sans notifier l’organisateur', () => {
+    const giveaway = {
+      prize: 'x'.repeat(200),
+      winnerIds: Array.from({ length: 20 }, () => snowflake()),
+      hostId: snowflake(),
+      guildId: snowflake(),
+      channelId: snowflake(),
+      messageId: snowflake(),
+    } as unknown as Giveaway;
+    for (const reroll of [false, true]) {
+      const { content, allowedMentions } = resultMessage(giveaway, { reroll });
+      expect(content.length).toBeLessThanOrEqual(2000);
+      expect(content).toContain(`contactez <@${giveaway.hostId}>`);
+      expect(content).toContain(`${giveaway.channelId}/${giveaway.messageId}`);
+      expect(allowedMentions.users).toEqual(giveaway.winnerIds);
+    }
+    const nobody = resultMessage({ ...giveaway, winnerIds: [], messageId: null });
+    expect(nobody.content).toContain('Personne ne gagne');
+    expect(nobody.content).not.toContain('contacte');
+    expect(nobody.content).not.toContain('🔗');
   });
 
   it('construit un formulaire de ticket valide', async () => {

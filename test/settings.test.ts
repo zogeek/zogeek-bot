@@ -1,0 +1,220 @@
+import {
+  ChannelType,
+  Collection,
+  PermissionsBitField,
+  type ChatInputCommandInteraction,
+  type EmbedBuilder,
+} from 'discord.js';
+import { describe, expect, it, vi } from 'vitest';
+
+import { updateGuildConfig } from '../src/core/guild-settings';
+import type { Command } from '../src/core/module';
+import { prisma } from '../src/database/client';
+import { SanctionType } from '../src/generated/prisma/client';
+import { fillVariables, variableWarning } from '../src/lib/template';
+import { configCommand } from '../src/modules/admin/commands/config';
+import { birthdays } from '../src/modules/birthdays/commands/birthdays';
+import { rewards } from '../src/modules/levels/commands/rewards';
+import { MAX_REWARDS, setReward } from '../src/modules/levels/reward.service';
+import { autosanction } from '../src/modules/moderation/commands/autosanction';
+import { MAX_WARNS, MIN_WARNS } from '../src/modules/moderation/warn.service';
+import { security } from '../src/modules/security/commands/security';
+import { tickets } from '../src/modules/tickets/commands/tickets';
+import { voicehub } from '../src/modules/voice/commands/voicehub';
+import { welcome } from '../src/modules/welcome/commands/welcome';
+import { snowflake } from './helpers';
+
+/** Serveur avec un salon où le bot peut écrire, un salon fermé, un rôle sûr et un rôle trop haut. */
+function fakeServer() {
+  const guildId = snowflake();
+  const me = { permissions: new PermissionsBitField(PermissionsBitField.All) };
+  const guild = {
+    id: guildId,
+    name: 'Serveur',
+    memberCount: 1234,
+    members: { me },
+    channels: { cache: new Map<string, unknown>() },
+    roles: { cache: new Map<string, unknown>() },
+  };
+  const addChannel = (permissions: bigint) => {
+    const id = snowflake();
+    const channel = {
+      id,
+      type: ChannelType.GuildText,
+      guild,
+      isThread: () => false,
+      permissionsFor: () => new PermissionsBitField(permissions),
+      toString: () => `<#${id}>`,
+    };
+    guild.channels.cache.set(id, channel);
+    return channel;
+  };
+  const addRole = (editable: boolean) => {
+    const id = snowflake();
+    guild.roles.cache.set(id, {
+      id,
+      guild,
+      managed: false,
+      editable,
+      permissions: new PermissionsBitField(),
+      toString: () => `<@&${id}>`,
+    });
+    return id;
+  };
+
+  const run = async (
+    command: Command,
+    subcommand: string,
+    values: Record<string, unknown> = {},
+  ) => {
+    const get = (name: string) => values[name] ?? null;
+    const reply = vi.fn((_message: { content?: string; embeds: EmbedBuilder[] }) =>
+      Promise.resolve(),
+    );
+    await command.execute({
+      guildId,
+      guild,
+      user: { id: snowflake() },
+      member: { id: snowflake(), user: { username: 'zoé' }, guild },
+      options: {
+        getSubcommand: () => subcommand,
+        getString: get,
+        getInteger: get,
+        getRole: get,
+        getChannel: get,
+      },
+      reply,
+    } as unknown as ChatInputCommandInteraction<'cached'>);
+    const [message] = reply.mock.calls[0] ?? [];
+    // `toJSON` applique les limites de Discord.
+    const embed = message?.embeds[0]?.toJSON();
+    return { content: message?.content ?? '', embed, text: JSON.stringify(embed) };
+  };
+  return { guildId, addChannel, addRole, run };
+}
+
+describe('réglages devenus inutilisables', () => {
+  const VIEWS: [string, Command, string][] = [
+    ['/config view', configCommand, 'view'],
+    ['/welcome view', welcome, 'view'],
+    ['/birthdays view', birthdays, 'view'],
+    ['/tickets settings', tickets, 'settings'],
+    ['/voicehub view', voicehub, 'view'],
+  ];
+
+  it.each(VIEWS)('%s signale un salon supprimé', async (_name, command, subcommand) => {
+    const server = fakeServer();
+    expect((await server.run(command, subcommand)).text).not.toContain('⚠️');
+    const id = snowflake();
+    await updateGuildConfig(server.guildId, {
+      logsChannel: id,
+      welcomeChannel: id,
+      birthdayChannel: id,
+      ticketCategory: id,
+      voiceHub: id,
+    });
+    const { text } = await server.run(command, subcommand);
+    expect(text).toContain("Ce salon n'existe plus");
+    expect(text).not.toContain(id);
+  });
+
+  it('signale un salon où le bot ne peut plus écrire, et rien si tout va bien', async () => {
+    const server = fakeServer();
+    const [open, closed] = [
+      server.addChannel(PermissionsBitField.All),
+      server.addChannel(PermissionsBitField.Flags.ViewChannel),
+    ];
+    await updateGuildConfig(server.guildId, { levelUpChannel: open.id, welcomeChannel: open.id });
+    for (const command of [configCommand, welcome]) {
+      const { text } = await server.run(command, 'view');
+      expect(text).toContain(`<#${open.id}>`);
+      expect(text).not.toContain('⚠️');
+    }
+    await updateGuildConfig(server.guildId, { levelUpChannel: closed.id });
+    expect((await server.run(configCommand, 'view')).text).toContain('**Envoyer des messages**');
+  });
+
+  it('signale un rôle supprimé ou que le bot ne peut plus donner', async () => {
+    const server = fakeServer();
+    await updateGuildConfig(server.guildId, { autoRole: snowflake() });
+    expect((await server.run(welcome, 'view')).text).toContain("Ce rôle n'existe plus");
+    await updateGuildConfig(server.guildId, { autoRole: server.addRole(false) });
+    expect((await server.run(welcome, 'view')).text).toContain('mon rôle est trop bas');
+    await updateGuildConfig(server.guildId, { autoRole: server.addRole(true) });
+    expect((await server.run(welcome, 'view')).text).not.toContain('⚠️');
+  });
+
+  it('/security view signale un rôle de vérification supprimé', async () => {
+    const guildId = snowflake();
+    await updateGuildConfig(guildId, { verifiedRole: snowflake() });
+    const editReply = vi.fn((_message: { embeds: EmbedBuilder[] }) => Promise.resolve());
+    await security.execute({
+      guildId,
+      guild: {
+        id: guildId,
+        members: { me: null },
+        roles: { cache: new Map() },
+        autoModerationRules: { fetch: () => Promise.resolve(new Collection()) },
+      },
+      options: { getSubcommand: () => 'view' },
+      deferReply: () => Promise.resolve(),
+      editReply,
+    } as unknown as ChatInputCommandInteraction<'cached'>);
+    expect(JSON.stringify(editReply.mock.calls[0]?.[0].embeds[0]?.toJSON())).toContain(
+      "Ce rôle n'existe plus",
+    );
+  });
+
+  it('/rewards list montre les rôles à corriger, dans les limites de Discord', async () => {
+    const server = fakeServer();
+    await setReward(server.guildId, 1, server.addRole(true));
+    expect((await server.run(rewards, 'list')).text).not.toContain('⚠️');
+    await setReward(server.guildId, 2, snowflake());
+    expect((await server.run(rewards, 'list')).text).toContain('rôle supprimé');
+    for (let level = 3; level <= MAX_REWARDS; level++) {
+      await setReward(server.guildId, level, server.addRole(false));
+    }
+    expect((await server.run(rewards, 'list')).text).toContain('Rôles non donnés');
+  });
+});
+
+it('/autosanction view affiche tous les paliers possibles', async () => {
+  const server = fakeServer();
+  await prisma.warnRule.createMany({
+    data: Array.from({ length: MAX_WARNS - MIN_WARNS + 1 }, (_, i) => ({
+      guildId: server.guildId,
+      warns: MIN_WARNS + i,
+      action: SanctionType.TIMEOUT,
+      durationSeconds: 27 * 86_400 + 23 * 3600 + 59 * 60 + 59,
+    })),
+  });
+  const { embed } = await server.run(autosanction, 'view');
+  expect(embed?.description).toContain(`**${MIN_WARNS} avertissements**`);
+  expect(embed?.description).toContain(`**${MAX_WARNS} avertissements**`);
+});
+
+describe('variables des messages', () => {
+  it('remplace en une passe et laisse les inconnues', () => {
+    expect(fillVariables('{a} {b} {c}', { a: '{b}', b: '2' })).toBe('{b} 2 {c}');
+  });
+
+  it('nomme chaque variable inconnue une fois, et celles qui existent', () => {
+    expect(variableWarning(null, ['membre'])).toBe('');
+    expect(variableWarning('Salut {membre} { } {}', ['membre'])).toBe('');
+    const warning = variableWarning('{member} {member} {prénom}', ['membre']);
+    expect(warning).toContain('2 variables inconnues : `{member}`, `{prénom}`');
+    expect(warning).toContain('Tu peux utiliser {membre}');
+  });
+
+  it('prévient au moment du réglage, sans refuser le texte', async () => {
+    const server = fakeServer();
+    const channel = server.addChannel(PermissionsBitField.All);
+    const wrong = await server.run(welcome, 'message', { channel, text: 'Salut {member}' });
+    expect(wrong.content).toContain('`{member}`');
+    const right = await server.run(welcome, 'message', { channel, text: '{membre}, {nombre}' });
+    expect(right.content).not.toContain('⚠️');
+    expect(right.text).toMatch(/1\s234/);
+    const party = await server.run(birthdays, 'settings', { channel, message: 'Bravo {membre}' });
+    expect(party.content).toContain('`{membre}`');
+  });
+});

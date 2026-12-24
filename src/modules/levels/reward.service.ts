@@ -1,4 +1,4 @@
-import type { GuildMember } from 'discord.js';
+import type { Guild, GuildMember, Role } from 'discord.js';
 
 import { UserError } from '../../core/errors';
 import { logger } from '../../core/logger';
@@ -34,8 +34,24 @@ export async function removeReward(guildId: string, level: number): Promise<void
     );
 }
 
-/** Donne au membre tous les rôles mérités à ce niveau qu'il n'a pas encore. */
-export async function giveRewards(member: GuildMember, level: number): Promise<void> {
+/** Prochain niveau qui donne un rôle, ou `null`. Laisse de côté un rôle que le bot ne peut pas donner. */
+export async function getNextReward(
+  guild: Guild,
+  level: number,
+): Promise<{ level: number; role: Role } | null> {
+  const rewards = await prisma.levelReward.findMany({
+    where: { guildId: guild.id, level: { gt: level } },
+    orderBy: { level: 'asc' },
+  });
+  for (const reward of rewards) {
+    const role = guild.roles.cache.get(reward.roleId);
+    if (role && roleProblem(role) === null) return { level: reward.level, role };
+  }
+  return null;
+}
+
+/** Donne au membre les rôles mérités à ce niveau qu'il n'a pas encore. Renvoie ceux qu'il reçoit. */
+export async function giveRewards(member: GuildMember, level: number): Promise<Role[]> {
   const rewards = await prisma.levelReward.findMany({
     where: { guildId: member.guild.id, level: { lte: level } },
   });
@@ -43,10 +59,12 @@ export async function giveRewards(member: GuildMember, level: number): Promise<v
     .map((reward) => member.guild.roles.cache.get(reward.roleId))
     .filter((role) => role !== undefined)
     .filter((role) => !member.roles.cache.has(role.id) && roleProblem(role) === null);
-  if (missing.length === 0) return;
+  if (missing.length === 0) return [];
   try {
     await member.roles.add(missing, `Niveau ${level}`);
+    return missing;
   } catch (error) {
     logger.warn({ err: error, guildId: member.guild.id }, 'Récompense de niveau non donnée');
+    return [];
   }
 }

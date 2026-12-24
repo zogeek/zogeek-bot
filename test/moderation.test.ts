@@ -10,6 +10,7 @@ import { SanctionType } from '../src/generated/prisma/client';
 import { DAY_MS, parseDuration } from '../src/lib/duration';
 import { moderationModule } from '../src/modules/moderation';
 import { ban } from '../src/modules/moderation/commands/ban';
+import { clear } from '../src/modules/moderation/commands/clear';
 import { unban } from '../src/modules/moderation/commands/unban';
 import { applySanction, getSanctions } from '../src/modules/moderation/sanction.service';
 import { unbanKey, unbanTask } from '../src/modules/moderation/unban.task';
@@ -166,6 +167,37 @@ describe('fin du bannissement temporaire', () => {
     await new Scheduler(client, new Map([[type, unbanTask]]), []).runDueTasks();
     expect(remove).toHaveBeenCalledWith(expired.userId, expect.any(String));
     expect(await prisma.scheduledTask.count({ where: { type } })).toBe(0);
+  });
+});
+
+describe('réponses de modération', () => {
+  it('écrit le nom exact du membre banni, même avec des tirets bas', async () => {
+    const { fake, targetId, interaction } = fakeInteraction();
+    fake.options.getUser = () => ({ id: targetId, username: '_cible_' });
+    await ban.execute(interaction);
+    expect(fake.editReply).toHaveBeenCalledWith(expect.stringContaining('**\\_cible\\_**'));
+  });
+
+  it('/clear explique pourquoi des messages restent', async () => {
+    const run = async (deletable: number) => {
+      const messages = new Map(
+        [1, 2, 3].map((id) => [id, { id, pinned: false, author: { id: 'a' } }]),
+      );
+      const editReply = vi.fn((_text: string) => Promise.resolve());
+      await clear.execute({
+        channel: {
+          messages: { fetch: () => Promise.resolve(messages) },
+          bulkDelete: () => Promise.resolve({ size: deletable }),
+        },
+        options: { getInteger: () => 3, getUser: () => null },
+        deferReply: () => Promise.resolve(),
+        editReply,
+      } as unknown as ChatInputCommandInteraction<'cached'>);
+      return editReply.mock.calls[0]?.[0];
+    };
+    expect(await run(3)).not.toContain('14 jours');
+    expect(await run(1)).toMatch(/^🧹 1 message supprimé\.[^]*2 messages ont plus de 14 jours/);
+    expect(await run(0)).toContain('Rien à supprimer');
   });
 });
 

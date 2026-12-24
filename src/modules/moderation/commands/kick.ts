@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { PermissionFlagsBits, SlashCommandBuilder, escapeMarkdown } from 'discord.js';
 
 import type { Command } from '../../../core/module';
 import { SanctionType } from '../../../generated/prisma/client';
@@ -38,7 +38,7 @@ export const kick: Command = {
       ),
     );
     await interaction.editReply(
-      `👢 **${member.user.username}** a été expulsé.${reasonLine(reason)}`,
+      `👢 **${escapeMarkdown(member.user.username)}** a été expulsé.${reasonLine(reason)}`,
     );
   },
 };

@@ -9,6 +9,7 @@ import { discordTransaction } from '../../database/client';
 import { isGone } from '../../lib/discord-errors';
 import { cut } from '../../lib/format';
 import { roleProblem } from '../../lib/roles';
+import { fillVariables } from '../../lib/template';
 import { claimDue, forgetBirthday, getDue, purgeForgotten } from './birthday.service';
 import { nextMidnight, today } from './calendar';
 
@@ -17,18 +18,15 @@ export const DEFAULT_MESSAGE = '🎂 Joyeux anniversaire {membres} ! 🎉';
 /** Par message. S'il en reste, le passage suivant s'en charge. */
 const MAX_PER_MESSAGE = 20;
 
+/** Utilisables dans l'annonce. */
+export const VARIABLES = ['membres', 'serveur'] as const;
+
 export function fillMessage(template: string | null, guild: Guild, userIds: string[]): string {
-  const values: Record<string, string> = {
+  const values: Record<(typeof VARIABLES)[number], string> = {
     membres: new Intl.ListFormat('fr').format(userIds.map((id) => userMention(id))),
     serveur: guild.name,
   };
-  return cut(
-    (template ?? DEFAULT_MESSAGE).replace(
-      /\{(\w+)\}/g,
-      (match, key: string) => values[key] ?? match,
-    ),
-    2000,
-  );
+  return cut(fillVariables(template ?? DEFAULT_MESSAGE, values), 2000);
 }
 
 /** Retire le rôle d'anniversaire à la fin de la journée. */

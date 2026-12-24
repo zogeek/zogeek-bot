@@ -274,7 +274,7 @@ describe('/birthday et /birthdays', () => {
       const get = (name: string) => values[name] ?? null;
       return command.execute({
         guildId,
-        guild: { name: 'Serveur' },
+        guild: { name: 'Serveur', channels: { cache: new Map() } },
         user: { id: userId },
         options: {
           getSubcommand: () => subcommand,

@@ -3,20 +3,17 @@ import {
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
-  channelMention,
-  roleMention,
   type ChatInputCommandInteraction,
 } from 'discord.js';
 
 import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
-import { assertCanSend } from '../../../lib/channels';
+import { assertCanSend, sendProblem } from '../../../lib/channels';
 import { truncate } from '../../../lib/format';
 import { assertAssignableRole } from '../../../lib/roles';
-import { settingsMessage } from '../../../lib/settings';
-import { fillMessage } from '../celebrate';
-
-const VARIABLES = '{membres}, {serveur}';
+import { channelSetting, roleSetting, settingsMessage } from '../../../lib/settings';
+import { variableList, variableWarning } from '../../../lib/template';
+import { VARIABLES, fillMessage } from '../celebrate';
 
 async function run(
   interaction: ChatInputCommandInteraction<'cached'>,
@@ -29,13 +26,14 @@ async function run(
       ChannelType.GuildAnnouncement,
     ]);
     assertCanSend(channel);
+    const message = options.getString('message')?.trim() || undefined;
     await updateGuildConfig(guildId, {
       birthdayChannel: channel.id,
       // Une option absente garde le réglage actuel.
       birthdayHour: options.getInteger('hour') ?? undefined,
-      birthdayMessage: options.getString('message')?.trim() || undefined,
+      birthdayMessage: message,
     });
-    return `✅ Les anniversaires seront annoncés dans ${channel}. Les membres donnent leur date avec \`/birthday set\`.`;
+    return `✅ Les anniversaires seront annoncés dans ${channel}. Les membres donnent leur date avec \`/birthday set\`.${variableWarning(message ?? null, VARIABLES)}`;
   }
   if (subcommand === 'role') {
     const role = options.getRole('role');
@@ -78,7 +76,7 @@ export const birthdays: Command = {
         .addStringOption((option) =>
           option
             .setName('message')
-            .setDescription(`Texte à envoyer. Variables : ${VARIABLES}`)
+            .setDescription(`Texte à envoyer. Variables : ${variableList(VARIABLES)}`)
             .setMaxLength(1000),
         ),
     )
@@ -108,15 +106,18 @@ export const birthdays: Command = {
         [
           {
             name: '📣 Salon',
-            value: config.birthdayChannel
-              ? channelMention(config.birthdayChannel)
-              : 'Aucun. Choisis-le avec `/birthdays settings`.',
+            value: channelSetting(
+              interaction.guild,
+              config.birthdayChannel,
+              'Aucun. Choisis-le avec `/birthdays settings`.',
+              sendProblem,
+            ),
             inline: true,
           },
           { name: '⏰ Heure', value: `${config.birthdayHour} h (Paris)`, inline: true },
           {
             name: '🎭 Rôle du jour',
-            value: config.birthdayRole ? roleMention(config.birthdayRole) : 'Aucun',
+            value: roleSetting(interaction.guild, config.birthdayRole, 'Aucun', { given: true }),
             inline: true,
           },
           {
@@ -127,7 +128,7 @@ export const birthdays: Command = {
             ),
           },
         ],
-        { done, footer: `Variables du message : ${VARIABLES}` },
+        { done, footer: `Variables du message : ${variableList(VARIABLES)}` },
       ),
       flags: MessageFlags.Ephemeral,
     });

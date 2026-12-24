@@ -41,9 +41,13 @@ export const clear: Command = {
       .slice(0, count);
     // `true` : ignorer les messages de plus de 14 jours, que Discord refuse.
     const deleted = await channel.bulkDelete(targets, true);
+    const tooOld = targets.length - deleted.size;
     await interaction.editReply(
       deleted.size > 0
-        ? `🧹 ${plural(deleted.size, 'message supprimé', 'messages supprimés')}. Les messages épinglés sont gardés.`
+        ? `🧹 ${plural(deleted.size, 'message supprimé', 'messages supprimés')}. Les messages épinglés sont gardés.` +
+            (tooOld > 0
+              ? `\n⚠️ ${plural(tooOld, 'message a', 'messages ont')} plus de 14 jours : Discord refuse que je les supprime. Efface-les à la main.`
+              : '')
         : '🧹 Rien à supprimer. Je garde les messages épinglés, et Discord refuse ceux de plus de 14 jours.',
     );
   },

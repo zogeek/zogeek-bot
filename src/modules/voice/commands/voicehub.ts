@@ -3,14 +3,14 @@ import {
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
-  channelMention,
   inlineCode,
 } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
-import { settingsMessage } from '../../../lib/settings';
+import { channelSetting, settingsMessage } from '../../../lib/settings';
+import { variableWarning } from '../../../lib/template';
 import { DEFAULT_NAME, isMuted } from '../voice.channel';
 import { hubProblem } from '../voice.permissions';
 import { isTempVoice } from '../voice.service';
@@ -44,7 +44,7 @@ export const voicehub: Command = {
     .addSubcommand((sub) => sub.setName('view').setDescription('Affiche les réglages actuels')),
 
   async execute(interaction) {
-    const { guildId, options } = interaction;
+    const { guild, guildId, options } = interaction;
     const subcommand = options.getSubcommand();
     let warning = '';
 
@@ -62,6 +62,7 @@ export const voicehub: Command = {
       if (isMuted(hub)) {
         warning = `\n⚠️ @everyone ne peut pas parler dans ${hub}, donc pas non plus dans les salons créés.`;
       }
+      warning += variableWarning(name, ['pseudo']);
     } else if (subcommand === 'disable') {
       await updateGuildConfig(guildId, { voiceHub: null });
     }
@@ -77,9 +78,12 @@ export const voicehub: Command = {
         [
           {
             name: '🚪 Salon à rejoindre',
-            value: config.voiceHub
-              ? channelMention(config.voiceHub)
-              : 'Aucun, la fonction est arrêtée. Choisis-le avec `/voicehub set`.',
+            value: channelSetting(
+              guild,
+              config.voiceHub,
+              'Aucun, la fonction est arrêtée. Choisis-le avec `/voicehub set`.',
+              (channel) => (channel.type === ChannelType.GuildVoice ? hubProblem(channel) : null),
+            ),
           },
           { name: '✏️ Nom des salons créés', value: inlineCode(config.voiceName ?? DEFAULT_NAME) },
         ],

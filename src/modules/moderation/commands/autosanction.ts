@@ -137,14 +137,6 @@ export const autosanction: Command = {
         '🤖 Sanctions automatiques',
         [
           {
-            name: '📈 Paliers',
-            value:
-              rules
-                .map((rule) => `**${rule.warns} avertissements** · ${describeRule(rule)}`)
-                .join('\n') ||
-              'Aucun : rien ne se déclenche. Ajoute-en un avec `/autosanction set`.',
-          },
-          {
             name: '⏳ Avertissements comptés',
             value:
               warnExpiryDays > 0
@@ -152,7 +144,17 @@ export const autosanction: Command = {
                 : 'Tous, sans limite de temps',
           },
         ],
-        { done, footer: 'Un avertissement annulé avec /unwarn ne compte plus.' },
+        {
+          done,
+          // Dans la description : 19 paliers dépassent la limite d'un champ.
+          description:
+            '**📈 Paliers**\n' +
+            (rules
+              .map((rule) => `**${rule.warns} avertissements** · ${describeRule(rule)}`)
+              .join('\n') ||
+              'Aucun : rien ne se déclenche. Ajoute-en un avec `/autosanction set`.'),
+          footer: 'Un avertissement annulé avec /unwarn ne compte plus.',
+        },
       ),
       flags: MessageFlags.Ephemeral,
     });

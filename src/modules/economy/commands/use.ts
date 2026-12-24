@@ -2,6 +2,7 @@ import { PermissionFlagsBits, SlashCommandBuilder, roleMention } from 'discord.j
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
+import { formatNumber } from '../../../lib/format';
 import { assertDistributable } from '../../../lib/roles';
 import { itemLabel, respondWithItems } from '../item-choices';
 import { getInventory } from '../item.service';
@@ -45,7 +46,9 @@ export const use: Command = {
     const inventory = await getInventory(interaction.user.id, interaction.guildId);
     await respondWithItems(
       interaction,
-      inventory.map((row) => row.item).filter((item) => item.roleId),
+      inventory
+        .filter(({ item }) => item.roleId)
+        .map(({ item, quantity }) => ({ item, detail: `tu en as ${formatNumber(quantity)}` })),
     );
   },
 };

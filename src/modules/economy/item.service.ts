@@ -2,6 +2,7 @@ import { UserError } from '../../core/errors';
 import { prisma } from '../../database/client';
 import { getOrCreateUser, lockUsers } from '../../database/users';
 import type { Prisma } from '../../generated/prisma/client';
+import { formatNumber } from '../../lib/format';
 
 export async function addItem(
   userId: string,
@@ -93,10 +94,17 @@ export async function take(
     where: { userId: ownerId, itemId, quantity: { gte: quantity } },
     data: { quantity: { decrement: quantity } },
   });
-  if (count === 0)
+  if (count === 0) {
+    const row = await tx.inventoryItem.findUnique({
+      where: { userId_itemId: { userId: ownerId, itemId } },
+      select: { quantity: true },
+    });
     throw new UserError(
-      "Tu n'as pas assez de cet objet. Regarde ce que tu possèdes avec `/inventory`.",
+      row
+        ? `Tu n'as que **${formatNumber(row.quantity)}** exemplaire${row.quantity > 1 ? 's' : ''} de cet objet. Choisis une quantité plus petite.`
+        : "Tu n'as pas cet objet. Regarde ce que tu possèdes avec `/inventory`.",
     );
+  }
   await tx.inventoryItem.deleteMany({ where: { userId: ownerId, itemId, quantity: 0 } });
 }
 

@@ -530,6 +530,7 @@ describe('/voicehub', () => {
       const reply = vi.fn((_options: unknown) => Promise.resolve());
       await voicehub.execute({
         guildId,
+        guild,
         options: {
           getSubcommand: () => subcommand,
           getChannel: () => channel,
