@@ -95,7 +95,7 @@ export async function reportStuck(guild: Guild, userId: string, roleId: string):
       .setTitle('⚠️ Rôle temporaire non retiré')
       .setDescription(
         `**Cible :** ${userMention(userId)}\n**Rôle :** ${roleMention(roleId)}\n` +
-          "Discord refuse que je le retire. Vérifie que mon rôle est au-dessus et que j'ai la permission **Gérer les rôles**. Je réessaie pendant 4 heures ; ensuite, retire-le à la main.",
+          "Discord refuse que je le retire. Vérifie que mon rôle est au-dessus et que j'ai la permission **Gérer les rôles**. Je réessaie pendant 4 heures au plus ; ensuite, retire-le à la main.",
       ),
   );
 }

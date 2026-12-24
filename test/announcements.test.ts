@@ -427,6 +427,22 @@ describe('/announce', () => {
     expect((await run('list')).reply?.embeds?.[0]?.data.description).toContain('/announce create');
   });
 
+  it('retient l’heure choisie, même si elle est sautée le premier jour', async () => {
+    const { run, submit, rows } = commands();
+    // Prochain passage à l'heure d'été : dernier dimanche de mars, 2 h 30 n'existe pas.
+    const change = [0, 1]
+      .map((years) => new Date(Date.UTC(new Date().getUTCFullYear() + years, 2, 31, 1)))
+      .map((date) => after(date, -date.getUTCDay() * 24 * 60 * MINUTE))
+      .find((date) => date > new Date());
+    const date = `${change?.getUTCDate()}/03/${change?.getUTCFullYear()}`;
+    const { modal } = await run('create', { time: '2h30', date, repeat: 'DAILY' });
+    await submit(modal, 'Coucou');
+    // Publiée à 3 h 30 ce jour-là, puis de nouveau à 2 h 30.
+    expect(await rows()).toMatchObject([
+      { minute: 150, nextRunAt: after(change ?? new Date(0), 30 * MINUTE) },
+    ]);
+  });
+
   it('rend son texte au membre si l’heure est passée pendant qu’il écrivait', async () => {
     const { submit, rows, channelId } = commands();
     const past = Math.floor(Date.now() / 1000) - 60;

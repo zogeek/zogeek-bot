@@ -28,7 +28,10 @@ async function lockOwn(tx: Prisma.TransactionClient, guildId: string, id: string
 }
 
 export async function createAnnouncement(
-  data: Pick<Announcement, 'guildId' | 'channelId' | 'roleId' | 'content' | 'repeat' | 'createdBy'>,
+  data: Pick<
+    Announcement,
+    'guildId' | 'channelId' | 'roleId' | 'content' | 'repeat' | 'createdBy'
+  > & { minute?: number },
   runAt: Date,
   now = new Date(),
 ): Promise<Announcement> {
@@ -46,7 +49,7 @@ export async function createAnnouncement(
       );
     }
     const row = await tx.announcement.create({
-      data: { ...data, content, nextRunAt: runAt, day, minute: hour * 60 + minute },
+      data: { ...data, content, nextRunAt: runAt, day, minute: data.minute ?? hour * 60 + minute },
     });
     await schedulePublication(tx, row, runAt);
     return row;

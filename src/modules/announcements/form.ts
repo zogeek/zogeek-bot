@@ -51,11 +51,13 @@ export function createForm(options: {
   roleId: string | null;
   repeat: AnnouncementRepeat;
   runAt: Date;
+  /** Heure choisie, à Paris : `runAt` est décalée si elle est sautée ce jour-là. */
+  minute: number;
 }): ModalBuilder {
-  const { channelId, roleId, repeat, runAt } = options;
+  const { channelId, roleId, repeat, runAt, minute } = options;
   const seconds = runAt.getTime() / 1000;
   return form(
-    customId(ANNOUNCEMENTS_MODULE, 'create', channelId, repeat, seconds, roleId ?? ''),
+    customId(ANNOUNCEMENTS_MODULE, 'create', channelId, repeat, seconds, roleId ?? '', minute),
     // Une date mal comprise se voit avant d'écrire le texte.
     `Annonce du ${formatDateTime(runAt)}`,
   );
@@ -127,7 +129,7 @@ export const announcementForms: Component[] = [
   {
     kind: 'modal',
     id: 'create',
-    execute: (interaction, [channelId = '', repeat, seconds, roleId]) =>
+    execute: (interaction, [channelId = '', repeat, seconds, roleId, minute]) =>
       submit(interaction, async (content) => {
         const target = { channelId, roleId: roleId || null };
         await assertMayPublish(interaction.member, target);
@@ -139,6 +141,8 @@ export const announcementForms: Component[] = [
             content,
             repeat: z.enum(AnnouncementRepeat).parse(repeat),
             createdBy: user.id,
+            // Absente d'un formulaire ouvert avant une mise à jour du bot.
+            minute: minute ? Number(minute) : undefined,
           },
           new Date(Number(seconds) * 1000),
         );

@@ -215,6 +215,19 @@ describe('rôle temporaire', () => {
     expect(await rows()).toHaveLength(1);
   });
 
+  it('signale un refus même si le premier essai est tombé pendant une panne', async () => {
+    const { guild, userId, role, remove, give, titles } = await server();
+    await give();
+    const now = later();
+    const down = { ...guild, available: false } as unknown as Guild;
+    await expect(endTempRole(down, userId, role.id, { attempt: 1, now })).rejects.toThrow();
+    remove.mockRejectedValue(apiError(RESTJSONErrorCodes.MissingPermissions));
+    for (const attempt of [2, 3]) {
+      await expect(endTempRole(guild, userId, role.id, { attempt, now })).rejects.toThrow('refus');
+    }
+    expect(titles()).toEqual(['⚠️ Rôle temporaire non retiré']);
+  });
+
   it('attend la fin d’une panne de Discord', async () => {
     const { guild, userId, role, give, rows } = await server();
     await give();

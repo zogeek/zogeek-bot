@@ -124,6 +124,9 @@ async function isEarned(tx: Db, { guildId, userId, roleId }: Key): Promise<boole
   return reward !== null;
 }
 
+/** Fins refusées par Discord et déjà signalées : l'équipe n'a pas besoin d'un message par essai. */
+const reported = new Set<string>();
+
 /** Termine un rôle temporaire. Sans effet si sa fin a été déplacée ou s'il a déjà été retiré. */
 export async function endTempRole(
   guild: Guild,
@@ -147,9 +150,15 @@ export async function endTempRole(
     });
   } catch (error) {
     // Rôle du bot descendu ou permission retirée : l'équipe a le temps de réparer avant l'abandon.
-    if (attempt === 1 && isGone(error)) await reportStuck(guild, userId, roleId);
+    // Pas seulement au premier essai : il a pu tomber pendant une panne de Discord.
+    const id = taskKey(key);
+    if (isGone(error) && (attempt === 1 || !reported.has(id))) {
+      reported.add(id);
+      await reportStuck(guild, userId, roleId);
+    }
     throw error;
   }
+  reported.delete(taskKey(key));
   if (ended) await announceEnd(ended, roleId);
 }
 
