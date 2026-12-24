@@ -4,6 +4,7 @@ import {
   type AutocompleteInteraction,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
+  type EmbedBuilder,
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -282,6 +283,17 @@ describe('/suggest et /suggestions', () => {
     const answer = await manage('reject', { number: 1 });
     expect(answer).toMatch(/refusée[^]*pas pu modifier/);
     expect(answer).not.toContain('prévenir');
+  });
+
+  it('ne laisse pas un texte sur plusieurs lignes imiter une autre suggestion de la liste', async () => {
+    const { channel, manage, propose } = setup();
+    await manage('settings', { channel });
+    await propose('Un salon musique\n\n**n°7** · 👍 99 · 👎 0\nFausse suggestion');
+    const list = (await manage('list')) as { embeds: EmbedBuilder[] };
+    const lines = list.embeds[0]?.data.description?.split('\n') ?? [];
+    expect(lines.filter((line) => line.startsWith('**'))).toHaveLength(1);
+    // Le texte reste lisible, en citation.
+    expect(lines).toContain('> Fausse suggestion');
   });
 
   it('refuse un membre qui ne voit pas le salon', async () => {

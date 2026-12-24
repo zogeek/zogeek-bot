@@ -17,7 +17,7 @@ import { SuggestionStatus, type Suggestion } from '../../../generated/prisma/cli
 import { assertCanSend, sendProblem } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
 import { isGone } from '../../../lib/discord-errors';
-import { noMaskedLinks, truncate } from '../../../lib/format';
+import { noMaskedLinks, quoteNextLines, truncate } from '../../../lib/format';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { sendPrivate } from '../../../lib/private-message';
 import { numberChoices } from '../../../lib/search';
@@ -94,7 +94,7 @@ async function listPage(guild: Guild, viewerId: string, page: number) {
   const { total, pages, suggestions } = await getPending(guildId, PAGE_SIZE, page);
   const lines = suggestions.map(({ number, content, up, down, channelId, messageId }) => {
     const link = `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
-    return `**[n°${number}](${link})** · 👍 ${up} · 👎 ${down}\n${noMaskedLinks(truncate(content, MAX_PREVIEW))}`;
+    return `**[n°${number}](${link})** · 👍 ${up} · 👎 ${down}\n${quoteNextLines(noMaskedLinks(truncate(content, MAX_PREVIEW)))}`;
   });
   const embed = new EmbedBuilder()
     .setColor(Colors.primary)
