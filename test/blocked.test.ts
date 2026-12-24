@@ -5,6 +5,7 @@ import {
   RESTJSONErrorCodes,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
+  type Client,
   type EmbedBuilder,
   type GuildMember,
   type Message,
@@ -16,7 +17,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { getGuildSettings, updateGuildConfig } from '../src/core/guild-settings';
 import { roleProblem } from '../src/lib/roles';
 import { saveBirthday } from '../src/modules/birthdays/birthday.service';
-import { celebrate } from '../src/modules/birthdays/celebrate';
+import { celebrate, roleEndTask } from '../src/modules/birthdays/celebrate';
 import { createXpListener } from '../src/modules/levels/message-xp';
 import { giveRewards, setReward } from '../src/modules/levels/reward.service';
 import { reportBlocked } from '../src/modules/logs/blocked';
@@ -176,6 +177,40 @@ describe('action automatique bloquée', () => {
     await giveRewards(addMember(), 2);
     expect(read()).toHaveLength(1);
     expect(read()[0]).toContain(`<@&${high.id}>`);
+  });
+
+  it('anniversaires : signale une seule fois le rôle impossible à retirer', async () => {
+    const { client, guild, addRole, addMember, log } = await setup(ManageRoles);
+    const role = addRole(7);
+    const member = addMember([role]);
+    const remove = vi.fn().mockRejectedValue(new Error('panne'));
+    client.rest.delete = remove;
+    const end = (attempt: number) =>
+      roleEndTask.run(
+        { userId: member.id, roleId: role.id },
+        { client: client as Client<true>, guildId: guild.id, attempt },
+      );
+
+    // Une panne se répare seule : rien à dire à l'équipe.
+    await expect(end(1)).rejects.toThrow('panne');
+    expect(log).not.toHaveBeenCalled();
+
+    remove.mockRejectedValue(forbidden());
+    // L'erreur remonte : le planificateur doit réessayer.
+    await expect(end(2)).rejects.toThrow('refus');
+    await expect(end(3)).rejects.toThrow('refus');
+    expect(log).toHaveBeenCalledOnce();
+    const { title, description } = log.mock.calls[0]?.[0].embeds[0]?.data ?? {};
+    expect(title).toBe("⚠️ Rôle d'anniversaire non retiré");
+    expect(description).toContain(member.id);
+    expect(description).toContain(role.id);
+
+    remove.mockResolvedValue({});
+    await end(4);
+    // L'année suivante, un nouveau blocage est de nouveau signalé.
+    remove.mockRejectedValue(forbidden());
+    await expect(end(1)).rejects.toThrow('refus');
+    expect(log).toHaveBeenCalledTimes(2);
   });
 
   it('anniversaires : signale le salon fermé et le rôle impossible à donner', async () => {
