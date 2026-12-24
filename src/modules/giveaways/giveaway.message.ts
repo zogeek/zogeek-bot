@@ -4,6 +4,7 @@ import {
   ButtonStyle,
   EmbedBuilder,
   TimestampStyles,
+  messageLink,
   roleMention,
   time,
   userMention,
@@ -46,6 +47,28 @@ export function giveawayMessage(giveaway: Giveaway, count: number) {
     embeds: [embed],
     components: [new ActionRowBuilder<ButtonBuilder>().addComponents(button)],
   };
+}
+
+/** Annonce des gagnants. `reroll` : ils remplacent les premiers. */
+export function resultMessage(
+  { prize, winnerIds, hostId, guildId, channelId, messageId }: Giveaway,
+  { reroll = false } = {},
+) {
+  const several = winnerIds.length > 1;
+  const lines =
+    winnerIds.length > 0
+      ? [
+          reroll
+            ? `🎲 Nouveau tirage pour **${prize}** : bravo ${mentions(winnerIds)} !`
+            : `🎉 Bravo ${mentions(winnerIds)} ! ${several ? 'Vous gagnez' : 'Tu gagnes'} **${prize}** !`,
+          `🎁 Pour ${several ? 'recevoir vos lots, contactez' : 'recevoir ton lot, contacte'} ${userMention(hostId)}.`,
+        ]
+      : [`😢 Personne ne gagne **${prize}** : aucun participant ne pouvait être tiré.`];
+  // Un lien plutôt qu'une réponse au message : répondre demande une permission de plus au bot.
+  if (messageId) {
+    lines.push(`🔗 [Revoir le giveaway](${messageLink(channelId, messageId, guildId)})`);
+  }
+  return { content: lines.join('\n'), allowedMentions: { users: winnerIds } };
 }
 
 const refreshes = new LatestRunner();

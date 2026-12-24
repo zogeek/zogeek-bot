@@ -19,7 +19,7 @@ import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
 import { formatDateTime, formatDelay, truncate } from '../../../lib/format';
 import { matches } from '../../../lib/search';
 import { eligibility, endTask } from '../end.task';
-import { giveawayMessage, mentions, refreshGiveaway } from '../giveaway.message';
+import { giveawayMessage, mentions, refreshGiveaway, resultMessage } from '../giveaway.message';
 import { getGiveaway, getGiveaways, isRunning, rerollGiveaway } from '../giveaway.service';
 
 const ALREADY_ENDED =
@@ -138,10 +138,7 @@ export const giveaway: Command = {
         );
         return;
       }
-      await target.send({
-        content: `🎲 Nouveau tirage pour **${current.prize}** : bravo ${mentions(winners)} !`,
-        allowedMentions: { users: winners },
-      });
+      await target.send(resultMessage({ ...current, winnerIds: winners }, { reroll: true }));
       // Son message affiche encore les anciens gagnants. L'envoi a rouvert un fil archivé.
       const { messageId } = current;
       if (messageId) {
