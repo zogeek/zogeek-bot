@@ -8,17 +8,14 @@ import { MAX_AMOUNT, transferCoins } from '../economy.service';
 export const transfer: Command = {
   data: new SlashCommandBuilder()
     .setName('transfer')
-    .setDescription('Transfère des coins à un autre utilisateur')
+    .setDescription('Envoie des coins de ton portefeuille à un autre membre')
     .addUserOption((option) =>
-      option
-        .setName('user')
-        .setDescription("L'utilisateur à qui envoyer des coins")
-        .setRequired(true),
+      option.setName('user').setDescription('Le membre qui reçoit les coins').setRequired(true),
     )
     .addIntegerOption((option) =>
       option
         .setName('amount')
-        .setDescription('Montant à transférer')
+        .setDescription('Nombre de coins à envoyer')
         .setRequired(true)
         .setMinValue(1)
         .setMaxValue(MAX_AMOUNT),
@@ -27,7 +24,8 @@ export const transfer: Command = {
   async execute(interaction) {
     const recipient = interaction.options.getUser('user', true);
     const amount = interaction.options.getInteger('amount', true);
-    if (recipient.bot) throw new UserError('Tu ne peux pas envoyer des coins à un bot !');
+    if (recipient.bot)
+      throw new UserError("Les bots n'ont pas de portefeuille. Choisis un membre.");
 
     await transferCoins(interaction.user.id, recipient.id, interaction.guildId, amount);
     await interaction.reply(`✅ Tu as envoyé **${formatCoins(amount)}** à ${recipient} !`);

@@ -8,6 +8,7 @@ import {
   type User,
 } from '../../generated/prisma/client';
 import { formatCoins, formatDuration } from '../../lib/format';
+import { paginate, type Pages } from '../../lib/pagination';
 import { acquireCooldown } from './cooldown.service';
 
 /** Limite d'un entier PostgreSQL : au-delà, la base refuse l'écriture. */
@@ -66,14 +67,14 @@ export async function transferCoins(
 ): Promise<void> {
   assertPositive(amount);
   if (senderId === recipientId) {
-    throw new UserError("Tu ne peux pas t'envoyer des coins à toi-même !");
+    throw new UserError("Tu ne peux pas t'envoyer des coins à toi-même. Choisis un autre membre.");
   }
 
   await prisma.$transaction(async (tx) => {
     const [sender, recipient] = await lockUsers(tx, guildId, [senderId, recipientId]);
     assertBalance(sender.coins, -amount);
     if (recipient.coins + amount > MAX_AMOUNT) {
-      throw new UserError('Ce membre a atteint le solde maximum.');
+      throw new UserError('Ce membre a atteint le solde maximum. Envoie-lui moins de coins.');
     }
 
     await tx.user.update({ where: { id: sender.id }, data: { coins: { decrement: amount } } });
@@ -106,8 +107,8 @@ export async function deposit(userId: string, guildId: string, amount: number): 
     if (amount > room) {
       throw new UserError(
         room > 0
-          ? `Ta banque ne peut plus accepter que ${formatCoins(room)}.`
-          : 'Ta banque est pleine.',
+          ? `Ta banque ne peut plus accepter que **${formatCoins(room)}**. Dépose un montant plus petit.`
+          : 'Ta banque est pleine. Retire des coins avec `/withdraw` pour faire de la place.',
       );
     }
     return tx.user.update({
@@ -122,7 +123,9 @@ export async function withdraw(userId: string, guildId: string, amount: number):
   return prisma.$transaction(async (tx) => {
     const [user] = await lockUsers(tx, guildId, [userId]);
     if (user.bank < amount) {
-      throw new UserError(`Tu n'as que ${formatCoins(user.bank)} en banque.`);
+      throw new UserError(
+        `Tu n'as que **${formatCoins(user.bank)}** en banque. Retire un montant plus petit.`,
+      );
     }
     assertBalance(user.coins, amount);
     return tx.user.update({
@@ -132,32 +135,53 @@ export async function withdraw(userId: string, guildId: string, amount: number):
   });
 }
 
+/** Mouvements du membre, du plus récent au plus ancien. */
 export async function getTransactionHistory(
   userId: string,
   guildId: string,
-  limit = 10,
-): Promise<Transaction[]> {
+  { page = 0, size = 10 } = {},
+): Promise<{ total: number; pages: Pages; rows: Transaction[] }> {
   const user = await getOrCreateUser(userId, guildId);
-  return prisma.transaction.findMany({
-    where: { userId: user.id },
-    orderBy: { createdAt: 'desc' },
-    take: limit,
+  const where = { userId: user.id };
+  const total = await prisma.transaction.count({ where });
+  const pages = paginate(total, size, page);
+  const rows = await prisma.transaction.findMany({
+    where,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    skip: pages.skip,
+    take: size,
   });
+  return { total, pages, rows };
 }
 
 /** Membres les plus riches, banque comprise. */
-export function getRichest(guildId: string, limit = 10) {
+export function getRichest(guildId: string, limit = 10, skip = 0) {
   return prisma.$queryRaw<{ userId: string; total: bigint }[]>`
     SELECT "userId", "coins"::bigint + "bank" AS "total" FROM "User"
     WHERE "guildId" = ${guildId} AND "coins"::bigint + "bank" > 0
     ORDER BY "total" DESC, "userId"
-    LIMIT ${limit}`;
+    LIMIT ${limit} OFFSET ${skip}`;
+}
+
+export async function countRichest(guildId: string): Promise<number> {
+  const [row] = await prisma.$queryRaw<{ total: bigint }[]>`
+    SELECT COUNT(*) AS "total" FROM "User"
+    WHERE "guildId" = ${guildId} AND "coins"::bigint + "bank" > 0`;
+  return Number(row?.total ?? 0);
 }
 
 /** À appeler sur un solde verrouillé. */
 export function assertBalance(coins: number, change: number): void {
-  if (coins + change < 0) throw new UserError(`Tu n'as que ${formatCoins(coins)}.`);
-  if (coins + change > MAX_AMOUNT) throw new UserError('Tu as atteint le solde maximum.');
+  if (coins + change < 0) {
+    throw new UserError(
+      `Tu n'as que **${formatCoins(coins)}** dans ton portefeuille. Gagnes-en avec \`/daily\` et \`/work\`, ou regarde ta banque avec \`/balance\`.`,
+    );
+  }
+  if (coins + change > MAX_AMOUNT) {
+    throw new UserError(
+      'Le portefeuille a atteint le solde maximum. Il faut dépenser ou déposer des coins avant.',
+    );
+  }
 }
 
 function assertPositive(amount: number): void {

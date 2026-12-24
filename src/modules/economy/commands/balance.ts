@@ -8,9 +8,9 @@ import { formatCoins } from '../../../lib/format';
 export const balance: Command = {
   data: new SlashCommandBuilder()
     .setName('balance')
-    .setDescription('Affiche ton solde')
+    .setDescription("Affiche tes coins, ou ceux d'un autre membre")
     .addUserOption((option) =>
-      option.setName('user').setDescription("Voir le solde d'un autre utilisateur"),
+      option.setName('user').setDescription('Le membre à regarder (toi par défaut)'),
     ),
 
   async execute(interaction) {
@@ -25,12 +25,14 @@ export const balance: Command = {
         { name: '💵 Portefeuille', value: formatCoins(user.coins), inline: true },
         {
           name: '🏦 Banque',
-          value: `${formatCoins(user.bank)} / ${formatCoins(user.bankLimit)}`,
+          value: `${formatCoins(user.bank)} sur ${formatCoins(user.bankLimit)}`,
           inline: true,
         },
         { name: '💎 Total', value: formatCoins(user.coins + user.bank), inline: true },
-      )
-      .setTimestamp();
+      );
+    if (target.id === interaction.user.id) {
+      embed.setFooter({ text: 'Gagne des coins avec /daily et /work' });
+    }
 
     await interaction.reply({ embeds: [embed] });
   },

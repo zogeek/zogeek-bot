@@ -1,30 +1,54 @@
-import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
+import { EmbedBuilder, SlashCommandBuilder, type User } from 'discord.js';
 
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
+import { plural } from '../../../lib/format';
+import { pageButton, pagedMessage, paginate } from '../../../lib/pagination';
 import { itemLabel } from '../item-choices';
 import { getInventory } from '../item.service';
 
-const MAX_LINES = 30;
+const PAGE_SIZE = 15;
+
+async function inventoryPage(guildId: string, viewerId: string, target: User, page: number) {
+  const rows = await getInventory(target.id, guildId);
+  const pages = paginate(rows.length, PAGE_SIZE, page);
+  const lines = rows
+    .slice(pages.skip, pages.skip + PAGE_SIZE)
+    .map((row) => `${itemLabel(row.item)} × ${row.quantity}`);
+  const empty =
+    target.id === viewerId
+      ? 'Ton inventaire est vide. Regarde les objets en vente avec `/shop`.'
+      : 'Cet inventaire est vide.';
+  const embed = new EmbedBuilder()
+    .setColor(Colors.gold)
+    .setTitle(`🎒 Inventaire de ${target.username}`)
+    .setDescription(lines.join('\n') || empty);
+  return pagedMessage(
+    embed,
+    pages,
+    { module: 'economy', id: 'inventory', viewerId, args: [target.id] },
+    rows.length > 0 ? plural(rows.length, 'objet différent', 'objets différents') : undefined,
+  );
+}
+
+export const inventoryPages = pageButton(
+  'inventory',
+  async ({ client, guildId, user }, page, [targetId = '']) =>
+    inventoryPage(guildId, user.id, await client.users.fetch(targetId), page),
+);
 
 export const inventory: Command = {
   data: new SlashCommandBuilder()
     .setName('inventory')
-    .setDescription('Affiche ton inventaire')
+    .setDescription("Affiche tes objets, ou ceux d'un autre membre")
     .addUserOption((option) =>
-      option.setName('user').setDescription("Voir l'inventaire d'un autre utilisateur"),
+      option.setName('user').setDescription('Le membre à regarder (toi par défaut)'),
     ),
 
   async execute(interaction) {
-    const target = interaction.options.getUser('user') ?? interaction.user;
-    const rows = await getInventory(target.id, interaction.guildId);
-    const lines = rows.slice(0, MAX_LINES).map((row) => `${itemLabel(row.item)} × ${row.quantity}`);
-    if (rows.length > MAX_LINES) lines.push(`... et ${rows.length - MAX_LINES} autres objets`);
-
-    const embed = new EmbedBuilder()
-      .setColor(Colors.primary)
-      .setTitle(`🎒 Inventaire de ${target.username}`)
-      .setDescription(lines.join('\n') || 'Aucun objet.');
-    await interaction.reply({ embeds: [embed] });
+    const { guildId, options, user } = interaction;
+    await interaction.reply(
+      await inventoryPage(guildId, user.id, options.getUser('user') ?? user, 0),
+    );
   },
 };

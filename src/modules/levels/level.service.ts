@@ -33,13 +33,21 @@ export async function addXp(
   });
 }
 
-export function getLeaderboard(guildId: string, limit = 10) {
+const ranked = (guildId: string) => ({ guildId, xp: { gt: 0 } });
+
+export function getLeaderboard(guildId: string, limit = 10, skip = 0) {
   return prisma.user.findMany({
-    where: { guildId, xp: { gt: 0 } },
-    orderBy: { xp: 'desc' },
+    where: ranked(guildId),
+    // À XP égale, garder un ordre fixe : sinon un membre pourrait apparaître sur deux pages.
+    orderBy: [{ xp: 'desc' }, { userId: 'asc' }],
+    skip,
     take: limit,
     select: { userId: true, xp: true, level: true },
   });
+}
+
+export function countRanked(guildId: string): Promise<number> {
+  return prisma.user.count({ where: ranked(guildId) });
 }
 
 /** Profil d'un membre et sa place, ou `null` s'il n'a pas encore d'XP. */

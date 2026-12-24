@@ -9,16 +9,20 @@ import { sellItem } from '../shop.service';
 export const sell: Command = {
   data: new SlashCommandBuilder()
     .setName('sell')
-    .setDescription('Revends un objet de ton inventaire')
+    .setDescription('Revend un objet de ton inventaire contre des coins')
     .addStringOption((option) =>
       option
         .setName('item')
-        .setDescription("L'objet concerné")
+        .setDescription("L'objet à revendre, à choisir dans la liste")
         .setRequired(true)
         .setAutocomplete(true),
     )
     .addIntegerOption((option) =>
-      option.setName('quantity').setDescription('1 par défaut').setMinValue(1).setMaxValue(1000),
+      option
+        .setName('quantity')
+        .setDescription("Nombre d'objets (1 par défaut)")
+        .setMinValue(1)
+        .setMaxValue(1000),
     ),
 
   async execute(interaction) {
@@ -39,6 +43,7 @@ export const sell: Command = {
     await respondWithItems(
       interaction,
       inventory.map((row) => row.item).filter((item) => item.sellPrice > 0),
+      (item) => item.sellPrice,
     );
   },
 };

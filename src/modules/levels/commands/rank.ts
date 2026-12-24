@@ -6,19 +6,20 @@ import { Colors } from '../../../lib/colors';
 import { formatNumber } from '../../../lib/format';
 import { getRank, xpForLevel } from '../level.service';
 
-const BAR_LENGTH = 12;
+/** Assez court pour tenir sur une ligne de téléphone. */
+const BAR_LENGTH = 10;
 
 export const rank: Command = {
   data: new SlashCommandBuilder()
     .setName('rank')
-    .setDescription('Affiche ton niveau et ta place dans le classement')
+    .setDescription("Affiche ton niveau, ton XP et ta place, ou ceux d'un autre membre")
     .addUserOption((option) =>
-      option.setName('user').setDescription("Voir le niveau d'un autre utilisateur"),
+      option.setName('user').setDescription('Le membre à regarder (toi par défaut)'),
     ),
 
   async execute(interaction) {
     const target = interaction.options.getUser('user') ?? interaction.user;
-    if (target.bot) throw new UserError("Les bots ne gagnent pas d'XP !");
+    if (target.bot) throw new UserError("Les bots ne gagnent pas d'XP. Choisis un membre.");
 
     const { user, rank: position } = await getRank(target.id, interaction.guildId);
     const start = xpForLevel(user.level);
@@ -27,7 +28,7 @@ export const rank: Command = {
     const filled = Math.floor((current / needed) * BAR_LENGTH);
 
     const embed = new EmbedBuilder()
-      .setColor(Colors.primary)
+      .setColor(Colors.gold)
       .setTitle(`📈 Niveau de ${target.username}`)
       .setThumbnail(target.displayAvatarURL())
       .addFields(
@@ -36,9 +37,10 @@ export const rank: Command = {
         { name: '✨ XP totale', value: formatNumber(user.xp), inline: true },
         {
           name: `Vers le niveau ${user.level + 1}`,
-          value: `${'▰'.repeat(filled)}${'▱'.repeat(BAR_LENGTH - filled)} ${formatNumber(current)} / ${formatNumber(needed)} XP`,
+          value: `${'▰'.repeat(filled)}${'▱'.repeat(BAR_LENGTH - filled)}\n${formatNumber(current)} / ${formatNumber(needed)} XP`,
         },
       );
+    if (!position) embed.setFooter({ text: "Chaque message envoyé peut rapporter de l'XP" });
     await interaction.reply({ embeds: [embed] });
   },
 };

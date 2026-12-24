@@ -15,7 +15,7 @@ const withOptions = (sub: SlashCommandSubcommandBuilder) =>
     .addIntegerOption((option) =>
       option
         .setName('amount')
-        .setDescription('Nombre de coins')
+        .setDescription('Nombre de coins à ajouter ou à retirer')
         .setRequired(true)
         .setMinValue(1)
         .setMaxValue(MAX_AMOUNT),
@@ -27,7 +27,9 @@ export const coins: Command = {
     .setDescription('Ajoute ou retire des coins à un membre')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((sub) =>
-      withOptions(sub.setName('add').setDescription('Donne des coins à un membre')),
+      withOptions(
+        sub.setName('add').setDescription("Ajoute des coins au portefeuille d'un membre"),
+      ),
     )
     .addSubcommand((sub) =>
       withOptions(
@@ -38,7 +40,7 @@ export const coins: Command = {
   async execute(interaction) {
     const target = interaction.options.getUser('user', true);
     const amount = interaction.options.getInteger('amount', true);
-    if (target.bot) throw new UserError("Les bots n'ont pas de portefeuille !");
+    if (target.bot) throw new UserError("Les bots n'ont pas de portefeuille. Choisis un membre.");
     const add = interaction.options.getSubcommand() === 'add';
 
     const user = await moveCoins(
@@ -50,12 +52,14 @@ export const coins: Command = {
     ).catch((error: unknown) => {
       // Le message d'origine parle du solde de celui qui lance la commande.
       if (error instanceof UserError) {
-        throw new UserError('Le solde de ce membre ne permet pas ce mouvement.');
+        throw new UserError(
+          'Le portefeuille de ce membre ne permet pas ce changement. Vérifie son solde avec `/balance`.',
+        );
       }
       throw error;
     });
     await interaction.reply({
-      content: `✅ Portefeuille de ${target} : **${formatCoins(user.coins)}**.`,
+      content: `✅ ${formatCoins(amount)} ${add ? 'ajoutés' : 'retirés'}. Portefeuille de ${target} : **${formatCoins(user.coins)}**.`,
       flags: MessageFlags.Ephemeral,
     });
   },

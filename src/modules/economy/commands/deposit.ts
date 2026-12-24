@@ -3,15 +3,16 @@ import { SlashCommandBuilder } from 'discord.js';
 import type { Command } from '../../../core/module';
 import { formatCoins } from '../../../lib/format';
 import * as economy from '../economy.service';
+import { bankLine, walletLine } from '../wallet';
 
 export const deposit: Command = {
   data: new SlashCommandBuilder()
     .setName('deposit')
-    .setDescription('Dépose des coins dans ta banque')
+    .setDescription("Met des coins à l'abri du vol dans ta banque")
     .addIntegerOption((option) =>
       option
         .setName('amount')
-        .setDescription('Montant à déposer')
+        .setDescription('Nombre de coins à déposer')
         .setRequired(true)
         .setMinValue(1)
         .setMaxValue(economy.MAX_AMOUNT),
@@ -22,8 +23,7 @@ export const deposit: Command = {
     const user = await economy.deposit(interaction.user.id, interaction.guildId, amount);
     await interaction.reply(
       `🏦 Tu as déposé **${formatCoins(amount)}** dans ta banque !\n` +
-        `Portefeuille : ${formatCoins(user.coins)} | ` +
-        `Banque : ${formatCoins(user.bank)} / ${formatCoins(user.bankLimit)}`,
+        `${walletLine(user)}\n${bankLine(user)}`,
     );
   },
 };

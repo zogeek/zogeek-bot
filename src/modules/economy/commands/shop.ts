@@ -5,42 +5,56 @@ import type { Command } from '../../../core/module';
 import type { Item } from '../../../generated/prisma/client';
 import { Colors } from '../../../lib/colors';
 import { formatCoins } from '../../../lib/format';
+import { pageButton, pagedMessage, paginate } from '../../../lib/pagination';
 import { itemLabel } from '../item-choices';
 import { getShop } from '../shop.service';
 
-/** Limite de Discord pour la description d'un embed. */
-const MAX_DESCRIPTION = 4096;
+const PAGE_SIZE = 8;
 
-/** Tous les objets sont listés ; une description est omise quand la place manque. */
-function describeItems(items: Item[]): string {
-  const lines = items.map((item) => {
-    const role = item.roleId ? ` · donne ${roleMention(item.roleId)}` : '';
-    return `${itemLabel(item)} · ${formatCoins(item.price)}${role}`;
-  });
-  let length = lines.join('\n').length;
-  return items
-    .map((item, index) => {
-      const line = lines[index] ?? '';
-      const description = item.description ? `\n> ${item.description}` : '';
-      if (length + description.length > MAX_DESCRIPTION) return line;
-      length += description.length;
-      return line + description;
-    })
-    .join('\n');
+function describeItem(item: Item): string {
+  const lines = [`${itemLabel(item)} · ${formatCoins(item.price)}`];
+  if (item.description) lines.push(`> ${item.description}`);
+  if (item.roleId) lines.push(`> 🎭 Donne le rôle ${roleMention(item.roleId)}`);
+  if (item.sellPrice > 0) lines.push(`> 💸 Se revend ${formatCoins(item.sellPrice)}`);
+  return lines.join('\n');
 }
 
+async function shopPage(guildId: string, viewerId: string, page: number) {
+  const items = await getShop(guildId);
+  if (items.length === 0) {
+    throw new UserError(
+      "La boutique est vide pour le moment. L'équipe peut y ajouter des objets avec `/item set`.",
+      '🛒',
+    );
+  }
+  const pages = paginate(items.length, PAGE_SIZE, page);
+  const embed = new EmbedBuilder()
+    .setColor(Colors.gold)
+    .setTitle('🛒 Boutique')
+    .setDescription(
+      items
+        .slice(pages.skip, pages.skip + PAGE_SIZE)
+        .map(describeItem)
+        .join('\n\n'),
+    );
+  return pagedMessage(
+    embed,
+    pages,
+    { module: 'economy', id: 'shop', viewerId },
+    'Achète avec /buy, revends avec /sell',
+  );
+}
+
+export const shopPages = pageButton('shop', ({ guildId, user }, page) =>
+  shopPage(guildId, user.id, page),
+);
+
 export const shop: Command = {
-  data: new SlashCommandBuilder().setName('shop').setDescription('Affiche la boutique du serveur'),
+  data: new SlashCommandBuilder()
+    .setName('shop')
+    .setDescription('Affiche les objets en vente et leur prix'),
 
   async execute(interaction) {
-    const items = await getShop(interaction.guildId);
-    if (items.length === 0) throw new UserError('La boutique est vide pour le moment.');
-
-    const embed = new EmbedBuilder()
-      .setColor(Colors.gold)
-      .setTitle('🛒 Boutique')
-      .setDescription(describeItems(items))
-      .setFooter({ text: 'Achète avec /buy, revends avec /sell' });
-    await interaction.reply({ embeds: [embed] });
+    await interaction.reply(await shopPage(interaction.guildId, interaction.user.id, 0));
   },
 };

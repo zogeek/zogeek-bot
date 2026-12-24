@@ -28,7 +28,9 @@ export function getShop(guildId: string): Promise<Item[]> {
 /** Crée un objet, ou remplace celui qui porte ce nom (les inventaires sont gardés). */
 export async function saveItem(guildId: string, input: ItemInput): Promise<Item> {
   if (input.sellPrice > input.price) {
-    throw new UserError("Le prix de revente ne peut pas dépasser le prix d'achat.");
+    throw new UserError(
+      "Le prix de revente ne peut pas dépasser le prix d'achat. Baisse `sell-price`.",
+    );
   }
   const { name, ...rest } = input;
   const data = { ...rest, usable: input.roleId !== null, available: true };
@@ -36,7 +38,9 @@ export async function saveItem(guildId: string, input: ItemInput): Promise<Item>
     where: { guildId, available: true, name: { not: name } },
   });
   if (others >= MAX_SHOP_ITEMS) {
-    throw new UserError(`La boutique est limitée à ${MAX_SHOP_ITEMS} objets.`);
+    throw new UserError(
+      `La boutique est limitée à ${MAX_SHOP_ITEMS} objets. Retires-en un avec \`/item remove\`.`,
+    );
   }
   return prisma.item.upsert({
     where: { guildId_name: { guildId, name } },
@@ -51,7 +55,8 @@ export async function withdrawItem(guildId: string, itemId: string): Promise<voi
     where: { id: itemId, guildId, available: true },
     data: { available: false },
   });
-  if (count === 0) throw new UserError("Cet objet n'est pas en vente.");
+  if (count === 0)
+    throw new UserError("Cet objet n'est pas en vente. Choisis-en un dans la liste proposée.");
 }
 
 export async function buyItem(
@@ -63,7 +68,10 @@ export async function buyItem(
   return prisma.$transaction(async (tx) => {
     const [user] = await lockUsers(tx, guildId, [userId]);
     const item = await tx.item.findFirst({ where: { id: itemId, guildId, available: true } });
-    if (!item) throw new UserError("Cet objet n'est pas en vente. Regarde `/shop`.");
+    if (!item)
+      throw new UserError(
+        "Cet objet n'est pas en vente. Choisis-en un dans la liste proposée, ou regarde `/shop`.",
+      );
     const total = item.price * quantity;
     assertBalance(user.coins, -total);
 
@@ -87,10 +95,14 @@ export async function sellItem(
   return prisma.$transaction(async (tx) => {
     const [user] = await lockUsers(tx, guildId, [userId]);
     const item = await tx.item.findFirst({ where: { id: itemId, guildId } });
-    if (!item) throw new UserError('Cet objet est inconnu.');
-    if (item.sellPrice === 0) throw new UserError('Cet objet ne peut pas être revendu.');
+    if (!item) throw new UserError('Cet objet est inconnu. Choisis-en un dans la liste proposée.');
+    if (item.sellPrice === 0)
+      throw new UserError(
+        'Cet objet ne peut pas être revendu. La liste proposée ne montre que ceux qui se revendent.',
+      );
     const total = item.sellPrice * quantity;
-    if (total > MAX_AMOUNT) throw new UserError('Quantité trop élevée.');
+    if (total > MAX_AMOUNT)
+      throw new UserError('Cette quantité est trop élevée. Revends en plusieurs fois.');
     await take(tx, user.id, itemId, quantity);
     assertBalance(user.coins, total);
 
@@ -112,7 +124,10 @@ export async function useItem(
   return prisma.$transaction(async (tx) => {
     const [user] = await lockUsers(tx, guildId, [userId]);
     const item = await tx.item.findFirst({ where: { id: itemId, guildId } });
-    if (!item?.roleId) throw new UserError("Cet objet ne s'utilise pas.");
+    if (!item?.roleId)
+      throw new UserError(
+        "Cet objet ne s'utilise pas. La liste proposée ne montre que ceux qui donnent un rôle.",
+      );
     await take(tx, user.id, itemId, 1);
     await apply(item.roleId);
     return item;

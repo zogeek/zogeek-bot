@@ -5,6 +5,7 @@ import { SlashCommandBuilder } from 'discord.js';
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { formatCoins } from '../../../lib/format';
+import { requireMember } from '../../../lib/members';
 import * as game from '../game.service';
 
 const SUCCESS_PERCENT = 40;
@@ -14,13 +15,13 @@ export const rob: Command = {
     .setName('rob')
     .setDescription("Tente de voler le portefeuille d'un membre (sa banque est à l'abri)")
     .addUserOption((option) =>
-      option.setName('user').setDescription('Ta victime').setRequired(true),
+      option.setName('user').setDescription('Le membre à voler').setRequired(true),
     ),
 
   async execute(interaction) {
-    const victim = interaction.options.getMember('user');
-    if (!victim) throw new UserError("Cet utilisateur n'est pas sur ce serveur.");
-    if (victim.user.bot) throw new UserError('Tu ne peux pas voler un bot !');
+    const victim = requireMember(interaction.options.getMember('user'));
+    if (victim.user.bot)
+      throw new UserError("Les bots n'ont pas de portefeuille. Choisis un membre.");
 
     const success = randomInt(100) < SUCCESS_PERCENT;
     const share = randomInt(10, 31) / 100;

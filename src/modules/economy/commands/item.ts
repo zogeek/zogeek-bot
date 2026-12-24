@@ -29,7 +29,7 @@ export const item: Command = {
         .addIntegerOption((option) =>
           option
             .setName('price')
-            .setDescription("Prix d'achat")
+            .setDescription("Prix d'achat en coins")
             .setRequired(true)
             .setMinValue(0)
             .setMaxValue(MAX_PRICE),
@@ -42,7 +42,10 @@ export const item: Command = {
             .setMaxValue(MAX_PRICE),
         )
         .addStringOption((option) =>
-          option.setName('description').setDescription('Description').setMaxLength(90),
+          option
+            .setName('description')
+            .setDescription('Phrase affichée dans la boutique')
+            .setMaxLength(90),
         )
         .addStringOption((option) =>
           option.setName('emoji').setDescription("Emoji de l'objet").setMaxLength(40),
@@ -69,7 +72,7 @@ export const item: Command = {
     if (options.getSubcommand() === 'remove') {
       await withdrawItem(guildId, options.getString('item', true));
       await interaction.reply({
-        content: "✅ L'objet n'est plus en vente.",
+        content: "✅ L'objet n'est plus en vente. Les membres gardent ceux qu'ils possèdent.",
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -78,7 +81,7 @@ export const item: Command = {
     const role = options.getRole('role');
     if (role) assertAssignableRole(interaction.member, role);
     const name = options.getString('name', true).trim();
-    if (!name) throw new UserError("Le nom de l'objet est vide.");
+    if (!name) throw new UserError("Le nom de l'objet est vide. Écris au moins une lettre.");
     const saved = await saveItem(guildId, {
       name,
       price: options.getInteger('price', true),
@@ -89,7 +92,7 @@ export const item: Command = {
       roleId: role?.id ?? null,
     });
     await interaction.reply({
-      content: `✅ ${itemLabel(saved)} est en vente pour **${formatCoins(saved.price)}**.`,
+      content: `✅ ${itemLabel(saved)} est en vente pour **${formatCoins(saved.price)}**. Regarde le résultat avec \`/shop\`.`,
       flags: MessageFlags.Ephemeral,
     });
   },

@@ -9,7 +9,9 @@ import { commitCrime } from '../game.service';
 export const crime: Command = {
   data: new SlashCommandBuilder()
     .setName('crime')
-    .setDescription('Tente un coup risqué : une chance sur deux de gagner ou de payer une amende'),
+    .setDescription(
+      'Tente un coup, toutes les 2 heures : une chance sur deux de gagner, sinon une amende',
+    ),
 
   async execute(interaction) {
     const success = randomInt(2) === 0;
@@ -18,7 +20,9 @@ export const crime: Command = {
     await interaction.reply(
       success
         ? `🕵️ Le coup a réussi ! Tu empoches **${formatCoins(change)}**.`
-        : `🚓 Tu t'es fait attraper ! Amende : **${formatCoins(Math.abs(change))}**.`,
+        : change === 0
+          ? "🚓 Tu t'es fait attraper ! Ton portefeuille est vide : pas d'amende cette fois."
+          : `🚓 Tu t'es fait attraper ! Tu paies une amende de **${formatCoins(-change)}**.`,
     );
   },
 };

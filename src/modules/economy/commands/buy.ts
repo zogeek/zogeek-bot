@@ -8,16 +8,20 @@ import { buyItem, getShop } from '../shop.service';
 export const buy: Command = {
   data: new SlashCommandBuilder()
     .setName('buy')
-    .setDescription('Achète un objet de la boutique')
+    .setDescription('Achète un objet de la boutique avec tes coins')
     .addStringOption((option) =>
       option
         .setName('item')
-        .setDescription("L'objet concerné")
+        .setDescription("L'objet à acheter, à choisir dans la liste")
         .setRequired(true)
         .setAutocomplete(true),
     )
     .addIntegerOption((option) =>
-      option.setName('quantity').setDescription('1 par défaut').setMinValue(1).setMaxValue(1000),
+      option
+        .setName('quantity')
+        .setDescription("Nombre d'objets (1 par défaut)")
+        .setMinValue(1)
+        .setMaxValue(1000),
     ),
 
   async execute(interaction) {
@@ -28,12 +32,13 @@ export const buy: Command = {
       interaction.options.getString('item', true),
       quantity,
     );
+    const next = item.roleId ? 'Utilise-le avec `/use`.' : 'Retrouve-le dans `/inventory`.';
     await interaction.reply(
-      `🛒 Tu as acheté ${quantity} × ${itemLabel(item)} pour **${formatCoins(total)}** !`,
+      `🛒 Tu as acheté ${quantity} × ${itemLabel(item)} pour **${formatCoins(total)}** !\n${next}`,
     );
   },
 
   async autocomplete(interaction) {
-    await respondWithItems(interaction, await getShop(interaction.guildId));
+    await respondWithItems(interaction, await getShop(interaction.guildId), (item) => item.price);
   },
 };

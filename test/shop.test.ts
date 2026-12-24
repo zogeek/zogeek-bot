@@ -1,10 +1,10 @@
-import type { ChatInputCommandInteraction } from 'discord.js';
+import type { ButtonInteraction, ChatInputCommandInteraction } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { prisma } from '../src/database/client';
 import { ItemCategory } from '../src/generated/prisma/client';
-import { shop } from '../src/modules/economy/commands/shop';
+import { shop, shopPages } from '../src/modules/economy/commands/shop';
 import { slotsPayout } from '../src/modules/economy/commands/slots';
 import { getRichest } from '../src/modules/economy/economy.service';
 import { commitCrime, rob, settleBet } from '../src/modules/economy/game.service';
@@ -144,12 +144,23 @@ describe('/shop', () => {
         roleId: snowflake(),
       });
     }
-    const reply = vi.fn((_message: { embeds: { data: { description?: string } }[] }) =>
-      Promise.resolve(),
+    const user = { id: snowflake() };
+    const [reply, update] = [vi.fn(), vi.fn()];
+    await shop.execute({
+      guildId,
+      user,
+      reply,
+    } as unknown as ChatInputCommandInteraction<'cached'>);
+    if (shopPages.kind !== 'button') throw new Error('Bouton introuvable');
+    for (const page of ['1', '2', '3']) {
+      const click = { guildId, user, update } as unknown as ButtonInteraction<'cached'>;
+      await shopPages.execute(click, [user.id, page]);
+    }
+    const messages = [...reply.mock.calls, ...update.mock.calls].map(
+      ([message]) => message as { embeds: { toJSON(): { description?: string } }[] },
     );
-    await shop.execute({ guildId, reply } as unknown as ChatInputCommandInteraction<'cached'>);
-    const text = reply.mock.calls[0]?.[0].embeds[0]?.data.description ?? '';
+    const text = messages.map(({ embeds }) => embeds[0]?.toJSON().description).join('\n');
     for (let i = 0; i < MAX_SHOP_ITEMS; i++) expect(text).toContain(String(i).padStart(50, 'n'));
-    expect(text).toContain('> ddd');
+    expect(text.match(/> d{90}/g)).toHaveLength(MAX_SHOP_ITEMS);
   });
 });
