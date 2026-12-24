@@ -18,10 +18,14 @@ import { item } from '../src/modules/economy/commands/item';
 import { getEntry } from '../src/modules/faq/faq.service';
 import { rank } from '../src/modules/levels/commands/rank';
 import { sanctions } from '../src/modules/moderation/commands/sanctions';
+import { timeout } from '../src/modules/moderation/commands/timeout';
+import { report } from '../src/modules/reports/commands/report';
 import { guardJoin } from '../src/modules/security/join-guard';
+import { suggest } from '../src/modules/suggestions/commands/suggest';
 import { ticketComponents } from '../src/modules/tickets/components';
 import { claimTicket } from '../src/modules/tickets/ticket.service';
 import { avatar } from '../src/modules/utility/commands/avatar';
+import { reminder } from '../src/modules/utility/commands/reminder';
 import { realGuild } from './discord';
 import { snowflake } from './helpers';
 
@@ -191,6 +195,82 @@ describe('restauration d’une sauvegarde', () => {
     const { run, send } = await restore({ expired: true });
     await run;
     expect(send.mock.lastCall?.[0]).toContain('40 salons');
+  });
+});
+
+describe('texte rendu après un refus', () => {
+  /** Lance la commande et renvoie sa dernière réponse. */
+  async function answer(command: Command, options: Record<string, string>) {
+    const editReply = vi.fn((_message: { content: string }) => Promise.resolve());
+    const guildId = snowflake();
+    await command.execute({
+      guild: { id: guildId, channels: { cache: new Map() } },
+      guildId,
+      channel: null,
+      user: { id: snowflake() },
+      options: {
+        getSubcommand: () => 'create',
+        getUser: () => ({ id: snowflake(), bot: false }),
+        getString: (name: string) => options[name] ?? null,
+      },
+      deferReply: () => Promise.resolve(),
+      editReply,
+    } as unknown as ChatInputCommandInteraction<'cached'>);
+    return {
+      content: editReply.mock.lastCall?.[0].content,
+      all: JSON.stringify(editReply.mock.lastCall),
+    };
+  }
+
+  it('/reminder rend le texte quand la durée est mal écrite', async () => {
+    const { content, all } = await answer(reminder, { in: 'demain', text: 'Sortir le chien' });
+    expect(content).toContain('Je ne comprends pas cette durée');
+    expect(content).not.toContain('Attends');
+    expect(all).toContain('Sortir le chien');
+    expect((await answer(reminder, { in: '2h', text: 'Sortir' })).content).toContain("C'est noté");
+  });
+
+  it('/suggest et /report disent combien attendre avant de renvoyer le texte', async () => {
+    const text = 'Un salon pour la musique';
+    const suggested = await answer(suggest, { text });
+    expect(suggested.content).toContain('Attends **1m**');
+    expect(suggested.all).toContain(text);
+    const reported = await answer(report, { reason: text });
+    expect(reported.content).toContain('Attends **30s**');
+    expect(reported.all).toContain(text);
+  });
+});
+
+describe('/timeout sur un membre déjà exclu', () => {
+  it.each([true, false])('dit que la nouvelle durée remplace l’ancienne : %s', async (excluded) => {
+    const until = new Date(Date.now() + 7 * DAY_MS);
+    const editReply = vi.fn((_text: string) => Promise.resolve());
+    const member = {
+      id: snowflake(),
+      user: { bot: true },
+      roles: { highest: { comparePositionTo: () => 0 } },
+      moderatable: true,
+      communicationDisabledUntil: until,
+      isCommunicationDisabled: () => excluded,
+      timeout: () => Promise.resolve(),
+      toString: () => '@zoe',
+    };
+    await timeout.execute({
+      guild: { ownerId: 'proprio' },
+      guildId: snowflake(),
+      client: { user: { id: 'bot' } },
+      user: { id: snowflake(), tag: 'modo' },
+      member: { roles: { highest: { comparePositionTo: () => 1 } } },
+      options: {
+        getMember: () => member,
+        getString: (name: string) => (name === 'duration' ? '1h' : null),
+      },
+      deferReply: () => Promise.resolve(),
+      editReply,
+    } as unknown as ChatInputCommandInteraction<'cached'>);
+    const text = editReply.mock.lastCall?.[0] ?? '';
+    expect(text).toContain('**1h**');
+    expect(text.includes(`<t:${Math.floor(until.getTime() / 1000)}:f>`)).toBe(excluded);
   });
 });
 

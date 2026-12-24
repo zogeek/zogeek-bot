@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { PermissionFlagsBits, SlashCommandBuilder, TimestampStyles, time } from 'discord.js';
 
 import type { Command } from '../../../core/module';
 import { SanctionType } from '../../../generated/prisma/client';
@@ -40,6 +40,8 @@ export const timeout: Command = {
       MAX_TIMEOUT_MS,
     );
 
+    // Avant la sanction, qui la remplace : une durée plus courte libérerait le membre plus tôt.
+    const previous = member.isCommunicationDisabled() ? member.communicationDisabledUntil : null;
     await interaction.deferReply();
     const type = SanctionType.TIMEOUT;
     const expiresAt = new Date(Date.now() + duration);
@@ -56,8 +58,11 @@ export const timeout: Command = {
         () => member.timeout(duration, auditReason(interaction, reason)),
       ),
     );
+    const replaced = previous
+      ? `\nℹ️ Cela remplace son exclusion précédente, prévue jusqu'au ${time(previous, TimestampStyles.ShortDateTime)}.`
+      : '';
     await interaction.editReply(
-      `🔇 ${member} est exclu pendant **${formatDuration(duration)}**.${reasonLine(reason)}${note}`,
+      `🔇 ${member} est exclu pendant **${formatDuration(duration)}**.${reasonLine(reason)}${replaced}${note}`,
     );
   },
 };
