@@ -330,7 +330,7 @@ describe('événements', () => {
       joined_at: new Date().toISOString(),
       pending: false,
     };
-    client.rest.get = vi.fn(() => Promise.resolve(data)) as typeof client.rest.get;
+    client.rest.get = vi.fn(() => Promise.resolve(data));
     const key = { guildId: guild.id, userId, roleId };
     await prisma.tempRole.create({ data: { ...key, expiresAt: inOneDay(), givenBy: 'modo' } });
 
