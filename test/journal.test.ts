@@ -1,9 +1,12 @@
 import {
+  AuditLogEvent,
   ChannelType,
   Collection,
   PermissionFlagsBits,
   PermissionsBitField,
   type EmbedBuilder,
+  type Guild,
+  type GuildAuditLogsEntry,
   type GuildBasedChannel,
   type Message,
 } from 'discord.js';
@@ -107,5 +110,57 @@ describe('messages supprimés au journal', () => {
       );
     expect(await check(ViewChannel | Connect)).toBe(true);
     expect(await check(ViewChannel)).toBe(false);
+  });
+});
+
+describe("journal d'audit recopié", () => {
+  /** Joue une action sur un salon et renvoie ce que le journal affiche. */
+  async function audited(source: string[] | null, journal: string[], action: AuditLogEvent) {
+    const guildId = snowflake();
+    const [log, target] = [makeChannel(journal), makeChannel(source ?? [])];
+    const channels = source ? [log, target] : [log];
+    const guild = {
+      id: guildId,
+      client: { user: { id: 'bot' } },
+      roles: { everyone: { id: 'everyone' }, cache: new Map() },
+      channels: { cache: new Map(channels.map((channel) => [channel.id, channel])) },
+    };
+    for (const channel of [log, target]) Object.assign(channel, { guild });
+    await updateGuildConfig(guildId, { logsChannel: log.id });
+    const entry = {
+      action,
+      executorId: '1',
+      targetId: target.id,
+      targetType: 'Channel',
+      reason: 'raison-privee',
+      changes: [
+        { key: 'name', old: 'nom-prive' },
+        { key: 'topic', old: 'sujet-prive' },
+      ],
+    } as unknown as GuildAuditLogsEntry;
+    const listener = logsModule.events?.find(({ event }) => event === 'guildAuditLogEntryCreate');
+    await (
+      listener?.execute as unknown as (entry: GuildAuditLogsEntry, guild: Guild) => Promise<void>
+    )(entry, guild as unknown as Guild);
+    return JSON.stringify(log.send.mock.calls[0]?.[0].embeds[0]?.toJSON());
+  }
+  const { ChannelUpdate, ChannelDelete } = AuditLogEvent;
+
+  it("tait le nom et le sujet d'un salon privé quand le journal est visible par tous", async () => {
+    for (const output of [
+      await audited([], ['everyone'], ChannelUpdate),
+      await audited([], ['everyone'], ChannelDelete),
+      // Déjà retiré du cache : on ne sait plus qui le voyait.
+      await audited(null, ['everyone'], ChannelDelete),
+    ]) {
+      expect(output).toContain('<@1>');
+      expect(output).not.toMatch(/(nom|sujet|raison)-prive/);
+    }
+  });
+
+  it("garde les détails si le journal est réservé à l'équipe ou si le salon est public", async () => {
+    expect(await audited([], [], ChannelUpdate)).toContain('sujet-prive');
+    expect(await audited(null, [], ChannelDelete)).toContain('nom-prive');
+    expect(await audited(['everyone'], ['everyone'], ChannelUpdate)).toContain('sujet-prive');
   });
 });

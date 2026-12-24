@@ -3,6 +3,7 @@ import {
   PermissionFlagsBits,
   type EmbedBuilder,
   type Guild,
+  type GuildAuditLogsEntry,
   type GuildBasedChannel,
   type Role,
   type SendableChannels,
@@ -59,6 +60,19 @@ export async function wouldExpose(
 ): Promise<boolean> {
   const common = await commonRoles(journal.guild);
   return common.some((role) => canRead(journal, role) && !canRead(source, role));
+}
+
+/** Même question pour une action du journal d'audit, dont les détails citent le nom et le sujet. */
+export async function auditWouldExpose(
+  guild: Guild,
+  { targetType, targetId }: Pick<GuildAuditLogsEntry, 'targetType' | 'targetId'>,
+): Promise<boolean> {
+  if (targetType !== 'Channel') return false;
+  const journal = await getLogChannel(guild);
+  if (!journal) return false;
+  const channel = guild.channels.cache.get(targetId ?? '');
+  // Supprimé : on ne sait plus qui le voyait.
+  return channel ? wouldExpose(channel, journal) : isPublic(journal);
 }
 
 /** Écrit dans le journal du serveur, s'il est configuré. Ne lève jamais d'erreur. */

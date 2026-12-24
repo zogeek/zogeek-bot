@@ -50,7 +50,8 @@ async function listPage(member: GuildMember, page: number) {
     reports.map(({ targetId }) => describeMember(client, targetId)),
   );
   const lines = reports.map(({ entries, _count, ...report }, index) => {
-    const reason = entries[0]?.reason;
+    // Sur une ligne : un texte ne doit pas imiter le signalement suivant.
+    const reason = entries[0]?.reason?.replace(/\s+/g, ' ');
     return (
       `**${reportLabel(report)}** · ${targets[index]} · ${time(report.createdAt, TimestampStyles.RelativeTime)}\n` +
       `👥 Signalé par ${plural(_count.entries, 'membre')}` +

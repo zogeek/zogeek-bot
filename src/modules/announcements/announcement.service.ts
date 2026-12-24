@@ -62,6 +62,7 @@ export async function updateContent(
   id: string,
   version: number,
   text: string,
+  changedBy: string,
 ): Promise<Announcement> {
   const content = cleanContent(text);
   return prisma.$transaction(async (tx) => {
@@ -73,7 +74,7 @@ export async function updateContent(
     }
     return tx.announcement.update({
       where: { id },
-      data: { content, version: { increment: 1 } },
+      data: { content, version: { increment: 1 }, createdBy: changedBy },
     });
   });
 }
@@ -83,6 +84,8 @@ export interface ScheduleChange {
   date?: ReturnType<typeof readDate>;
   repeat?: AnnouncementRepeat;
   channelId?: string;
+  /** Membre qui répond maintenant de l'annonce. */
+  changedBy?: string;
 }
 
 /** Change le moment ou le salon. Ce qui n'est pas donné reste, et une annonce arrêtée repart. */
@@ -120,6 +123,7 @@ export async function reschedule(
         day,
         nextRunAt: runAt,
         problem: null,
+        createdBy: change.changedBy,
         ...(change.channelId ? { channelId: change.channelId } : {}),
       },
     });

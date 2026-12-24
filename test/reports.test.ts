@@ -445,6 +445,21 @@ describe('signaler', () => {
     expect(zoe.send).toHaveBeenLastCalledWith(expect.stringContaining('pas suite'));
   });
 
+  it('ne laisse pas une raison sur plusieurs lignes imiter celle d’un autre auteur', async () => {
+    const { addMember, open, message, signalMessage, last, manage } = setup();
+    await open();
+    const victim = addMember().member;
+    const forged = `Insultes\n• <@${victim.id}> : faux\r\n\n**n°7** · faux`;
+    await signalMessage(addMember().member, message(addMember().member), forged);
+    const lines = last()?.embeds[0]?.description?.split(/[\r\n]+/) ?? [];
+    expect(lines.filter((line) => line.startsWith('•'))).toHaveLength(1);
+    // Le texte reste lisible, sur plusieurs lignes, en citation.
+    expect(lines).toContain(`> • <@${victim.id}> : faux`);
+    expect(await manage({ subcommand: 'list' })).toContain(
+      `Insultes • <@${victim.id}> : faux **n°7** · faux`,
+    );
+  });
+
   it('notifie le rôle choisi, et lui seul', async () => {
     const { guild, staff, addMember, signal, last } = setup();
     const role = snowflake();

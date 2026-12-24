@@ -1,4 +1,4 @@
-import { EmbedBuilder, channelMention, type Client, type Guild } from 'discord.js';
+import { EmbedBuilder, channelMention, userMention, type Client, type Guild } from 'discord.js';
 import { z } from 'zod';
 
 import { getGuildSettings } from '../../core/guild-settings';
@@ -11,6 +11,7 @@ import { fetchChannel, sendProblem } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
 import { isGone } from '../../lib/discord-errors';
 import { sendLog } from '../logs/log.service';
+import { isUnknownBan } from '../moderation/unban.task';
 import { announcementMessage } from './mention';
 import { nextRun } from './schedule';
 
@@ -30,6 +31,7 @@ export async function lockAnnouncement(
 /**
  * Passe à la date suivante, ou retire une annonce unique publiée. `problem` dit pourquoi rien
  * n'est publié : une annonce unique est alors gardée, arrêtée, pour ne pas perdre son texte.
+ * `stop` arrête aussi une annonce répétée.
  * Renvoie l'annonce telle qu'elle était, ou `null` si elle n'est plus à publier.
  */
 async function advance(
@@ -37,10 +39,11 @@ async function advance(
   id: string,
   problem: string | null,
   now: Date,
+  stop = false,
 ): Promise<Announcement | null> {
   const row = await lockAnnouncement(tx, id);
   if (!row?.nextRunAt || row.nextRunAt > now) return null;
-  const next = nextRun(row.nextRunAt, row, now);
+  const next = stop ? null : nextRun(row.nextRunAt, row, now);
   if (!next && !problem) {
     await tx.announcement.delete({ where: { id } });
     return row;
@@ -56,13 +59,14 @@ async function skip(
   id: string,
   problem: string,
   now: Date,
+  stop = false,
 ): Promise<void> {
-  const row = await prisma.$transaction((tx) => advance(tx, id, problem, now));
+  const row = await prisma.$transaction((tx) => advance(tx, id, problem, now, stop));
   if (!row) return;
   logger.warn({ guildId: row.guildId, announcementId: id, problem }, 'Annonce non publiée');
   if (!guild) return;
   const advice =
-    row.repeat === 'ONCE'
+    stop || row.repeat === 'ONCE'
       ? 'Redonne-lui une date avec `/announce schedule`, ou supprime-la avec `/announce delete`.'
       : 'La prochaine reste prévue. Regarde-la avec `/announce list`.';
   // Sans le texte : le journal est peut-être lu par des membres qui ne voient pas ce salon.
@@ -76,6 +80,19 @@ async function skip(
         { name: 'Raison', value: `${problem}\n${advice}` },
       ),
   );
+}
+
+/** Un membre de l'équipe parti de lui-même n'est pas banni : ses annonces continuent. */
+async function isBanned(guild: Guild, userId: string): Promise<boolean> {
+  if (guild.members.cache.has(userId)) return false;
+  try {
+    await guild.bans.fetch({ user: userId, force: true });
+    return true;
+  } catch (error) {
+    // Sans la permission de lire les bannissements, on ne peut pas savoir : publier.
+    if (isUnknownBan(error) || isGone(error)) return false;
+    throw error;
+  }
 }
 
 export async function publish(client: Client<true>, id: string, now = new Date()): Promise<void> {
@@ -96,6 +113,12 @@ export async function publish(client: Client<true>, id: string, now = new Date()
   if ((await getGuildSettings(guild.id)).disabledModules.has(ANNOUNCEMENTS_MODULE)) {
     // Choix de l'équipe : rien à signaler dans le journal.
     await skip(undefined, id, 'Le module Annonces était désactivé.', now);
+    return;
+  }
+  // Sinon il parlerait encore à tout le serveur, au nom du bot.
+  if (await isBanned(guild, row.createdBy)) {
+    const problem = `${userMention(row.createdBy)}, qui l'a réglée en dernier, est banni. Relis son texte avant de la relancer.`;
+    await skip(guild, id, problem, now, true);
     return;
   }
   const channel = await fetchChannel(guild, row.channelId);

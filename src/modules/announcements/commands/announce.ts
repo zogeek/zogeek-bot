@@ -207,6 +207,7 @@ export const announce: Command = {
         date: dateText ? readDate(dateText) : undefined,
         repeat: repeat ?? undefined,
         channelId: channel?.id,
+        changedBy: user.id,
       });
       content = `✅ Annonce prévue ${summary(updated)}`;
     } else {
