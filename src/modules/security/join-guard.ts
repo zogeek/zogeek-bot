@@ -1,12 +1,21 @@
-import { EmbedBuilder, TimestampStyles, time, type GuildMember } from 'discord.js';
+import {
+  EmbedBuilder,
+  PermissionFlagsBits,
+  TimestampStyles,
+  time,
+  type GuildMember,
+} from 'discord.js';
 
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
 import { BurstLimiter } from '../../core/rate-limiter';
 import { Colors } from '../../lib/colors';
+import { isForbidden } from '../../lib/discord-errors';
 import { DAY_MS, MINUTE_MS } from '../../lib/duration';
 import { formatDuration, plural } from '../../lib/format';
+import { missingPermissions } from '../../lib/permissions';
 import { sendPrivate, takeBack } from '../../lib/private-message';
+import { clearBlocked, reportBlocked } from '../logs/blocked';
 import { sendLog } from '../logs/log.service';
 import { RaidDetector } from './raid-detector';
 
@@ -80,12 +89,24 @@ function tooRecentMessage({ guild, user }: GuildMember, days: number) {
 }
 
 async function expel({ guild }: GuildMember, userId: string, reason: string): Promise<boolean> {
+  const blocked = `expel:${guild.id}`;
   try {
     await guild.members.kick(userId, reason);
+    clearBlocked(blocked);
     return true;
   } catch (error) {
     // Déjà parti, permission manquante ou panne : continuer avec le reste de la vague.
     logger.warn({ err: error, guildId: guild.id, userId }, 'Expulsion impossible');
+    if (isForbidden(error)) {
+      // Sans attendre : pendant un raid, le journal retarderait les expulsions suivantes.
+      const why = guild.members.me?.permissions.has(PermissionFlagsBits.KickMembers)
+        ? 'Discord me le refuse. Vérifie la place de mon rôle dans Paramètres du serveur > Rôles.'
+        : missingPermissions(['KickMembers'], 'serveur');
+      void reportBlocked(guild, blocked, {
+        title: 'Protection en panne',
+        reason: `Je ne peux pas expulser les nouveaux comptes suspects : ils restent sur le serveur. ${why}\nVérifie les dernières arrivées à la main.`,
+      });
+    }
     return false;
   }
 }

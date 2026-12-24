@@ -5,6 +5,7 @@ import { logger } from '../../core/logger';
 import { prisma } from '../../database/client';
 import type { LevelReward } from '../../generated/prisma/client';
 import { roleProblem } from '../../lib/roles';
+import { clearBlocked, reportBlocked } from '../logs/blocked';
 
 export const MAX_REWARDS = 25;
 
@@ -58,13 +59,23 @@ export async function giveRewards(member: GuildMember, level: number): Promise<R
   const missing = rewards
     .map((reward) => member.guild.roles.cache.get(reward.roleId))
     .filter((role) => role !== undefined)
-    .filter((role) => !member.roles.cache.has(role.id) && roleProblem(role) === null);
+    .filter((role) => !member.roles.cache.has(role.id));
   const given: Role[] = [];
   // Un par un : avec une liste, discord.js renvoie tous les rôles du membre depuis son cache,
   // et annulerait un changement fait au même moment, par exemple un rôle muet.
   for (const role of missing) {
+    const blocked = `reward:${role.id}`;
+    const problem = roleProblem(role);
+    if (problem) {
+      await reportBlocked(member.guild, blocked, {
+        title: 'Récompense de niveau non donnée',
+        reason: `${problem}\nLes membres concernés le recevront à leur prochain passage de niveau.`,
+      });
+      continue;
+    }
     try {
       await member.roles.add(role, `Niveau ${level}`);
+      clearBlocked(blocked);
       given.push(role);
     } catch (error) {
       logger.warn({ err: error, guildId: member.guild.id }, 'Récompense de niveau non donnée');

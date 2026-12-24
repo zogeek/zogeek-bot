@@ -1,6 +1,5 @@
 import {
   DiscordAPIError,
-  EmbedBuilder,
   RESTJSONErrorCodes,
   type Client,
   type Guild,
@@ -11,11 +10,10 @@ import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
 import { BurstLimiter } from '../../core/rate-limiter';
 import { prisma } from '../../database/client';
-import { Colors } from '../../lib/colors';
 import { isForbidden } from '../../lib/discord-errors';
 import { MINUTE_MS } from '../../lib/duration';
 import { LatestRunner } from '../../lib/latest-runner';
-import { sendLog } from '../logs/log.service';
+import { clearBlocked, reportBlocked } from '../logs/blocked';
 import { countAll, counterName } from './count';
 import { counterProblem } from './counter.channel';
 import { forgetCounter, getCounters } from './counter.service';
@@ -29,30 +27,21 @@ const runner = new LatestRunner();
 const renames = new BurstLimiter(2, 10 * MINUTE_MS);
 /** Nom demandé et nom gardé par Discord : s'il en retouche un, ne pas le redemander sans fin. */
 const kept = new Map<string, { wanted: string; name: string }>();
-/** Salons bloqués déjà signalés : l'équipe n'a pas besoin d'un message toutes les 10 minutes. */
-const reported = new Set<string>();
+const blockedKey = (channelId: string) => `counters:${channelId}`;
 
 export async function forgetChannel(channelId: string): Promise<void> {
   kept.delete(channelId);
-  reported.delete(channelId);
+  clearBlocked(blockedKey(channelId));
   await forgetCounter(channelId);
 }
 
-/** Personne n'a lancé de commande : sans ce message, le nombre deviendrait faux en silence. */
-async function reportStuck(channel: GuildBasedChannel): Promise<void> {
-  if (reported.has(channel.id)) return;
-  reported.add(channel.id);
-  await sendLog(
-    channel.guild,
-    new EmbedBuilder()
-      .setColor(Colors.danger)
-      .setTitle('⚠️ Compteur bloqué')
-      .setDescription(
-        `${counterProblem(channel) ?? `Discord refuse que je renomme ${channel}. Vérifie les permissions de ce salon.`}\n` +
-          'Son nombre ne change plus. Il reprendra tout seul une fois la permission rendue.',
-      ),
-  );
-}
+const reportStuck = (channel: GuildBasedChannel) =>
+  reportBlocked(channel.guild, blockedKey(channel.id), {
+    title: 'Compteur bloqué',
+    reason:
+      `${counterProblem(channel) ?? `Discord refuse que je renomme ${channel}. Vérifie les permissions de ce salon.`}\n` +
+      'Son nombre ne change plus. Il reprendra tout seul une fois la permission rendue.',
+  });
 
 async function rename(channel: GuildBasedChannel, wanted: string): Promise<void> {
   if (channel.isThread()) return;
@@ -66,7 +55,7 @@ async function rename(channel: GuildBasedChannel, wanted: string): Promise<void>
   try {
     const { name } = await channel.setName(wanted, 'Mise à jour du compteur');
     kept.set(channel.id, { wanted, name });
-    reported.delete(channel.id);
+    clearBlocked(blockedKey(channel.id));
   } catch (error) {
     if (isForbidden(error)) await reportStuck(channel);
     else if (error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.UnknownChannel)

@@ -37,6 +37,7 @@ function discordError(code: number, status = 404) {
   return new DiscordAPIError({ code, message: 'Erreur' }, code, status, 'GET', '', {});
 }
 const unknownMessage = () => discordError(RESTJSONErrorCodes.UnknownMessage);
+const forbidden = () => discordError(RESTJSONErrorCodes.MissingPermissions, 403);
 
 /** Serveur avec un salon public et un tableau d'honneur, et des messages tenus par un faux Discord. */
 async function setup(stars = 2) {
@@ -210,6 +211,32 @@ describe("tableau d'honneur : accès simultanés", () => {
 });
 
 describe("tableau d'honneur : étoiles", () => {
+  it('dit une fois dans le journal que le bot ne peut plus y écrire', async () => {
+    const { guild, board, author, addChannel, post, play, write, star, shown } = await setup(1);
+    await updateGuildConfig(guild.id, { logsChannel: addChannel() });
+    const journal: string[] = [];
+    const publish = post.getMockImplementation();
+    if (!publish) throw new Error('Envoi simulé introuvable');
+    post.mockImplementation((route, options) => {
+      if (route.includes(board)) return Promise.reject(forbidden());
+      journal.push(JSON.stringify(options?.body));
+      return Promise.resolve({
+        id: snowflake(),
+        channel_id: route.split('/')[2],
+        author,
+        content: '',
+      });
+    });
+    const id = write();
+    await play(star(id));
+    await play(star(id));
+    expect(journal).toHaveLength(1);
+    expect(journal[0]).toContain("Tableau d'honneur bloqué");
+    post.mockImplementation(publish);
+    await play(star(id));
+    expect(shown()).toHaveLength(1);
+  });
+
   it('ignore l’auteur, les bots et les autres emojis', async () => {
     const { play, write, star, author, copies, get, reaction } = await setup();
     const id = write();

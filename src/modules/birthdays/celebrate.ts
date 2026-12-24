@@ -6,10 +6,12 @@ import { logger } from '../../core/logger';
 import { defineTask } from '../../core/module';
 import { scheduleTask } from '../../core/scheduler';
 import { discordTransaction } from '../../database/client';
-import { isGone } from '../../lib/discord-errors';
+import { sendProblem } from '../../lib/channels';
+import { isForbidden, isGone } from '../../lib/discord-errors';
 import { cut } from '../../lib/format';
 import { roleProblem } from '../../lib/roles';
 import { fillVariables } from '../../lib/template';
+import { clearBlocked, reportBlocked } from '../logs/blocked';
 import { claimDue, forgetBirthday, getDue, purgeForgotten } from './birthday.service';
 import { nextMidnight, today } from './calendar';
 
@@ -55,6 +57,14 @@ export async function celebrate(guild: Guild, now = new Date()): Promise<void> {
   if (!config.birthdayChannel || disabledModules.has(BIRTHDAYS_MODULE)) return;
   if (today(now).hour < config.birthdayHour) return;
   const channel = guild.channels.cache.get(config.birthdayChannel);
+  const blocked = `birthdays:${guild.id}`;
+  const title = 'Anniversaires non annoncés';
+  if (!channel && guild.available) {
+    await reportBlocked(guild, blocked, {
+      title,
+      reason: "Leur salon n'existe plus. Choisis-en un autre avec `/birthdays settings`.",
+    });
+  }
   if (!channel?.isSendable()) return;
 
   const due = await getDue(guild.id, now, MAX_PER_MESSAGE);
@@ -65,7 +75,15 @@ export async function celebrate(guild: Guild, now = new Date()): Promise<void> {
   if (members.size === 0) return;
 
   const role = config.birthdayRole ? guild.roles.cache.get(config.birthdayRole) : undefined;
-  const giveRole = role && roleProblem(role) === null;
+  const problem = role ? roleProblem(role) : null;
+  const blockedRole = `birthday-role:${guild.id}`;
+  if (problem) {
+    await reportBlocked(guild, blockedRole, {
+      title: "Rôle d'anniversaire non donné",
+      reason: `${problem}\nPour choisir un autre rôle : \`/birthdays role\`.`,
+    });
+  } else if (role) clearBlocked(blockedRole);
+  const giveRole = role && !problem;
   const getsRole = (userId: string) => giveRole && !members.get(userId)?.roles.cache.has(role.id);
 
   const claimed = await discordTransaction(async (tx) => {
@@ -90,7 +108,17 @@ export async function celebrate(guild: Guild, now = new Date()): Promise<void> {
       allowedMentions: { users: userIds },
     });
     return userIds;
+  }).catch(async (error: unknown) => {
+    if (isForbidden(error)) {
+      const reason = sendProblem(channel) ?? `Discord refuse que j'écrive dans ${channel}.`;
+      await reportBlocked(guild, blocked, {
+        title,
+        reason: `${reason}\nJe réessaie toute la journée : corrige-le aujourd'hui pour ne pas manquer les fêtes du jour.`,
+      });
+    }
+    throw error;
   });
+  clearBlocked(blocked);
 
   for (const userId of claimed.filter(getsRole)) {
     if (!role) continue;
