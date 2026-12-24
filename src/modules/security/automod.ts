@@ -86,7 +86,11 @@ export async function setForbiddenWords(guild: Guild, words: string[]): Promise<
   if (words.length === 0) {
     await own?.delete('Liste vidée');
   } else if (own) {
-    await own.setKeywordFilter(words);
+    // La règle a pu être désactivée dans les paramètres du serveur.
+    await own.edit({
+      enabled: true,
+      triggerMetadata: { ...own.triggerMetadata, keywordFilter: words },
+    });
   } else {
     await createRule(guild, WORDS_RULE, {
       triggerType: AutoModerationRuleTriggerType.Keyword,
