@@ -57,7 +57,8 @@ function moderation({ botCan = true, excludedUntil = null as Date | null } = {})
     id: target.userId,
     guild,
     client,
-    user: { bot: false },
+    username: '_cible_',
+    user: { bot: false, username: '_cible_' },
     roles: role(1),
     moderatable: botCan,
     kickable: botCan,
@@ -185,7 +186,7 @@ describe('total montré au modérateur', () => {
     await updateGuildConfig(target.guildId, { warnExpiryDays: 30 });
     const reply = vi.fn((_message: { embeds: EmbedBuilder[] }) => Promise.resolve());
     await sanctions.execute({
-      guildId: target.guildId,
+      guild: { id: target.guildId, members: { cache: { has: () => true } } },
       user: { id: snowflake() },
       options: { getUser: () => ({ id: target.userId, username: 'zoé' }) },
       reply,
@@ -278,6 +279,8 @@ describe('/warn avec des paliers', () => {
     await bot.warn();
     await bot.unwarn();
     expect(bot.lastReply()).toContain('annulé');
+    // Il avait reçu l'avertissement en privé.
+    expect(bot.member.send).toHaveBeenLastCalledWith(expect.stringContaining('ne compte plus'));
     await bot.warn();
     expect(bot.member.kick).not.toHaveBeenCalled();
     await bot.warn();

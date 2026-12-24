@@ -2,8 +2,10 @@ import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from 'discord.
 
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
+import { nameOf } from '../../../lib/members';
 import { sendLog } from '../../logs/log.service';
 import { assertCanSanction, reasonLine } from '../checks';
+import { noticeLifted } from '../notice';
 import { revokeLastWarning } from '../warn.service';
 import { showWarnings } from '../warn-summary';
 
@@ -35,9 +37,12 @@ export const unwarn: Command = {
         .setColor(Colors.success)
         .setTitle('↩️ Avertissement annulé')
         .setDescription(
-          `**Cible :** ${target}\n**Par :** ${user}\n**Raison d'origine :** ${reason ?? 'aucune'}`,
+          `**Cible :** ${target} · ${nameOf(target)}\n**Par :** ${user}\n**Raison d'origine :** ${reason ?? 'aucune'}`,
         ),
     );
+    const member = options.getMember('user');
+    if (member)
+      await noticeLifted(member, '↩️ Ton dernier avertissement est annulé : il ne compte plus.');
     await showWarnings(interaction, target.id);
   },
 };
