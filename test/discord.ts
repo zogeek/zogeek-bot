@@ -60,7 +60,11 @@ export function realGuild(partials: Partials[] = []) {
   });
   /** Joue un événement reçu de Discord. */
   const receive = (action: string, data: unknown) =>
-    internals.actions[action]?.handle(data, { status: Status.Ready });
+    internals.actions[action]?.handle(
+      data,
+      // Pour cette action, un second argument veut dire « appel interne » : rien ne serait émis.
+      action === 'MessageReactionAdd' ? undefined : { status: Status.Ready },
+    );
   const channel = guild.channels.cache.get(channelId) as TextChannel;
   return { client, guild, channel, ownerId, put, receive };
 }

@@ -177,6 +177,10 @@ model GuildConfig {
   birthdayMessage    String? // Vide pour celui par défaut
   birthdayRole       String? // Rôle porté le jour même
   birthdayHour       Int     @default(9) // Heure de Paris
+
+  // Tableau d'honneur (sans salon : rien n'est recopié)
+  starboardChannel   String?
+  starboardMin       Int     @default(3) // Étoiles nécessaires
   
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -388,6 +392,16 @@ model SuggestionVote {
   suggestion   Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
 
   @@id([suggestionId, userId])
+}
+
+// Message recopié sur le tableau d'honneur. Son texte n'est pas enregistré ici.
+model StarredMessage {
+  messageId String   @id // Message d'origine
+  guildId   String
+  boardId   String   // Salon de la copie
+  postId    String?  @unique // Copie, vide si l'équipe l'a supprimée : ne plus la publier
+
+  createdAt DateTime @default(now())
 }
 
 // Anniversaire donné par un membre, sans l'année de naissance

@@ -4,23 +4,24 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 
 ## Fonctionnalités
 
-| Module            | Commandes                                                                                                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 🔧 Utilitaires    | `/help` `/ping` `/serverinfo` `/userinfo` `/avatar` `/poll` `/reminder`                                                                                                               |
-| 💰 Économie       | `/balance` `/daily` `/work` `/deposit` `/withdraw` `/transfer` `/history` `/richest` `/shop` `/buy` `/sell` `/use` `/inventory` `/coinflip` `/slots` `/crime` `/rob` `/item` `/coins` |
-| 📈 Niveaux        | `/rank` `/leaderboard` `/rewards`                                                                                                                                                     |
-| 🎉 Giveaways      | `/giveaway`                                                                                                                                                                           |
-| 💡 Suggestions    | `/suggest` `/suggestions`                                                                                                                                                             |
-| 🎫 Tickets        | `/ticket` `/tickets`                                                                                                                                                                  |
-| 🔊 Salons vocaux  | `/voice` `/voicehub`                                                                                                                                                                  |
-| 👋 Accueil        | `/welcome`                                                                                                                                                                            |
-| 🎂 Anniversaires  | `/birthday` `/birthdays`                                                                                                                                                              |
-| 🎭 Rôles          | `/roles`                                                                                                                                                                              |
-| 🛡️ Modération     | `/warn` `/unwarn` `/autosanction` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                 |
-| 🔐 Sécurité       | `/security`                                                                                                                                                                           |
-| 📜 Journal        | `/config logs`                                                                                                                                                                        |
-| 💾 Sauvegardes    | `/backup`                                                                                                                                                                             |
-| ⚙️ Administration | `/config` `/modules`                                                                                                                                                                  |
+| Module               | Commandes                                                                                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🔧 Utilitaires       | `/help` `/ping` `/serverinfo` `/userinfo` `/avatar` `/poll` `/reminder`                                                                                                               |
+| 💰 Économie          | `/balance` `/daily` `/work` `/deposit` `/withdraw` `/transfer` `/history` `/richest` `/shop` `/buy` `/sell` `/use` `/inventory` `/coinflip` `/slots` `/crime` `/rob` `/item` `/coins` |
+| 📈 Niveaux           | `/rank` `/leaderboard` `/rewards`                                                                                                                                                     |
+| 🎉 Giveaways         | `/giveaway`                                                                                                                                                                           |
+| 💡 Suggestions       | `/suggest` `/suggestions`                                                                                                                                                             |
+| ⭐ Tableau d'honneur | `/starboard`                                                                                                                                                                          |
+| 🎫 Tickets           | `/ticket` `/tickets`                                                                                                                                                                  |
+| 🔊 Salons vocaux     | `/voice` `/voicehub`                                                                                                                                                                  |
+| 👋 Accueil           | `/welcome`                                                                                                                                                                            |
+| 🎂 Anniversaires     | `/birthday` `/birthdays`                                                                                                                                                              |
+| 🎭 Rôles             | `/roles`                                                                                                                                                                              |
+| 🛡️ Modération        | `/warn` `/unwarn` `/autosanction` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                 |
+| 🔐 Sécurité          | `/security`                                                                                                                                                                           |
+| 📜 Journal           | `/config logs`                                                                                                                                                                        |
+| 💾 Sauvegardes       | `/backup`                                                                                                                                                                             |
+| ⚙️ Administration    | `/config` `/modules`                                                                                                                                                                  |
 
 Chaque module, sauf Utilitaires et Administration, se désactive par serveur avec `/modules`.
 
@@ -49,6 +50,7 @@ Permissions à donner au bot : gérer le serveur, les rôles, les salons et les 
 4. `/item set` pour remplir la boutique, `/rewards set` pour les rôles de niveau.
 5. `/voicehub set` pour les salons vocaux temporaires, `/suggestions settings` pour les suggestions.
 6. `/birthdays settings` pour les anniversaires, `/autosanction set` pour les sanctions automatiques.
+7. `/starboard settings` pour le tableau d'honneur.
 
 ### Salons vocaux temporaires
 
@@ -71,6 +73,17 @@ Les salons créés copient les permissions du salon à rejoindre : ne pas y inte
 1. Choisir le salon avec `/suggestions settings`. Il peut être en lecture seule : le bot y publie lui-même.
 2. Les membres proposent une idée avec `/suggest` et votent avec 👍 et 👎. Un second clic retire le vote.
 3. L'équipe voit les mieux notées avec `/suggestions list`, puis répond avec `/suggestions approve` ou `/suggestions reject`. L'auteur est prévenu en message privé. `reopen` annule la décision, `delete` efface la suggestion et ses votes.
+
+### Tableau d'honneur
+
+1. Choisir le salon avec `/starboard settings`. L'option `stars` change le nombre d'étoiles nécessaires (3 au départ). Il vaut mieux un salon en lecture seule.
+2. Les membres réagissent avec ⭐ à un message. Au seuil, le bot le recopie dans le salon, avec un lien vers l'original.
+
+- L'étoile de l'auteur et celles des bots ne comptent pas.
+- La copie suit le total et les modifications du message. Elle disparaît si le message est supprimé ou n'a plus aucune étoile.
+- Pour retirer un message du tableau, supprimer sa copie : elle ne reviendra pas.
+- Seuls les salons lisibles par tous les membres sont recopiés. Un salon soumis à une limite d'âge ne l'est que vers un tableau qui l'est aussi.
+- Un message supprimé pendant que le bot est arrêté garde sa copie : la supprimer à la main.
 
 ### Anniversaires
 
@@ -141,5 +154,7 @@ Ne lancer qu'une seule instance du bot par token : arrêter `npm run dev` avant 
 Le bot lit les messages. Le texte d'un message supprimé et l'archive d'un ticket sont envoyés dans le salon du journal : le réserver à l'équipe. Si ce salon est visible par tous, le bot masque le texte des salons privés et refuse d'archiver les tickets. Rien de tout cela n'est enregistré dans la base.
 
 Le texte d'une suggestion, son auteur et les votes de chaque membre sont enregistrés jusqu'à `/suggestions delete`. Le bot n'affiche que le total des votes.
+
+Un message recopié sur le tableau d'honneur est visible dans ce salon jusqu'à sa suppression. La base ne garde que des identifiants, pas son texte.
 
 Le jour et le mois donnés avec `/birthday set` sont visibles par tout le serveur. Ils sont effacés par `/birthday remove` ou au départ du membre. Si l'anniversaire vient d'être fêté, le bot garde encore la date de cette fête pendant 330 jours, pour ne pas le fêter deux fois.
