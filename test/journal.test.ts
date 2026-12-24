@@ -71,6 +71,12 @@ describe('messages supprimés au journal', () => {
     }
   });
 
+  it("cache le texte d'un salon réservé aux vérifiés quand tout le monde lit le journal", async () => {
+    const output = await logged([VERIFIED], ['everyone', VERIFIED]);
+    expect(output).toContain('<@1>');
+    expect(output).not.toContain('texte-prive');
+  });
+
   it("garde le texte si le journal est réservé à l'équipe ou si le salon était public", async () => {
     expect(await logged([], [])).toContain('texte-prive');
     expect(await logged(['everyone'], ['everyone'])).toContain('texte-prive');

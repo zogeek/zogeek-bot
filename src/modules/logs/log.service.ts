@@ -4,6 +4,7 @@ import {
   type EmbedBuilder,
   type Guild,
   type GuildBasedChannel,
+  type Role,
   type SendableChannels,
 } from 'discord.js';
 
@@ -22,15 +23,17 @@ export async function getLogChannel(
   return channel?.isSendable() ? channel : null;
 }
 
-/** Vrai si les simples membres lisent ce salon, par @everyone ou par un rôle donné à tous. */
-export async function isPublic(channel: GuildBasedChannel): Promise<boolean> {
+/** Rôles des simples membres : @everyone et ceux donnés à tous. */
+async function commonRoles({ id, roles }: Guild): Promise<Role[]> {
+  const { config } = await getGuildSettings(id);
+  const given = [config.verifiedRole, config.autoRole].map((role) =>
+    role ? roles.cache.get(role) : undefined,
+  );
+  return [roles.everyone, ...given].filter((role) => role !== undefined);
+}
+
+function canRead(channel: GuildBasedChannel, role: Role): boolean {
   if (channel.type === ChannelType.PrivateThread) return false;
-  const { roles } = channel.guild;
-  const { config } = await getGuildSettings(channel.guild.id);
-  const common = [
-    roles.everyone,
-    ...[config.verifiedRole, config.autoRole].map((id) => (id ? roles.cache.get(id) : undefined)),
-  ];
   // Les messages d'un salon vocal ne se lisent qu'avec le droit d'y entrer (voir `/voice lock`).
   const isVoice =
     channel.type === ChannelType.GuildVoice || channel.type === ChannelType.GuildStageVoice;
@@ -38,15 +41,24 @@ export async function isPublic(channel: GuildBasedChannel): Promise<boolean> {
     PermissionFlagsBits.ViewChannel,
     ...(isVoice ? [PermissionFlagsBits.Connect] : []),
   ];
-  return common.some((role) => role && channel.permissionsFor(role)?.has(needed));
+  return channel.permissionsFor(role)?.has(needed) ?? false;
 }
 
-/** Recopier `source` dans ce journal montrerait-il à tous un salon privé ? */
+/** Vrai si les simples membres lisent ce salon, par @everyone ou par un rôle donné à tous. */
+export async function isPublic(channel: GuildBasedChannel): Promise<boolean> {
+  return (await commonRoles(channel.guild)).some((role) => canRead(channel, role));
+}
+
+/**
+ * Recopier `source` dans ce journal le montrerait-il à des membres qui ne le voient pas ?
+ * Rôle par rôle : un salon réservé aux vérifiés n'est pas public pour les autres.
+ */
 export async function wouldExpose(
   source: GuildBasedChannel,
   journal: GuildBasedChannel,
 ): Promise<boolean> {
-  return (await isPublic(journal)) && !(await isPublic(source));
+  const common = await commonRoles(journal.guild);
+  return common.some((role) => canRead(journal, role) && !canRead(source, role));
 }
 
 /** Écrit dans le journal du serveur, s'il est configuré. Ne lève jamais d'erreur. */
