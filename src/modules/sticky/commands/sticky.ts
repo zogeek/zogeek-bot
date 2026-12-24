@@ -10,7 +10,7 @@ import {
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { noMaskedLinks, plural, truncate } from '../../../lib/format';
-import { settingsMessage } from '../../../lib/settings';
+import { problemFields, settingsMessage } from '../../../lib/settings';
 import { STICKY_CHANNELS, assertMayEdit, assertStickyChannel, stickyForm } from '../form';
 import { deleteMessage, forgetLost, stickyProblem } from '../publish';
 import { MAX_STICKIES, getSticky, listStickies, removeSticky } from '../sticky.service';
@@ -57,22 +57,21 @@ async function list(interaction: Interaction): Promise<void> {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   await forgetLost(guild);
   const rows = await listStickies(guildId);
+  const problems: string[] = [];
   // Le texte d'un salon privé ne doit pas être lu par ceux qui n'y ont pas accès.
   const lines = rows.flatMap(({ channelId, content }) => {
     const channel = guild.channels.cache.get(channelId);
     if (!channel?.permissionsFor(member).has(PermissionFlagsBits.ViewChannel)) return [];
     const text = noMaskedLinks(truncate(content.replace(/\s+/g, ' '), 80));
     const problem = stickyProblem(channel);
-    return [`• ${channelMention(channelId)} · ${text}${problem ? `\n⚠️ ${problem}` : ''}`];
+    if (problem) problems.push(problem);
+    return [`${problem ? '⚠️' : '•'} ${channelMention(channelId)} · ${text}`];
   });
   const hidden = rows.length - lines.length;
   if (hidden > 0) lines.push(`🔒 ${plural(hidden, 'autre')} dans des salons que tu ne vois pas.`);
   await interaction.editReply(
-    settingsMessage('📍 Messages collants', [], {
-      description: truncate(
-        lines.join('\n') || 'Aucun pour le moment. Ajoutes-en un avec `/sticky set`.',
-        4096,
-      ),
+    settingsMessage('📍 Messages collants', problemFields('⚠️ Ne redescendent plus', problems), {
+      description: lines.join('\n') || 'Aucun pour le moment. Ajoutes-en un avec `/sticky set`.',
       footer: `${rows.length}/${MAX_STICKIES}`,
     }),
   );

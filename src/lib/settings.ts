@@ -8,6 +8,7 @@ import {
 } from 'discord.js';
 
 import { Colors } from './colors';
+import { plural, truncate } from './format';
 import { roleProblem } from './roles';
 
 /**
@@ -42,6 +43,24 @@ export function channelSetting(
   if (!channel) return "⚠️ Ce salon n'existe plus. Choisis-en un autre.";
   const found = problem(channel);
   return channelMention(id) + (found ? `\n⚠️ ${found}` : '');
+}
+
+/** Problèmes détaillés : assez pour commencer, et ils tiennent dans un champ. */
+const MAX_PROBLEMS = 3;
+const MAX_FIELD = 1024;
+
+/**
+ * Sous une liste, ce qui bloque certaines de ses lignes : chaque raison une seule fois. Répétée à
+ * chaque ligne, elle ferait dépasser la limite de Discord. Vide s'il n'y a pas de problème.
+ */
+export function problemFields(name: string, problems: readonly string[]): APIEmbedField[] {
+  const unique = [...new Set(problems)];
+  if (unique.length === 0) return [];
+  const hidden = unique.length - MAX_PROBLEMS;
+  const more =
+    hidden > 0 ? `\n… et ${plural(hidden, 'autre')}, à voir une fois ceux-ci réglés.` : '';
+  const shown = unique.slice(0, MAX_PROBLEMS).join('\n');
+  return [{ name, value: truncate(shown, MAX_FIELD - more.length) + more }];
 }
 
 /** Rôle enregistré dans les réglages. `given` : le bot le donne lui-même aux membres. */

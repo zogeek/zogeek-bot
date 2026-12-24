@@ -10,6 +10,7 @@ import {
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { assertMayDistribute, roleProblem } from '../../../lib/roles';
+import { problemFields } from '../../../lib/settings';
 import { getRewards, removeReward, setReward } from '../reward.service';
 
 const levelOption = (option: SlashCommandIntegerOption) =>
@@ -74,11 +75,8 @@ export const rewards: Command = {
       .setTitle('🎁 Récompenses de niveau')
       .setDescription(
         lines.join('\n') || 'Aucune pour le moment. Ajoute la première avec `/rewards set`.',
-      );
-    // Trois suffisent pour commencer, et tiennent dans un champ.
-    if (problems.length > 0) {
-      embed.addFields({ name: '⚠️ Rôles non donnés', value: problems.slice(0, 3).join('\n') });
-    }
+      )
+      .addFields(problemFields('⚠️ Rôles non donnés', problems));
 
     await interaction.reply({
       content,
