@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { DiscordAPIError } from 'discord.js';
+import { DiscordAPIError, PermissionFlagsBits, type Channel } from 'discord.js';
 import { z } from 'zod';
 
 import { UserError } from '../../core/errors';
@@ -10,6 +10,22 @@ import { scheduleTask } from '../../core/scheduler';
 import { prisma } from '../../database/client';
 
 export const MAX_REMINDERS = 10;
+
+/**
+ * Le membre pourrait-il écrire lui-même dans ce salon ? Sinon, un rappel permettrait de parler
+ * à travers le bot après un bannissement, une exclusion ou la fermeture d'un ticket.
+ */
+async function canSpeak(channel: Channel, userId: string): Promise<boolean> {
+  if (channel.isDMBased()) return false;
+  const member = await channel.guild.members.fetch(userId);
+  const send = channel.isThread()
+    ? PermissionFlagsBits.SendMessagesInThreads
+    : PermissionFlagsBits.SendMessages;
+  return (
+    !member.isCommunicationDisabled() &&
+    (channel.permissionsFor(member)?.has([PermissionFlagsBits.ViewChannel, send]) ?? false)
+  );
+}
 
 export const reminderTask = defineTask({
   type: 'utility.reminder',
@@ -21,12 +37,12 @@ export const reminderTask = defineTask({
     };
     try {
       const channel = await client.channels.fetch(channelId);
-      if (channel?.isSendable()) {
+      if (channel?.isSendable() && (await canSpeak(channel, userId))) {
         await channel.send(message);
         return;
       }
     } catch (error) {
-      // Panne de Discord : le planificateur réessaiera. Salon perdu : essayer en privé.
+      // Panne de Discord : le planificateur réessaiera. Salon perdu ou membre parti : en privé.
       if (!(error instanceof DiscordAPIError)) throw error;
     }
     try {

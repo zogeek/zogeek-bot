@@ -1,5 +1,6 @@
-import { PollLayoutType, SlashCommandBuilder } from 'discord.js';
+import { PermissionFlagsBits, PollLayoutType, SlashCommandBuilder } from 'discord.js';
 
+import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 
 const CHOICES = ['choice1', 'choice2', 'choice3', 'choice4', 'choice5'] as const;
@@ -37,6 +38,10 @@ export const poll: Command = {
 
   async execute(interaction) {
     const { options } = interaction;
+    // Le sondage est envoyé par le bot : Discord ne vérifie pas la permission du membre.
+    if (!interaction.memberPermissions.has(PermissionFlagsBits.SendPolls)) {
+      throw new UserError("Tu n'as pas la permission de créer des sondages ici.");
+    }
     const answers = CHOICES.map((name) => options.getString(name))
       .filter((text) => text !== null)
       .map((text) => ({ text }));

@@ -1,0 +1,90 @@
+import {
+  ChannelType,
+  Collection,
+  PermissionFlagsBits,
+  PermissionsBitField,
+  type EmbedBuilder,
+  type GuildBasedChannel,
+  type Message,
+} from 'discord.js';
+import { describe, expect, it, vi } from 'vitest';
+
+import { updateGuildConfig } from '../src/core/guild-settings';
+import { logsModule } from '../src/modules/logs';
+import { isPublic } from '../src/modules/logs/log.service';
+import { snowflake } from './helpers';
+
+const VERIFIED = 'verifie';
+
+/** `visibleTo` : rôles qui voient le salon. */
+const makeChannel = (visibleTo: string[], extra: Record<string, unknown> = {}) => ({
+  id: snowflake(),
+  type: ChannelType.GuildText,
+  isSendable: () => true,
+  permissionsFor: ({ id }: { id: string }) =>
+    new PermissionsBitField(visibleTo.includes(id) ? PermissionFlagsBits.ViewChannel : 0n),
+  send: vi.fn((_message: { embeds: EmbedBuilder[] }) => Promise.resolve()),
+  ...extra,
+});
+
+/** Supprime un message dans un salon et renvoie ce que le journal affiche. */
+async function logged(source: string[], journal: string[], type = ChannelType.GuildText) {
+  const guildId = snowflake();
+  const everyone = { id: 'everyone' };
+  const log = makeChannel(journal);
+  const deletedFrom = makeChannel(source, { type, toString: () => '<#2>' });
+  const guild = {
+    id: guildId,
+    roles: { everyone, cache: new Map([[VERIFIED, { id: VERIFIED }]]) },
+    channels: { cache: new Map([[log.id, log]]) },
+  };
+  Object.assign(log, { guild });
+  Object.assign(deletedFrom, { guild });
+  await updateGuildConfig(guildId, { logsChannel: log.id, verifiedRole: VERIFIED });
+  const message = {
+    guild,
+    partial: false,
+    inGuild: () => true,
+    content: 'texte-prive',
+    author: { bot: false, toString: () => '<@1>' },
+    channel: deletedFrom,
+    attachments: new Collection([['1', { name: 'piece-jointe.png' }]]),
+  } as unknown as Message<true>;
+  const listener = logsModule.events?.find(({ event }) => event === 'messageDelete');
+  await (listener?.execute as (message: Message) => Promise<void>)(message);
+  expect(log.send).toHaveBeenCalledOnce();
+  return JSON.stringify(log.send.mock.calls[0]?.[0].embeds[0]?.toJSON());
+}
+
+describe('messages supprimés au journal', () => {
+  it("cache le texte d'un salon privé quand le journal est visible par tous", async () => {
+    for (const output of [
+      await logged([], ['everyone']),
+      // Serveur à vérification : ce que voient les membres vérifiés est public aussi.
+      await logged([], [VERIFIED]),
+      // Un fil privé a les permissions de son salon, mais pas ses lecteurs.
+      await logged(['everyone'], ['everyone'], ChannelType.PrivateThread),
+    ]) {
+      expect(output).toContain('<@1>');
+      expect(output).not.toContain('texte-prive');
+      expect(output).not.toContain('piece-jointe');
+    }
+  });
+
+  it("garde le texte si le journal est réservé à l'équipe ou si le salon était public", async () => {
+    expect(await logged([], [])).toContain('texte-prive');
+    expect(await logged(['everyone'], ['everyone'])).toContain('texte-prive');
+    expect(await logged([VERIFIED], [VERIFIED])).toContain('piece-jointe');
+  });
+
+  it('reconnaît un salon public', async () => {
+    const guild = {
+      id: snowflake(),
+      roles: { everyone: { id: 'everyone' }, cache: new Map() },
+    };
+    const check = (visibleTo: string[]) =>
+      isPublic(makeChannel(visibleTo, { guild }) as unknown as GuildBasedChannel);
+    expect(await check(['everyone'])).toBe(true);
+    expect(await check([])).toBe(false);
+  });
+});

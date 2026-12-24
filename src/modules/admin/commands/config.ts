@@ -13,6 +13,7 @@ import type { Command } from '../../../core/module';
 import { assertCanSend } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
 import { formatCoins, formatDuration } from '../../../lib/format';
+import { isPublic } from '../../logs/log.service';
 import { updateEconomySettings, updateXpSettings } from '../config.service';
 
 const MAX_XP = 1000;
@@ -138,6 +139,13 @@ export const configCommand: Command = {
     }
 
     const { config } = await getGuildSettings(guildId);
+    const journal = config.logsChannel
+      ? interaction.guild.channels.cache.get(config.logsChannel)
+      : undefined;
+    const warning =
+      subcommand === 'logs' && journal && (await isPublic(journal))
+        ? "\n⚠️ Ce salon est visible par tous : réserve-le à l'équipe. En attendant, le texte des salons privés y est masqué et les tickets ne peuvent pas être archivés."
+        : '';
     const embed = new EmbedBuilder()
       .setColor(Colors.primary)
       .setTitle('⚙️ Réglages du serveur')
@@ -164,7 +172,7 @@ export const configCommand: Command = {
         },
       );
     await interaction.reply({
-      content: subcommand === 'view' ? undefined : '✅ Réglages enregistrés.',
+      content: subcommand === 'view' ? undefined : `✅ Réglages enregistrés.${warning}`,
       embeds: [embed],
       flags: MessageFlags.Ephemeral,
     });

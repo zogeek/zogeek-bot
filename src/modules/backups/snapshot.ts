@@ -8,6 +8,7 @@ import {
 } from 'discord.js';
 import { z } from 'zod';
 
+import { UserError } from '../../core/errors';
 import { logger } from '../../core/logger';
 
 const SAVED_TYPES = [
@@ -132,12 +133,39 @@ export function findMissing(guild: Guild, snapshot: Snapshot) {
   return { roles, channels, roleIds, channelIds };
 }
 
+/** Interdictions qui rendent un salon privé ou en lecture seule. */
+const ACCESS = [
+  PermissionFlagsBits.ViewChannel,
+  PermissionFlagsBits.Connect,
+  PermissionFlagsBits.SendMessages,
+  PermissionFlagsBits.ReadMessageHistory,
+];
+
+/**
+ * Le bot ne peut pas interdire une permission qu'il n'a pas lui-même : le salon serait
+ * recréé sans cette interdiction, donc ouvert à tous. Refuser avant de recréer quoi que ce soit.
+ */
+export function assertCanRestoreAccess(guild: Guild, channels: SavedChannel[]): void {
+  const own = guild.members.me?.permissions ?? new PermissionsBitField();
+  const denied = channels
+    .flatMap((channel) => channel.overwrites)
+    .reduce((bits, { deny }) => bits | BigInt(deny), 0n);
+  const missing = ACCESS.filter((bit) => (denied & bit) !== 0n && !own.has(bit));
+  if (missing.length > 0) {
+    throw new UserError(
+      'Des salons privés seraient recréés ouverts à tous. Donne-moi d’abord ces permissions : ' +
+        `${new PermissionsBitField(missing).toArray().join(', ')}.`,
+    );
+  }
+}
+
 /** Recrée ce qui manque. Ne supprime et ne modifie jamais l'existant. */
 export async function restoreSnapshot(
   guild: Guild,
   snapshot: Snapshot,
 ): Promise<{ roles: number; channels: number; failed: number }> {
   const missing = findMissing(guild, snapshot);
+  assertCanRestoreAccess(guild, missing.channels);
   const { roleIds, channelIds } = missing;
   const result = { roles: 0, channels: 0, failed: 0 };
   const reason = "Restauration d'une sauvegarde";

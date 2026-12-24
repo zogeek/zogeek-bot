@@ -12,7 +12,7 @@ import {
 } from '../src/core/guild-settings';
 import { createInteractionHandler } from '../src/core/interactions';
 import { defineEvent, type BotModule, type Command } from '../src/core/module';
-import { RateLimiter } from '../src/core/rate-limiter';
+import { BurstLimiter, RateLimiter } from '../src/core/rate-limiter';
 import { Registry } from '../src/core/registry';
 import { formatDuration } from '../src/lib/format';
 import { modules } from '../src/modules';
@@ -117,6 +117,26 @@ describe('interactions', () => {
     expect(temporary.fake.reply).not.toHaveBeenCalled();
   });
 
+  it('limite les clics répétés sur les boutons, membre par membre', async () => {
+    const execute = vi.fn(() => Promise.resolve());
+    const module = makeModule({ components: [{ kind: 'button', id: 'join', execute }] });
+    const handler = createInteractionHandler(new Registry([module]));
+    const guildId = snowflake();
+    const spammer = { id: snowflake() };
+    const click = (user: { id: string }, target: number) =>
+      fakeInteraction('button', { customId: `demo:join:${target}`, guildId, user });
+
+    // Changer de bouton ne suffit pas à contourner la limite.
+    const clicks = Array.from({ length: 20 }, (_, i) => click(spammer, i));
+    for (const { interaction } of clicks) await handler(interaction);
+    expect(execute).toHaveBeenCalledTimes(5);
+    expect(clicks.at(-1)?.fake.reply).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.stringContaining('Doucement') as string }),
+    );
+    await handler(click({ id: snowflake() }, 1).interaction);
+    expect(execute).toHaveBeenCalledTimes(6);
+  });
+
   it('bloque un module désactivé, le spam et les permissions manquantes', async () => {
     const execute = vi.fn(() => Promise.resolve());
     const module = makeModule({ commands: [makeCommand(execute, { cooldownSeconds: 60 })] });
@@ -198,6 +218,16 @@ describe('outils', () => {
     expect(limiter.hit('k', 1000, 0)).toBe(0);
     expect(limiter.hit('k', 1000, 400)).toBe(600);
     expect(limiter.hit('k', 1000, 1000)).toBe(0);
+  });
+
+  it('autorise une rafale, puis laisse repasser quand elle est ancienne', () => {
+    const limiter = new BurstLimiter(2, 1000);
+    expect(limiter.hit('k', 0)).toBe(0);
+    expect(limiter.hit('k', 300)).toBe(0);
+    expect(limiter.hit('k', 400)).toBe(600);
+    expect(limiter.hit('autre', 400)).toBe(0);
+    expect(limiter.hit('k', 1000)).toBe(0);
+    expect(limiter.hit('k', 1100)).toBe(200);
   });
 
   it('formate les durées', () => {

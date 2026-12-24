@@ -3,6 +3,13 @@ import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
 import { DISCORD_TRANSACTION, prisma } from '../../database/client';
 import type { Ticket } from '../../generated/prisma/client';
+import { DAY_MS } from '../../lib/duration';
+
+/**
+ * Un membre peut fermer lui-même son ticket, mais le salon reste jusqu'à ce que l'équipe le
+ * supprime : sans limite, il remplirait le serveur de salons (500 au maximum).
+ */
+export const MAX_TICKETS_PER_DAY = 5;
 
 /** Ouvre un ticket. Un membre ne peut en avoir qu'un ouvert à la fois. */
 export async function openTicket(options: {
@@ -31,6 +38,13 @@ export async function openTicket(options: {
         where: { id: { in: opened.map((ticket) => ticket.id) } },
         data: { closedAt: new Date() },
       });
+
+      const today = await tx.ticket.count({
+        where: { guildId, ownerId, createdAt: { gt: new Date(Date.now() - DAY_MS) } },
+      });
+      if (today >= MAX_TICKETS_PER_DAY) {
+        throw new UserError('Tu as ouvert trop de tickets en 24 heures. Réessaie plus tard.', '⏰');
+      }
 
       const last = await tx.ticket.aggregate({ where: { guildId }, _max: { number: true } });
       const number = (last._max.number ?? 0) + 1;

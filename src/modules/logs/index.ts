@@ -4,7 +4,7 @@ import { defineEvent, type BotModule } from '../../core/module';
 import { Colors } from '../../lib/colors';
 import { describeEntry } from './audit-entry';
 import { describeDeletedMessage } from './deleted-message';
-import { LOGS_MODULE, sendLog } from './log.service';
+import { LOGS_MODULE, getLogChannel, sendLog, wouldExpose } from './log.service';
 
 export const logsModule: BotModule = {
   name: LOGS_MODULE,
@@ -60,7 +60,10 @@ export const logsModule: BotModule = {
       async execute(message) {
         // Un message trop ancien n'est pas en mémoire : son auteur est inconnu.
         if (!message.inGuild() || message.partial || message.author.bot) return;
-        await sendLog(message.guild, describeDeletedMessage(message));
+        const journal = await getLogChannel(message.guild);
+        if (!journal) return;
+        const hidden = await wouldExpose(message.channel, journal);
+        await sendLog(message.guild, describeDeletedMessage(message, hidden));
       },
     }),
   ],

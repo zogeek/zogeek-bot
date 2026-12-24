@@ -1,10 +1,11 @@
-import { OverwriteType } from 'discord.js';
+import { OverwriteType, PermissionFlagsBits } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { prisma } from '../src/database/client';
 import { setParticipantsAccess } from '../src/modules/tickets/ticket.channel';
 import {
+  MAX_TICKETS_PER_DAY,
   claimTicket,
   closeTicket,
   forgetChannel,
@@ -56,6 +57,24 @@ describe('tickets', () => {
     expect((await open(b)).number).toBe(4);
   });
 
+  it('limite les tickets ouverts puis refermés à la chaîne', async () => {
+    const { open, createChannel } = setup();
+    const ownerId = snowflake();
+    const openAndClose = async () =>
+      closeTicket(await open(ownerId), ownerId, () => Promise.resolve());
+    for (let i = 0; i < MAX_TICKETS_PER_DAY; i++) await openAndClose();
+    await expect(openAndClose()).rejects.toThrow(UserError);
+    expect(createChannel).toHaveBeenCalledTimes(MAX_TICKETS_PER_DAY);
+
+    // Les autres membres ne sont pas concernés, ni ce membre le lendemain.
+    await open(snowflake());
+    await prisma.ticket.updateMany({
+      where: { ownerId },
+      data: { createdAt: new Date(Date.now() - 25 * 3_600_000) },
+    });
+    await open(ownerId);
+  });
+
   it("supprime le salon si l'enregistrement échoue", async () => {
     const { open, createChannel, deleted } = setup();
     const { channelId } = await open(snowflake());
@@ -89,5 +108,24 @@ describe('tickets', () => {
     expect(put).toHaveBeenCalledOnce();
     expect(put.mock.calls[0]?.[0]).toContain(ownerId);
     expect(put.mock.calls[0]?.[1]).toMatchObject({ body: { type: OverwriteType.Member } });
+  });
+
+  it("rouvre le ticket à ses participants, pas à un membre à qui l'accès a été interdit", async () => {
+    const { channel, ownerId, put } = realGuild();
+    const { ViewChannel, SendMessages, ReadMessageHistory } = PermissionFlagsBits;
+    const blocked = snowflake();
+    const set = (id: string, allow: bigint, deny: bigint) =>
+      (
+        channel.permissionOverwrites as unknown as {
+          _add(data: unknown): unknown;
+        }
+      )._add({ id, type: OverwriteType.Member, allow: String(allow), deny: String(deny) });
+    set(ownerId, SendMessages | ReadMessageHistory, ViewChannel);
+    set(blocked, 0n, ViewChannel);
+
+    await setParticipantsAccess(channel, true);
+    const routes = put.mock.calls.map(([route]) => route);
+    expect(routes).toHaveLength(1);
+    expect(routes[0]).toContain(ownerId);
   });
 });
