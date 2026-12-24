@@ -404,6 +404,20 @@ model StarredMessage {
   createdAt DateTime @default(now())
 }
 
+// Réponse préparée par l'équipe, affichée avec /faq
+model FaqEntry {
+  id        String   @id @default(cuid())
+  guildId   String
+  key       String   // Nom sans accents ni majuscules : deux noms proches seraient confondus
+  name      String
+  content   String
+  version   Int      @default(1) // Augmente à chaque modification
+
+  createdAt DateTime @default(now())
+
+  @@unique([guildId, key])
+}
+
 // Anniversaire donné par un membre, sans l'année de naissance
 model Birthday {
   guildId      String

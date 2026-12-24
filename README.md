@@ -12,6 +12,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 🎉 Giveaways         | `/giveaway`                                                                                                                                                                           |
 | 💡 Suggestions       | `/suggest` `/suggestions`                                                                                                                                                             |
 | ⭐ Tableau d'honneur | `/starboard`                                                                                                                                                                          |
+| 📌 Réponses          | `/faq` `/faqs`                                                                                                                                                                        |
 | 🎫 Tickets           | `/ticket` `/tickets`                                                                                                                                                                  |
 | 🔊 Salons vocaux     | `/voice` `/voicehub`                                                                                                                                                                  |
 | 👋 Accueil           | `/welcome`                                                                                                                                                                            |
@@ -50,7 +51,7 @@ Permissions à donner au bot : gérer le serveur, les rôles, les salons et les 
 4. `/item set` pour remplir la boutique, `/rewards set` pour les rôles de niveau.
 5. `/voicehub set` pour les salons vocaux temporaires, `/suggestions settings` pour les suggestions.
 6. `/birthdays settings` pour les anniversaires, `/autosanction set` pour les sanctions automatiques.
-7. `/starboard settings` pour le tableau d'honneur.
+7. `/starboard settings` pour le tableau d'honneur, `/faqs create` pour les réponses enregistrées.
 
 ### Salons vocaux temporaires
 
@@ -84,6 +85,13 @@ Les salons créés copient les permissions du salon à rejoindre : ne pas y inte
 - Pour retirer un message du tableau, supprimer sa copie : elle ne reviendra pas.
 - Seuls les salons lisibles par tous les membres sont recopiés. Un salon soumis à une limite d'âge ne l'est que vers un tableau qui l'est aussi.
 - Un message supprimé pendant que le bot est arrêté garde sa copie : la supprimer à la main.
+
+### Réponses enregistrées
+
+1. L'équipe prépare une réponse avec `/faqs create` : un nom et un texte de plusieurs lignes, jusqu'à 1800 caractères. Il faut la permission « Gérer les messages ».
+2. Chacun l'affiche avec `/faq topic:<nom>`. L'option `member` mentionne le membre à qui elle répond.
+
+`/faqs edit`, `delete` et `list` gèrent les réponses, 100 au plus par serveur. Les accents et les majuscules ne comptent pas dans les noms. Une réponse ne notifie jamais @everyone ni un rôle.
 
 ### Anniversaires
 

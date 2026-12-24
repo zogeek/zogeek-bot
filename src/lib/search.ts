@@ -1,5 +1,5 @@
 /** « Épée » devient « epee » : sur un téléphone, on cherche rarement avec les accents. */
-const simplify = (text: string) =>
+export const simplify = (text: string) =>
   text
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
