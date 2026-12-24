@@ -3,9 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { prisma } from '../src/database/client';
-import { ItemCategory, TransactionType } from '../src/generated/prisma/client';
+import { CooldownType, ItemCategory, TransactionType } from '../src/generated/prisma/client';
 import { shop, shopPages } from '../src/modules/economy/commands/shop';
 import { slotsPayout } from '../src/modules/economy/commands/slots';
+import { acquireCooldown } from '../src/modules/economy/cooldown.service';
 import { getRichest, moveCoins } from '../src/modules/economy/economy.service';
 import { commitCrime, rob, settleBet } from '../src/modules/economy/game.service';
 import { getItemQuantity } from '../src/modules/economy/item.service';
@@ -175,6 +176,25 @@ describe('jeux', () => {
     expect(
       (await getRichest(guildId)).map((row) => Number(row.total)).reduce((x, y) => x + y),
     ).toBe(2500);
+  });
+
+  it('relance un délai terminé que le nettoyage efface au même moment', async () => {
+    const [userId, guildId] = [snowflake(), snowflake()];
+    const type = CooldownType.WORK;
+    const expiresAt = new Date(Date.now() - 1000);
+    await prisma.cooldown.create({ data: { userId, guildId, type, expiresAt } });
+    const left = await prisma.$transaction((tx) => {
+      const createMany: typeof tx.cooldown.createMany = tx.cooldown.createMany.bind(tx.cooldown);
+      vi.spyOn(tx.cooldown, 'createMany').mockImplementationOnce((async (args) => {
+        const result = await createMany(args);
+        await prisma.cooldown.deleteMany({ where: { guildId } });
+        return result;
+      }) as typeof tx.cooldown.createMany);
+      return acquireCooldown(tx, userId, guildId, type, 60_000);
+    });
+    expect(left).toBeNull();
+    const row = await prisma.cooldown.findFirstOrThrow({ where: { guildId } });
+    expect(row.expiresAt.getTime()).toBeGreaterThan(Date.now());
   });
 
   it('refuse de voler un membre sans argent, sans consommer le délai', async () => {
