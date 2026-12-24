@@ -4,11 +4,13 @@ import {
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type Client,
+  type EmbedBuilder,
   type Guild,
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
+import { updateGuildConfig } from '../src/core/guild-settings';
 import { prisma } from '../src/database/client';
 import { giveaway as command } from '../src/modules/giveaways/commands/giveaway';
 import { giveawaysModule } from '../src/modules/giveaways';
@@ -311,6 +313,69 @@ describe('giveaway dans un fil archivé', () => {
     );
     expect(channel.send).toHaveBeenCalledOnce();
     expect(lastText()).toContain(`<@${winner}>`);
+  });
+});
+
+describe('résultat impossible à annoncer', () => {
+  /** `open` : le salon est lu par tous, donc le journal peut nommer le lot et les gagnants. */
+  async function end(refusal: { code: number } | null, { open = true, gone = false } = {}) {
+    const giveaway = await createGiveaway();
+    const { guildId, channelId } = giveaway;
+    const [winner = ''] = await join(giveaway.id, 1);
+    const logs = snowflake();
+    await updateGuildConfig(guildId, { logsChannel: logs });
+    const permissions = (visible: boolean) => () =>
+      new PermissionsBitField(visible ? PermissionsBitField.All : undefined);
+    const everyoneRole = { id: guildId };
+    const { channel } = fakeChannel();
+    if (refusal) channel.send.mockRejectedValue(apiError(refusal.code, 'refus'));
+    const log = vi.fn((_message: { embeds: EmbedBuilder[] }) => Promise.resolve());
+    const cache = new Map<string, unknown>();
+    const guild = {
+      id: guildId,
+      available: true,
+      roles: { cache: new Map(), everyone: everyoneRole },
+      members: { fetch: () => Promise.resolve({}) },
+      channels: { cache },
+    };
+    const target = { ...channel, id: channelId, guild, permissionsFor: permissions(open) };
+    if (!gone) cache.set(channelId, target);
+    cache.set(logs, {
+      ...{ id: logs, guild, isSendable: () => true, send: log },
+      permissionsFor: permissions(true),
+    });
+    const client = {
+      guilds: { fetch: () => Promise.resolve(guild) },
+      channels: {
+        fetch: () =>
+          gone ? Promise.reject(apiError(10003, 'Unknown Channel')) : Promise.resolve(target),
+      },
+    } as unknown as Client<true>;
+    const run = () => endTask.run({ giveawayId: giveaway.id }, { client, guildId, attempt: 1 });
+    await run();
+    await run();
+    const texts = log.mock.calls.map(([{ embeds }]) => embeds[0]?.data.description ?? '');
+    return { texts, winner };
+  }
+
+  it('donne les gagnants au journal, une seule fois', async () => {
+    const { texts, winner } = await end({ code: 50013 });
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toContain(winner);
+    expect(texts[0]).toContain('Nitro');
+  });
+
+  it('ne montre rien à ceux qui ne voyaient pas le giveaway', async () => {
+    for (const options of [{ open: false }, { gone: true }]) {
+      const { texts, winner } = await end({ code: 50013 }, options);
+      expect(texts).toHaveLength(1);
+      expect(texts[0]).not.toContain(winner);
+      expect(texts[0]).not.toContain('Nitro');
+    }
+  });
+
+  it("n'écrit rien au journal quand l'annonce est passée", async () => {
+    expect((await end(null)).texts).toEqual([]);
   });
 });
 
