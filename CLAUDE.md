@@ -48,7 +48,8 @@ Ne pas le refaire dans les commandes :
 - **Avertissement donné ou annulé** : finir par `showWarnings` (`src/modules/moderation/warn-summary.ts`), qui montre au modérateur seul le total compté et le prochain palier.
 - **Mouvement de coins** : montrer ce qu'il reste au membre avec `walletLine` ou `walletAfter` (`src/modules/economy/wallet.ts`).
 - **Message privé** : `sendPrivate` (`src/lib/private-message.ts`), qui n'échoue jamais. Un membre touché par une action du bot sans avoir lancé de commande (expulsé, déconnecté) doit savoir pourquoi, avec une limite pour ne pas écrire à toute une vague.
-- **Membres dans une liste** : `memberLabels` (`src/lib/members.ts`), qui écrit le nom de ceux qui sont partis. Discord afficherait leur mention comme un simple numéro. Dans le journal, relu longtemps après : `describeMember`, ou `nameOf` après la mention.
+- **Archive en fichier texte** : `plainText` (`src/lib/message-content.ts`), car les mentions et les dates de Discord n'y sont que des numéros.
+- **Membres dans une liste** : `memberLabels` (`src/lib/members.ts`), qui écrit le nom de ceux qui sont partis. Discord afficherait leur mention comme un simple numéro. Dans le journal, relu longtemps après : `mentionAndName`, ou `describeMember` si seul l'ID est connu.
 - **Sanction levée** : `noticeLifted` (`src/modules/moderation/notice.ts`) prévient le membre, qui avait reçu la sanction en privé.
 - **Texte d'un membre dans une liste** : `quoteNextLines` (`src/lib/format.ts`), ou une seule ligne. Un retour à la ligne permettrait d'imiter l'entrée d'un autre.
 - **Invitation utilisée par un membre** : Discord ne la donne pas. `inviteTracker` (`src/modules/invites/tracker.ts`) la déduit et l'enregistre dans `Arrival` ; `code` vide veut dire inconnue. Ne pas relire les invitations ailleurs pour la deviner.
@@ -56,7 +57,7 @@ Ne pas le refaire dans les commandes :
 - **Annonce programmée** : `createdBy` est le dernier membre qui l'a réglée. Toute modification le met à jour : s'il est banni, l'annonce s'arrête.
 - **Module désactivé** : `disabledNote` dans le `BotModule` dit à l'équipe ce qui continue ou se bloque quand elle le coupe avec `/modules disable`.
 - **Message d'un membre recopié ailleurs** : `messageText` et `messageFiles` (`src/lib/message-content.ts`), jamais `message.content` seul : il est vide pour un message transféré, un sondage ou un sticker.
-- **Long texte écrit par un membre** : `keepDraft` (`src/lib/draft.ts`) lui rend son texte en cas de refus.
+- **Long texte écrit par un membre** : `keepDraft` (`src/lib/draft.ts`) lui rend son texte en cas de refus. Lui passer `cooldownSeconds` si la commande en a un : le délai court déjà. Sans `deferReply` : `draftMessage`.
 - **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules. Avant d'y recopier le contenu d'un salon, vérifier `wouldExpose` (`auditWouldExpose` pour une action d'audit) : le journal peut être visible par tous.
 
 ## Conventions
