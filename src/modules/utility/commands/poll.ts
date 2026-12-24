@@ -69,7 +69,8 @@ export const poll: Command = {
     const question = options.getString('question', true);
     if (interaction.channel) {
       const texts = [question, ...answers.map(({ text }) => text)];
-      await assertAllowedText(interaction.member, interaction.channel, texts);
+      // Répondre d'abord rendrait un refus visible par tous.
+      await assertAllowedText(interaction.member, interaction.channel, texts, { maxWaitMs: 2000 });
     }
     await interaction.reply({
       poll: {

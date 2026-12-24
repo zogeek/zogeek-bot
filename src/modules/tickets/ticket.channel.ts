@@ -8,6 +8,7 @@ import {
   PermissionFlagsBits,
   type Guild,
   type GuildMember,
+  type Role,
   type TextChannel,
 } from 'discord.js';
 
@@ -17,6 +18,7 @@ import type { GuildConfig } from '../../generated/prisma/client';
 import { categoryWithRoom } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
 import { noMaskedLinks } from '../../lib/format';
+import { missingPermissions } from '../../lib/permissions';
 import { NOT_A_TICKET } from './ticket.service';
 
 const MEMBER_ACCESS = [
@@ -93,20 +95,43 @@ export async function createTicketChannel(
   });
 }
 
-/** Montre ou cache le salon aux membres invités (le staff y accède par son rôle). */
+/** Raison pour laquelle le bot ne peut pas ouvrir de ticket, ou `null`. */
+export function ticketProblem({ members: { me } }: Guild): string | null {
+  // Sur le serveur : Discord refuse sinon de les régler dans le nouveau salon.
+  const missing = me?.permissions.missing([
+    ...MEMBER_ACCESS,
+    PermissionFlagsBits.EmbedLinks,
+    PermissionFlagsBits.ManageChannels,
+    PermissionFlagsBits.ManageRoles,
+  ]);
+  return missing?.length ? missingPermissions(missing, 'serveur') : null;
+}
+
+/** L'équipe serait-elle prévenue d'un nouveau ticket ? Sinon Discord affiche la mention sans notifier. */
+export function canNotify({ guild, mentionable }: Role): boolean {
+  const { me } = guild.members;
+  return mentionable || !me || me.permissions.has(PermissionFlagsBits.MentionEveryone);
+}
+
+/**
+ * Montre ou cache le salon aux membres invités (le staff y accède par son rôle). Leur accès est
+ * retiré, pas interdit : une interdiction passerait avant le rôle d'un membre de l'équipe.
+ */
 export async function setParticipantsAccess(channel: TextChannel, visible: boolean): Promise<void> {
   const participants = [...channel.permissionOverwrites.cache.values()].filter(
-    ({ id, type, allow }) =>
+    ({ id, type, allow, deny }) =>
       type === OverwriteType.Member &&
       id !== channel.client.user.id &&
-      // Ne pas donner accès à un membre à qui l'équipe a interdit ce salon.
-      (!visible || allow.has(PermissionFlagsBits.SendMessages)),
+      // Ne pas donner accès à un membre à qui l'équipe a interdit ce salon, ni lever l'interdiction.
+      (visible
+        ? allow.has(PermissionFlagsBits.SendMessages)
+        : !deny.has(PermissionFlagsBits.ViewChannel)),
   );
   for (const { id } of participants) {
     // Sans `type`, discord.js cherche l'ID dans son cache et échoue si le membre n'y est pas.
     await channel.permissionOverwrites.edit(
       id,
-      { ViewChannel: visible },
+      { ViewChannel: visible ? true : null },
       { type: OverwriteType.Member },
     );
   }

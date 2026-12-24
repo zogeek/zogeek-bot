@@ -16,6 +16,7 @@ import type { Command } from '../../../core/module';
 import { assertCanSend } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
 import { channelSetting, roleSetting, settingsMessage } from '../../../lib/settings';
+import { canNotify, ticketProblem } from '../ticket.channel';
 
 export const tickets: Command = {
   data: new SlashCommandBuilder()
@@ -96,15 +97,23 @@ export const tickets: Command = {
       });
     }
     const { config } = await getGuildSettings(guildId);
+    const problem = ticketProblem(guild);
+    const team = config.ticketRole ? guild.roles.cache.get(config.ticketRole) : undefined;
+    const silent =
+      team && !canNotify(team)
+        ? "\n⚠️ L'équipe ne sera pas notifiée des nouveaux tickets. Dans Paramètres du serveur > Rôles, permets à tout le monde de mentionner ce rôle."
+        : '';
     await interaction.reply({
       ...settingsMessage(
         '🎫 Réglages des tickets',
         [
+          ...(problem ? [{ name: '⚠️ Tickets bloqués', value: problem }] : []),
           {
             name: '👥 Équipe',
-            value: roleSetting(guild, config.ticketRole, 'Les membres qui gèrent les salons', {
-              given: false,
-            }),
+            value:
+              roleSetting(guild, config.ticketRole, 'Les membres qui gèrent les salons', {
+                given: false,
+              }) + silent,
           },
           {
             name: '📁 Catégorie des nouveaux tickets',

@@ -1,6 +1,7 @@
 import {
   OverwriteType,
   PermissionFlagsBits,
+  PermissionsBitField,
   type ChatInputCommandInteraction,
   type GuildMember,
 } from 'discord.js';
@@ -151,6 +152,26 @@ describe('tickets', () => {
     expect(put).toHaveBeenCalledOnce();
     expect(put.mock.calls[0]?.[0]).toContain(ownerId);
     expect(put.mock.calls[0]?.[1]).toMatchObject({ body: { type: OverwriteType.Member } });
+  });
+
+  // Une interdiction personnelle passe avant le rôle : elle cacherait aussi le ticket à l'équipe.
+  it("retire l'accès des participants sans l'interdire, pour que l'équipe garde le sien", async () => {
+    const { channel, ownerId, put } = realGuild();
+    const blocked = snowflake();
+    (channel.permissionOverwrites as unknown as { _add(data: unknown): unknown })._add({
+      id: blocked,
+      type: OverwriteType.Member,
+      allow: '0',
+      deny: String(PermissionFlagsBits.ViewChannel),
+    });
+    await setParticipantsAccess(channel, false);
+    // L'interdiction posée à la main reste.
+    expect(put).toHaveBeenCalledOnce();
+    expect(put.mock.calls[0]?.[0]).toContain(ownerId);
+    const { body } = put.mock.calls[0]?.[1] as { body: Record<'allow' | 'deny', unknown> };
+    for (const bits of [body.allow, body.deny]) {
+      expect(new PermissionsBitField(bits as bigint).has('ViewChannel')).toBe(false);
+    }
   });
 
   it("rouvre le ticket à ses participants, pas à un membre à qui l'accès a été interdit", async () => {
