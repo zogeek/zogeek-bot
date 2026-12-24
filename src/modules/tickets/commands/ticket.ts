@@ -8,18 +8,21 @@ import {
 import { UserError } from '../../../core/errors';
 import { getGuildSettings } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
-import { closeCurrentTicket } from '../components';
+import { requireMember } from '../../../lib/members';
+import { STAFF_ONLY, closeCurrentTicket } from '../components';
 import { assertTextChannel, isStaff } from '../ticket.channel';
 import { getTicket } from '../ticket.service';
 
 const userOption = (option: SlashCommandUserOption) =>
-  option.setName('user').setDescription('Le membre concerné').setRequired(true);
+  option.setName('user').setDescription('Le membre à ajouter ou à retirer').setRequired(true);
 
 export const ticket: Command = {
   data: new SlashCommandBuilder()
     .setName('ticket')
-    .setDescription('Gère le ticket de ce salon')
-    .addSubcommand((sub) => sub.setName('close').setDescription('Ferme ce ticket'))
+    .setDescription('Ferme le ticket de ce salon, ou gère qui y a accès')
+    .addSubcommand((sub) =>
+      sub.setName('close').setDescription("Ferme ce ticket : seule l'équipe le voit encore"),
+    )
     .addSubcommand((sub) =>
       sub.setName('add').setDescription('Ajoute un membre au ticket').addUserOption(userOption),
     )
@@ -39,12 +42,14 @@ export const ticket: Command = {
     assertTextChannel(channel);
     const current = await getTicket(guildId, channel.id);
     const { config } = await getGuildSettings(guildId);
-    if (!isStaff(interaction.member, config)) throw new UserError("Réservé à l'équipe.");
-    if (current.closedAt) throw new UserError('Ce ticket est fermé.');
-    const target = options.getMember('user');
-    if (!target) throw new UserError("Cet utilisateur n'est pas sur ce serveur.");
+    if (!isStaff(interaction.member, config)) throw new UserError(STAFF_ONLY);
+    if (current.closedAt)
+      throw new UserError("Ce ticket est fermé. Rouvre-le d'abord avec le bouton **Rouvrir**.");
+    const target = requireMember(options.getMember('user'));
     if (target.id === interaction.client.user.id || target.id === current.ownerId) {
-      throw new UserError('Cet accès ne peut pas être modifié.');
+      throw new UserError(
+        "L'auteur du ticket et moi devons garder notre accès. Choisis un autre membre.",
+      );
     }
 
     if (subcommand === 'add') {

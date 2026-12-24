@@ -5,6 +5,7 @@ import { SlashCommandBuilder } from 'discord.js';
 import type { Command } from '../../../core/module';
 import { formatCoins } from '../../../lib/format';
 import { MAX_BET, settleBet } from '../game.service';
+import { walletLine } from '../wallet';
 
 const SYMBOLS = ['🍒', '🍋', '🍇', '🔔', '⭐', '💎'] as const;
 
@@ -23,7 +24,7 @@ export const slots: Command = {
     .addIntegerOption((option) =>
       option
         .setName('bet')
-        .setDescription('Coins à parier')
+        .setDescription('Nombre de coins à parier')
         .setRequired(true)
         .setMinValue(1)
         .setMaxValue(MAX_BET),
@@ -33,16 +34,11 @@ export const slots: Command = {
     const bet = interaction.options.getInteger('bet', true);
     const reels = [0, 0, 0].map(() => SYMBOLS[randomInt(SYMBOLS.length)] ?? SYMBOLS[0]);
     const payout = slotsPayout(reels, bet);
-    const { coins } = await settleBet(
-      interaction.user.id,
-      interaction.guildId,
-      bet,
-      payout,
-      'slots',
-    );
-    const result = payout > 0 ? `Tu récupères **${formatCoins(payout)}** !` : 'Perdu...';
-    await interaction.reply(
-      `🎰 ${reels.join(' ')}\n${result} Portefeuille : ${formatCoins(coins)}`,
-    );
+    const user = await settleBet(interaction.user.id, interaction.guildId, bet, payout, 'slots');
+    const result =
+      payout > 0
+        ? `Gagné ! Pour ta mise de ${formatCoins(bet)}, tu récupères **${formatCoins(payout)}**.`
+        : `Perdu : ta mise de **${formatCoins(bet)}** est partie.`;
+    await interaction.reply(`🎰 ${reels.join(' ')}\n${result}\n${walletLine(user)}`);
   },
 };

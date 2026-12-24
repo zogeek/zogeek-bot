@@ -370,7 +370,7 @@ describe('salons vocaux : parcours', () => {
   it('ne crée rien quand une permission manque au bot', async () => {
     const { hubId, hub, guild, addMember } = await fakeServer();
     guild.members.me.permissions = new PermissionsBitField([ViewChannel, Connect]);
-    await expect(addMember().move(hubId)).rejects.toThrow('MoveMembers');
+    await expect(addMember().move(hubId)).rejects.toThrow('Déplacer des membres');
 
     // Sinon un rôle muet pourrait parler dans le nouveau salon.
     guild.members.me.permissions = new PermissionsBitField(
@@ -379,7 +379,7 @@ describe('salons vocaux : parcours', () => {
     const deny = new PermissionsBitField(Speak);
     const muted = { id: 'muet', type: OverwriteType.Role, allow: new PermissionsBitField(), deny };
     hub.permissionOverwrites.cache.set('muet', muted);
-    await expect(addMember().move(hubId)).rejects.toThrow('Speak');
+    await expect(addMember().move(hubId)).rejects.toThrow('Parler');
     expect(guild.channels.create).not.toHaveBeenCalled();
   });
 
@@ -519,7 +519,7 @@ describe('/voicehub', () => {
     const server = await fakeServer();
     const { guildId, guild, addChannel, addMember, channels, hubId } = server;
     const run = async (subcommand: string, channel?: unknown, name: string | null = null) => {
-      const reply = vi.fn((_options: { content: string }) => Promise.resolve());
+      const reply = vi.fn((_options: unknown) => Promise.resolve());
       await voicehub.execute({
         guildId,
         options: {
@@ -529,7 +529,7 @@ describe('/voicehub', () => {
         },
         reply,
       } as unknown as ChatInputCommandInteraction<'cached'>);
-      return reply.mock.calls[0]?.[0].content;
+      return JSON.stringify(reply.mock.calls[0]?.[0]);
     };
     const owner = addMember();
     await owner.move(hubId);
@@ -545,7 +545,7 @@ describe('/voicehub', () => {
       .mockReturnValueOnce(new PermissionsBitField(PermissionsBitField.All))
       .mockReturnValueOnce(new PermissionsBitField(ViewChannel));
     // Sans nom, le précédent est gardé.
-    expect(await run('set', hub)).toMatch(/Vocal de[^]*ne peut pas parler/);
+    expect(await run('set', hub)).toMatch(/ne peut pas parler.*Vocal de/);
 
     guild.members.me.permissions = new PermissionsBitField();
     await expect(run('set', hub)).rejects.toThrow('Il me manque');

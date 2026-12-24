@@ -1,10 +1,10 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 
-import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { SanctionType } from '../../../generated/prisma/client';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
 import { formatDuration } from '../../../lib/format';
+import { requireMember } from '../../../lib/members';
 import { assertCanSanction, auditReason, reasonLine, reasonOption } from '../checks';
 import { sanctionWithNotice } from '../notice';
 import { applySanction } from '../sanction.service';
@@ -31,9 +31,8 @@ export const timeout: Command = {
   botPermissions: [PermissionFlagsBits.ModerateMembers],
 
   async execute(interaction) {
-    const member = interaction.options.getMember('user');
+    const member = requireMember(interaction.options.getMember('user'));
     const reason = interaction.options.getString('reason');
-    if (!member) throw new UserError("Cet utilisateur n'est pas sur ce serveur.");
     assertCanSanction(interaction, member.id, member, 'moderatable');
     const duration = readDuration(
       interaction.options.getString('duration', true),

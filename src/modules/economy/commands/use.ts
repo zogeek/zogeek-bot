@@ -10,11 +10,11 @@ import { useItem } from '../shop.service';
 export const use: Command = {
   data: new SlashCommandBuilder()
     .setName('use')
-    .setDescription('Utilise un objet de ton inventaire')
+    .setDescription('Utilise un objet de ton inventaire pour recevoir son rôle')
     .addStringOption((option) =>
       option
         .setName('item')
-        .setDescription("L'objet à utiliser")
+        .setDescription("L'objet à utiliser, à choisir dans la liste")
         .setRequired(true)
         .setAutocomplete(true),
     ),
@@ -26,9 +26,13 @@ export const use: Command = {
     await interaction.deferReply();
     const item = await useItem(member.id, guild.id, itemId, async (roleId) => {
       const role = guild.roles.cache.get(roleId);
-      if (!role) throw new UserError("Le rôle de cet objet n'existe plus.");
+      if (!role)
+        throw new UserError(
+          "Le rôle de cet objet n'existe plus. Ton objet est gardé : préviens l'équipe du serveur.",
+        );
       assertDistributable(role);
-      if (member.roles.cache.has(roleId)) throw new UserError('Tu as déjà ce rôle.');
+      if (member.roles.cache.has(roleId))
+        throw new UserError('Tu as déjà le rôle de cet objet. Il reste dans ton inventaire.');
       await member.roles.add(role, 'Objet utilisé');
     });
     await interaction.editReply({

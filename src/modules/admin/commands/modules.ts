@@ -14,21 +14,29 @@ import { Colors } from '../../../lib/colors';
 const moduleOption = (option: SlashCommandStringOption) =>
   option
     .setName('module')
-    .setDescription('Le module concerné')
+    .setDescription('Le module, à choisir dans la liste')
     .setRequired(true)
     .setAutocomplete(true);
 
 export const modulesCommand: Command = {
   data: new SlashCommandBuilder()
     .setName('modules')
-    .setDescription('Active ou désactive les modules du bot sur ce serveur')
+    .setDescription('Active ou désactive des parties entières du bot sur ce serveur')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .addSubcommand((sub) => sub.setName('list').setDescription("Affiche l'état des modules"))
     .addSubcommand((sub) =>
-      sub.setName('enable').setDescription('Active un module').addStringOption(moduleOption),
+      sub.setName('list').setDescription('Affiche les modules actifs et désactivés'),
     )
     .addSubcommand((sub) =>
-      sub.setName('disable').setDescription('Désactive un module').addStringOption(moduleOption),
+      sub
+        .setName('enable')
+        .setDescription('Active un module et ses commandes')
+        .addStringOption(moduleOption),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('disable')
+        .setDescription('Désactive un module : ses commandes ne répondent plus')
+        .addStringOption(moduleOption),
     ),
 
   async execute(interaction) {
@@ -52,12 +60,17 @@ export const modulesCommand: Command = {
 
     const module = modules.get(interaction.options.getString('module', true));
     if (!module) throw new UserError('Ce module est inconnu. Choisis-en un dans la liste.');
-    if (module.core) throw new UserError(`Le module **${module.label}** est toujours actif.`);
+    if (module.core)
+      throw new UserError(
+        `Le module **${module.label}** est toujours actif : le bot en a besoin. Choisis-en un autre.`,
+      );
 
     const enabled = subcommand === 'enable';
     await setModuleEnabled(interaction.guildId, module.name, enabled);
     await interaction.reply({
-      content: `✅ Module **${module.label}** ${enabled ? 'activé' : 'désactivé'}.`,
+      content: enabled
+        ? `✅ Module **${module.label}** activé. Découvre ses commandes avec \`/help\`.`
+        : `✅ Module **${module.label}** désactivé. Ses réglages sont gardés : \`/modules enable\` le remet en route.`,
       flags: MessageFlags.Ephemeral,
     });
   },

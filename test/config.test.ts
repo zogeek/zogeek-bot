@@ -1,4 +1,4 @@
-import type { ChatInputCommandInteraction } from 'discord.js';
+import { PermissionsBitField, type ChatInputCommandInteraction } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
@@ -50,7 +50,8 @@ describe('/config announcements', () => {
             id: channel.id,
             guild: { members: { me: {} } },
             isThread: () => false,
-            permissionsFor: () => ({ has: () => channel.canSend }),
+            permissionsFor: () =>
+              new PermissionsBitField(channel.canSend ? PermissionsBitField.All : 0n),
           },
       },
       reply,

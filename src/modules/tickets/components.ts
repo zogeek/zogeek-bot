@@ -26,9 +26,12 @@ import { archiveTicket } from './transcript';
 
 type TicketInteraction = ButtonInteraction<'cached'> | ChatInputCommandInteraction<'cached'>;
 
+export const STAFF_ONLY =
+  "C'est réservé à l'équipe. Écris ta demande dans le ticket, quelqu'un va te répondre.";
+
 async function assertStaff(interaction: TicketInteraction): Promise<void> {
   const { config } = await getGuildSettings(interaction.guildId);
-  if (!isStaff(interaction.member, config)) throw new UserError("Réservé à l'équipe.");
+  if (!isStaff(interaction.member, config)) throw new UserError(STAFF_ONLY);
 }
 
 /** Utilisé par le bouton et par `/ticket close`. */
@@ -41,7 +44,7 @@ export async function closeCurrentTicket(interaction: TicketInteraction): Promis
   await interaction.deferReply();
   await closeTicket(ticket, user.id, () => setParticipantsAccess(channel, false));
   await interaction.editReply({
-    content: `🔒 Ticket fermé par ${user}. Seule l'équipe voit encore ce salon.`,
+    content: `🔒 Ticket fermé par ${user}. Seule l'équipe voit encore ce salon : elle peut le rouvrir ou le supprimer.`,
     components: [closedButtons()],
   });
 }
@@ -58,6 +61,7 @@ export const ticketComponents: Component[] = [
         .setCustomId('subject')
         .setLabel('Sujet de ta demande')
         .setStyle(TextInputStyle.Short)
+        .setPlaceholder('Exemple : je ne vois plus un salon')
         .setMaxLength(200)
         .setRequired(true);
       await interaction.showModal(
@@ -96,7 +100,9 @@ export const ticketComponents: Component[] = [
           },
         });
       }
-      await interaction.editReply(`✅ Ton ticket est ouvert : <#${ticket.channelId}>`);
+      await interaction.editReply(
+        `✅ Ton ticket est ouvert : <#${ticket.channelId}>. Explique ta demande là-bas.`,
+      );
     },
   },
   { kind: 'button', id: 'close', execute: closeCurrentTicket },
@@ -120,7 +126,9 @@ export const ticketComponents: Component[] = [
       const ticket = await getTicket(interaction.guildId, channel.id);
       await interaction.deferReply();
       await reopenTicket(ticket, () => setParticipantsAccess(channel, true));
-      await interaction.editReply(`🔓 Ticket rouvert par ${interaction.user}.`);
+      await interaction.editReply(
+        `🔓 Ticket rouvert par ${interaction.user}. Son auteur voit de nouveau ce salon.`,
+      );
     },
   },
   {
@@ -130,12 +138,16 @@ export const ticketComponents: Component[] = [
       const { channel } = interaction;
       assertTextChannel(channel);
       // Avant tout `await`, sinon deux clics rapprochés passeraient tous les deux.
-      if (deleting.has(channel.id)) throw new UserError('La suppression est déjà en cours.');
+      if (deleting.has(channel.id))
+        throw new UserError(
+          'La suppression est déjà en cours. Le salon va disparaître dans un instant.',
+        );
       deleting.add(channel.id);
       try {
         await assertStaff(interaction);
         const ticket = await getTicket(interaction.guildId, channel.id);
-        if (!ticket.closedAt) throw new UserError("Ferme d'abord le ticket.");
+        if (!ticket.closedAt)
+          throw new UserError("Ce ticket est ouvert. Ferme-le d'abord avec `/ticket close`.");
         await interaction.deferUpdate();
         await archiveTicket(channel, ticket);
         await channel.delete(`Ticket supprimé par ${interaction.user.tag}`);

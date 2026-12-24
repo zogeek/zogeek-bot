@@ -64,15 +64,20 @@ export async function rob(
   success: boolean,
   share: number,
 ): Promise<number> {
-  if (thiefId === victimId) throw new UserError('Tu ne peux pas te voler toi-même !');
+  if (thiefId === victimId)
+    throw new UserError('Tu ne peux pas te voler toi-même. Choisis un autre membre.');
 
   return prisma.$transaction(async (tx) => {
     const [thief, victim] = await lockUsers(tx, guildId, [thiefId, victimId]);
     if (thief.coins < MIN_ROB_COINS) {
-      throw new UserError(`Il te faut au moins ${formatCoins(MIN_ROB_COINS)} pour tenter un vol.`);
+      throw new UserError(
+        `Il te faut au moins **${formatCoins(MIN_ROB_COINS)}** dans ton portefeuille pour tenter un vol. Gagnes-en avec \`/work\`.`,
+      );
     }
     if (victim.coins < MIN_ROB_COINS) {
-      throw new UserError("Ce membre n'a presque rien sur lui, ça n'en vaut pas la peine.");
+      throw new UserError(
+        "Ce membre n'a presque rien sur lui, ça n'en vaut pas la peine. Choisis-en un autre.",
+      );
     }
     assertReady(await acquireCooldown(tx, thiefId, guildId, CooldownType.ROB, 4 * HOUR_MS));
 
@@ -95,6 +100,6 @@ export async function rob(
 function assertReady(availableAt: Date | null): void {
   if (availableAt) {
     const wait = formatDuration(availableAt.getTime() - Date.now());
-    throw new UserError(`Fais-toi oublier encore **${wait}**.`, '⏰');
+    throw new UserError(`Fais-toi oublier, puis réessaie dans **${wait}**.`, '⏰');
   }
 }

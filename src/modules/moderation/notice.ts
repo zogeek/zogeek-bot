@@ -11,6 +11,14 @@ const TITLES: Partial<Record<SanctionType, string>> = {
   [SanctionType.BAN]: '🔨 Tu as été banni',
 };
 
+/** Le membre doit savoir ce qui se passe ensuite, même s'il n'a plus accès au serveur. */
+const NEXT: Partial<Record<SanctionType, string>> = {
+  [SanctionType.WARN]: 'Relis les règles du serveur pour éviter une sanction plus lourde.',
+  [SanctionType.TIMEOUT]: 'Tu pourras de nouveau écrire et parler à la fin.',
+  [SanctionType.KICK]: 'Tu peux revenir avec une nouvelle invitation.',
+};
+const HEAVY = new Set<SanctionType>([SanctionType.KICK, SanctionType.BAN]);
+
 interface Notice {
   type: SanctionType;
   reason: string | null;
@@ -42,11 +50,16 @@ async function sendNotice(member: GuildMember, { type, reason, expiresAt }: Noti
   const lines = [`**Serveur :** ${member.guild.name}`];
   if (reason) lines.push(`**Raison :** ${reason}`);
   if (expiresAt) lines.push(`**Fin :** ${time(expiresAt, TimestampStyles.ShortDateTime)}`);
+  const next =
+    type === SanctionType.BAN && expiresAt
+      ? 'Tu pourras revenir à la fin, avec une nouvelle invitation.'
+      : NEXT[type];
+  if (next) lines.push('', next);
   try {
     return await member.send({
       embeds: [
         new EmbedBuilder()
-          .setColor(Colors.warning)
+          .setColor(HEAVY.has(type) ? Colors.danger : Colors.warning)
           .setTitle(TITLES[type] ?? '🛡️ Sanction')
           .setDescription(lines.join('\n')),
       ],

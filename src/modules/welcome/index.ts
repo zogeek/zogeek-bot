@@ -8,7 +8,7 @@ export const welcomeModule: BotModule = {
   name: 'welcome',
   label: 'Accueil',
   emoji: '👋',
-  description: 'Bienvenue, départs et rôle automatique',
+  description: 'Accueille les nouveaux membres et leur donne un rôle',
   // GuildMembers : arrivées et départs.
   intents: [GatewayIntentBits.GuildMembers],
   // Sinon discord.js tait le départ d'un membre absent du cache (après un redémarrage).

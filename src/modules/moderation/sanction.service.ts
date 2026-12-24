@@ -41,11 +41,17 @@ export async function getSanctions(
   guildId: string,
   userId: string,
   limit = 10,
+  skip = 0,
 ): Promise<{ total: number; sanctions: Sanction[] }> {
   const where = { guildId, userId };
   const [total, sanctions] = await Promise.all([
     prisma.sanction.count({ where }),
-    prisma.sanction.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit }),
+    prisma.sanction.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip,
+      take: limit,
+    }),
   ]);
   return { total, sanctions };
 }

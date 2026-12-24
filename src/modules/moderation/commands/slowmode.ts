@@ -7,12 +7,12 @@ import { formatDuration } from '../../../lib/format';
 export const slowmode: Command = {
   data: new SlashCommandBuilder()
     .setName('slowmode')
-    .setDescription('Règle le mode lent de ce salon')
+    .setDescription('Impose un délai entre deux messages du même membre dans ce salon')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
     .addIntegerOption((option) =>
       option
         .setName('seconds')
-        .setDescription('Délai entre deux messages, 0 pour désactiver')
+        .setDescription('Délai en secondes (0 pour désactiver, 21600 au maximum)')
         .setRequired(true)
         .setMinValue(0)
         .setMaxValue(21_600),
@@ -21,13 +21,13 @@ export const slowmode: Command = {
 
   async execute(interaction) {
     const seconds = interaction.options.getInteger('seconds', true);
-    if (!interaction.channel) throw new UserError('Lance cette commande dans un salon.');
+    if (!interaction.channel) throw new UserError('Lance cette commande dans un salon de texte.');
     await interaction.deferReply();
     await interaction.channel.setRateLimitPerUser(seconds, `Par ${interaction.user.tag}`);
     await interaction.editReply(
       seconds === 0
-        ? '🐇 Mode lent désactivé.'
-        : `🐌 Mode lent : un message toutes les **${formatDuration(seconds * 1000)}**.`,
+        ? '🐇 Mode lent désactivé : plus de délai entre deux messages.'
+        : `🐌 Mode lent activé : attends **${formatDuration(seconds * 1000)}** entre deux messages.`,
     );
   },
 };

@@ -1,23 +1,25 @@
 import { EmbedBuilder, SlashCommandBuilder, TimestampStyles, time } from 'discord.js';
 
-import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
+import { plural } from '../../../lib/format';
+import { requireMember } from '../../../lib/members';
 
 const MAX_ROLES = 10;
 
 export const userinfo: Command = {
   data: new SlashCommandBuilder()
     .setName('userinfo')
-    .setDescription("Affiche les informations d'un utilisateur")
+    .setDescription("Affiche ton profil sur ce serveur, ou celui d'un autre membre")
     .addUserOption((option) =>
-      option.setName('user').setDescription("L'utilisateur dont voir les informations"),
+      option.setName('user').setDescription('Le membre à regarder (toi par défaut)'),
     ),
 
   async execute(interaction) {
     const target = interaction.options.getUser('user');
-    const member = target ? interaction.options.getMember('user') : interaction.member;
-    if (!member) throw new UserError("Cet utilisateur n'est pas sur ce serveur.");
+    const member = requireMember(
+      target ? interaction.options.getMember('user') : interaction.member,
+    );
     const { user } = member;
 
     const roles = [...member.roles.cache.values()]
@@ -38,11 +40,11 @@ export const userinfo: Command = {
       .setThumbnail(member.displayAvatarURL({ size: 512 }))
       .addFields(
         {
-          name: '👤 Utilisateur',
+          name: '👤 Compte',
           value: [
             `**Mention :** ${user}`,
             `**ID :** \`${user.id}\``,
-            `**Badges :** ${badges.join(' ') || 'Aucun'}`,
+            `**Badges :** ${badges.join(' · ') || 'Aucun'}`,
           ].join('\n'),
         },
         {
@@ -53,13 +55,12 @@ export const userinfo: Command = {
           ].join('\n'),
         },
         {
-          name: `🎭 Rôles [${roles.length}]`,
+          name: `🎭 Rôles (${roles.length})`,
           value:
-            roles.slice(0, MAX_ROLES).join(', ') + (hidden > 0 ? ` et ${hidden} autres...` : '') ||
-            'Aucun rôle',
+            roles.slice(0, MAX_ROLES).join(', ') +
+              (hidden > 0 ? ` et ${plural(hidden, 'autre')}` : '') || 'Aucun rôle',
         },
-      )
-      .setTimestamp();
+      );
 
     await interaction.reply({ embeds: [embed] });
   },

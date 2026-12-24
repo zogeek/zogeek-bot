@@ -11,7 +11,7 @@ export const voiceModule: BotModule = {
   name: VOICE_MODULE,
   label: 'Salons vocaux',
   emoji: '🔊',
-  description: 'Salons vocaux temporaires, créés en rejoignant un salon',
+  description: 'Crée ton salon vocal en rejoignant un salon, puis règle-le',
   intents: [GatewayIntentBits.GuildVoiceStates],
   commands: [voice, voicehub],
   events: [

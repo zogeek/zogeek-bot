@@ -10,7 +10,9 @@ export async function updateXpSettings(
   const xpMin = changes.min ?? config.xpMin;
   const xpMax = changes.max ?? config.xpMax;
   if (xpMin > xpMax) {
-    throw new UserError(`Le minimum (${xpMin} XP) ne peut pas dépasser le maximum (${xpMax} XP).`);
+    throw new UserError(
+      `Le minimum (${xpMin} XP) ne peut pas dépasser le maximum (${xpMax} XP). Règle \`min\` et \`max\` ensemble.`,
+    );
   }
   // Toujours écrire les deux bornes ensemble : elles restent cohérentes entre elles.
   await updateGuildConfig(guildId, {
@@ -29,7 +31,7 @@ export async function updateEconomySettings(
   const workMaxAmount = changes.workMax ?? config.workMaxAmount;
   if (workMinAmount > workMaxAmount) {
     throw new UserError(
-      `Le minimum de /work (${workMinAmount}) ne peut pas dépasser le maximum (${workMaxAmount}).`,
+      `Le minimum de /work (${workMinAmount}) ne peut pas dépasser le maximum (${workMaxAmount}). Règle \`work-min\` et \`work-max\` ensemble.`,
     );
   }
   await updateGuildConfig(guildId, {

@@ -4,6 +4,7 @@ import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { SanctionType } from '../../../generated/prisma/client';
 import { Colors } from '../../../lib/colors';
+import { requireMember } from '../../../lib/members';
 import { sendLog } from '../../logs/log.service';
 import { assertCanSanction, reasonLine, reasonOption } from '../checks';
 import { sanctionWithNotice } from '../notice';
@@ -12,7 +13,7 @@ import { applySanction } from '../sanction.service';
 export const warn: Command = {
   data: new SlashCommandBuilder()
     .setName('warn')
-    .setDescription('Avertit un membre')
+    .setDescription("Avertit un membre et garde l'avertissement dans son historique")
     .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
     .addUserOption((option) =>
       option.setName('user').setDescription('Le membre à avertir').setRequired(true),
@@ -20,10 +21,10 @@ export const warn: Command = {
     .addStringOption((option) => reasonOption(option).setRequired(true)),
 
   async execute(interaction) {
-    const member = interaction.options.getMember('user');
+    const member = requireMember(interaction.options.getMember('user'));
     const reason = interaction.options.getString('reason', true);
-    if (!member) throw new UserError("Cet utilisateur n'est pas sur ce serveur.");
-    if (member.user.bot) throw new UserError('Tu ne peux pas avertir un bot !');
+    if (member.user.bot)
+      throw new UserError('Un bot ne lira pas ton avertissement. Choisis un membre.');
     assertCanSanction(interaction, member.id, member);
 
     await interaction.deferReply();

@@ -2,6 +2,7 @@ import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
+import { plural } from '../../../lib/format';
 
 export const clear: Command = {
   data: new SlashCommandBuilder()
@@ -19,7 +20,7 @@ export const clear: Command = {
     .addUserOption((option) =>
       option
         .setName('user')
-        .setDescription('Seulement les messages de cet utilisateur, parmi les 100 derniers'),
+        .setDescription('Seulement les messages de ce membre, parmi les 100 derniers du salon'),
     ),
   botPermissions: [
     PermissionFlagsBits.ViewChannel,
@@ -29,7 +30,7 @@ export const clear: Command = {
 
   async execute(interaction) {
     const { channel, options } = interaction;
-    if (!channel) throw new UserError('Lance cette commande dans un salon.');
+    if (!channel) throw new UserError('Lance cette commande dans un salon de texte.');
     const count = options.getInteger('count', true);
     const user = options.getUser('user');
 
@@ -41,7 +42,9 @@ export const clear: Command = {
     // `true` : ignorer les messages de plus de 14 jours, que Discord refuse.
     const deleted = await channel.bulkDelete(targets, true);
     await interaction.editReply(
-      `🧹 ${deleted.size} message(s) supprimé(s). Les messages épinglés sont gardés.`,
+      deleted.size > 0
+        ? `🧹 ${plural(deleted.size, 'message supprimé', 'messages supprimés')}. Les messages épinglés sont gardés.`
+        : '🧹 Rien à supprimer. Je garde les messages épinglés, et Discord refuse ceux de plus de 14 jours.',
     );
   },
 };

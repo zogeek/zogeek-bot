@@ -59,14 +59,21 @@ export async function rerollGiveaway(
   giveaway: Giveaway,
   isEligible: IsEligible,
 ): Promise<string[]> {
-  if (!giveaway.drawnAt) throw new UserError("Ce giveaway n'est pas terminé.");
+  if (!giveaway.drawnAt)
+    throw new UserError("Ce giveaway n'est pas terminé. Termine-le d'abord avec `/giveaway end`.");
   const winnerIds = await pickWinners(giveaway, giveaway.winnerCount, isEligible);
-  if (winnerIds.length === 0) throw new UserError("Il n'y a plus d'autre participant à tirer.");
+  if (winnerIds.length === 0)
+    throw new UserError(
+      "Il n'y a plus d'autre participant à tirer. Les gagnants actuels sont gardés.",
+    );
   const { count } = await prisma.giveaway.updateMany({
     where: { id: giveaway.id, winnerIds: { equals: giveaway.winnerIds } },
     data: { winnerIds },
   });
-  if (count === 0) throw new UserError('Un autre tirage vient d’avoir lieu.');
+  if (count === 0)
+    throw new UserError(
+      "Un autre tirage vient d'avoir lieu. Regarde le résultat dans le salon du giveaway.",
+    );
   return winnerIds;
 }
 

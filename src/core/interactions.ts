@@ -9,6 +9,7 @@ import {
 } from 'discord.js';
 
 import { formatDuration } from '../lib/format';
+import { missingPermissions } from '../lib/permissions';
 import { parseCustomId } from './custom-id';
 import { UserError } from './errors';
 import { isModuleEnabled } from './guild-settings';
@@ -51,7 +52,7 @@ async function dispatch(
   interaction: RepliableInteraction,
 ): Promise<void> {
   if (!interaction.inCachedGuild()) {
-    throw new UserError('Le bot ne fonctionne que sur un serveur.');
+    throw new UserError('Je ne réponds que sur un serveur. Relance la commande depuis un salon.');
   }
 
   if (interaction.isChatInputCommand()) {
@@ -73,7 +74,11 @@ async function dispatch(
   if (!registry.modules.has(module)) return;
 
   const component = registry.getComponent(module, kind, id);
-  if (!component) throw new UserError("Cette action n'est plus disponible.");
+  if (!component) {
+    throw new UserError(
+      "Ce bouton ne marche plus. Relance la commande, ou demande à l'équipe de renvoyer le message.",
+    );
+  }
   assertNotSpamming(componentLimiter.hit(`${interaction.guildId}:${interaction.user.id}`));
   await assertEnabled(interaction.guildId, component.module);
 
@@ -93,7 +98,9 @@ async function runCommand(
   interaction: ChatInputCommandInteraction<'cached'>,
 ): Promise<void> {
   const entry = registry.commands.get(interaction.commandName);
-  if (!entry) throw new UserError("Cette commande n'existe plus.");
+  if (!entry) {
+    throw new UserError("Cette commande n'existe plus. Regarde `/help` pour voir les autres.");
+  }
   const { module, item: command } = entry;
 
   const waitMs = rateLimiter.hit(
@@ -105,9 +112,7 @@ async function runCommand(
   await assertEnabled(interaction.guildId, module);
 
   const missing = interaction.appPermissions.missing(command.botPermissions ?? []);
-  if (missing.length > 0) {
-    throw new UserError(`Il me manque des permissions dans ce salon : ${missing.join(', ')}.`);
-  }
+  if (missing.length > 0) throw new UserError(missingPermissions(missing));
 
   await command.execute(interaction);
   logger.debug(
@@ -133,12 +138,15 @@ async function handleAutocomplete(
 }
 
 function assertNotSpamming(waitMs: number): void {
-  if (waitMs > 0) throw new UserError(`Doucement ! Réessaie dans ${formatDuration(waitMs)}.`, '⏰');
+  if (waitMs > 0)
+    throw new UserError(`Doucement ! Réessaie dans **${formatDuration(waitMs)}**.`, '⏰');
 }
 
 async function assertEnabled(guildId: string, module: BotModule): Promise<void> {
   if (!(await isModuleEnabled(guildId, module))) {
-    throw new UserError(`Le module **${module.label}** est désactivé sur ce serveur.`);
+    throw new UserError(
+      `Le module **${module.label}** est désactivé sur ce serveur. Un administrateur peut l'activer avec \`/modules enable\`.`,
+    );
   }
 }
 
@@ -163,7 +171,9 @@ async function replyWithError(interaction: RepliableInteraction, error: unknown)
       },
       'Erreur pendant une interaction',
     );
-    content = `❌ Une erreur est survenue. Référence : \`${reference}\``;
+    content =
+      "❌ Une erreur est survenue de mon côté. Réessaie dans un instant. Si elle revient, donne cette référence à l'équipe du serveur.\n" +
+      `Référence : \`${reference}\``;
   }
 
   const message = { content, allowedMentions: { parse: [] } };

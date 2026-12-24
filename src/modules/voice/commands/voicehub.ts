@@ -10,6 +10,7 @@ import {
 import { UserError } from '../../../core/errors';
 import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
+import { settingsMessage } from '../../../lib/settings';
 import { DEFAULT_NAME, isMuted } from '../voice.channel';
 import { hubProblem } from '../voice.permissions';
 import { isTempVoice } from '../voice.service';
@@ -17,7 +18,7 @@ import { isTempVoice } from '../voice.service';
 export const voicehub: Command = {
   data: new SlashCommandBuilder()
     .setName('voicehub')
-    .setDescription('Règle les salons vocaux temporaires')
+    .setDescription('Installe les salons vocaux temporaires, un par membre')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((sub) =>
       sub
@@ -53,7 +54,9 @@ export const voicehub: Command = {
       const problem = hubProblem(hub);
       if (problem) throw new UserError(problem);
       if (await isTempVoice(hub.id)) {
-        throw new UserError('Ce salon est temporaire. Choisis un salon permanent.');
+        throw new UserError(
+          'Ce salon est temporaire, il va disparaître. Choisis un salon permanent.',
+        );
       }
       await updateGuildConfig(guildId, { voiceHub: hub.id, ...(name && { voiceName: name }) });
       if (isMuted(hub)) {
@@ -64,14 +67,28 @@ export const voicehub: Command = {
     }
 
     const { config } = await getGuildSettings(guildId);
+    const done =
+      subcommand === 'set'
+        ? `✅ Réglages enregistrés. Rejoins le salon pour essayer.${warning}`
+        : '✅ Salons vocaux temporaires arrêtés. Ceux déjà ouverts disparaîtront une fois vides.';
     await interaction.reply({
-      content: [
-        '🔊 **Salons vocaux temporaires**',
-        `Salon à rejoindre : ${config.voiceHub ? channelMention(config.voiceHub) : 'aucun, fonction arrêtée'}`,
-        `Nom des salons : ${inlineCode(config.voiceName ?? DEFAULT_NAME)}${warning}`,
-      ].join('\n'),
+      ...settingsMessage(
+        '🔊 Salons vocaux temporaires',
+        [
+          {
+            name: '🚪 Salon à rejoindre',
+            value: config.voiceHub
+              ? channelMention(config.voiceHub)
+              : 'Aucun, la fonction est arrêtée. Choisis-le avec `/voicehub set`.',
+          },
+          { name: '✏️ Nom des salons créés', value: inlineCode(config.voiceName ?? DEFAULT_NAME) },
+        ],
+        {
+          done: subcommand === 'view' ? undefined : done,
+          footer: 'Chacun règle ensuite son salon avec /voice',
+        },
+      ),
       flags: MessageFlags.Ephemeral,
-      allowedMentions: { parse: [] },
     });
   },
 };

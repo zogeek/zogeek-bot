@@ -1,4 +1,5 @@
 import {
+  EmbedBuilder,
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
@@ -7,6 +8,7 @@ import {
 } from 'discord.js';
 
 import type { Command } from '../../../core/module';
+import { Colors } from '../../../lib/colors';
 import { assertAssignableRole } from '../../../lib/roles';
 import { getRewards, removeReward, setReward } from '../reward.service';
 
@@ -21,12 +23,12 @@ const levelOption = (option: SlashCommandIntegerOption) =>
 export const rewards: Command = {
   data: new SlashCommandBuilder()
     .setName('rewards')
-    .setDescription('Gère les rôles donnés selon le niveau')
+    .setDescription('Règle les rôles donnés aux membres qui atteignent un niveau')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((sub) =>
       sub
         .setName('set')
-        .setDescription('Donne un rôle à partir de ce niveau')
+        .setDescription('Donne un rôle aux membres qui atteignent un niveau')
         .addIntegerOption(levelOption)
         .addRoleOption((option) =>
           option.setName('role').setDescription('Rôle à donner').setRequired(true),
@@ -38,27 +40,41 @@ export const rewards: Command = {
         .setDescription("Supprime la récompense d'un niveau")
         .addIntegerOption(levelOption),
     )
-    .addSubcommand((sub) => sub.setName('list').setDescription('Affiche les récompenses')),
+    .addSubcommand((sub) =>
+      sub.setName('list').setDescription('Affiche les niveaux qui donnent un rôle'),
+    ),
   botPermissions: [PermissionFlagsBits.ManageRoles],
 
   async execute(interaction) {
     const { guildId, options } = interaction;
     const subcommand = options.getSubcommand();
+    let content: string | undefined;
     if (subcommand === 'set') {
+      const level = options.getInteger('level', true);
       const role = options.getRole('role', true);
       assertAssignableRole(interaction.member, role);
-      await setReward(guildId, options.getInteger('level', true), role.id);
+      await setReward(guildId, level, role.id);
+      content = `✅ ${role} sera donné à partir du niveau **${level}**.`;
     } else if (subcommand === 'remove') {
-      await removeReward(guildId, options.getInteger('level', true));
+      const level = options.getInteger('level', true);
+      await removeReward(guildId, level);
+      content = `✅ Récompense du niveau **${level}** supprimée. Les membres gardent leur rôle.`;
     }
 
-    const rewards = await getRewards(guildId);
-    const lines = rewards.map(
+    const lines = (await getRewards(guildId)).map(
       ({ level, roleId }) => `Niveau **${level}** · ${roleMention(roleId)}`,
     );
+    const embed = new EmbedBuilder()
+      .setColor(Colors.primary)
+      .setTitle('🎁 Récompenses de niveau')
+      .setDescription(
+        lines.join('\n') || 'Aucune pour le moment. Ajoute la première avec `/rewards set`.',
+      );
     await interaction.reply({
-      content: `🎁 **Récompenses de niveau**\n${lines.join('\n') || 'Aucune pour le moment.'}`,
+      content,
+      embeds: [embed],
       flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
     });
   },
 };

@@ -1,5 +1,6 @@
 import {
   ChannelType,
+  PermissionsBitField,
   Collection,
   type AttachmentBuilder,
   type ButtonInteraction,
@@ -56,7 +57,8 @@ async function setup(count: number, canSend = true, publicLog = false) {
     send,
     isSendable: () => true,
     isThread: () => false,
-    permissionsFor: (who: unknown) => ({ has: () => (who === me ? canSend : publicLog) }),
+    permissionsFor: (who: unknown) =>
+      new PermissionsBitField((who === me ? canSend : publicLog) ? PermissionsBitField.All : 0n),
   });
   const channel = {
     id: channelId,

@@ -11,7 +11,7 @@ export const securityModule: BotModule = {
   name: 'security',
   label: 'Sécurité',
   emoji: '🔐',
-  description: 'Filtres, anti-raid et vérification',
+  description: 'Bloque le spam, les raids et les comptes trop récents',
   // GuildMembers : pour surveiller les arrivées.
   intents: [GatewayIntentBits.GuildMembers],
   commands: [security],
@@ -25,14 +25,19 @@ export const securityModule: BotModule = {
         const role = config.verifiedRole
           ? interaction.guild.roles.cache.get(config.verifiedRole)
           : undefined;
-        if (!role) throw new UserError("La vérification n'est plus configurée.");
+        if (!role)
+          throw new UserError(
+            "La vérification n'est plus configurée. Préviens l'équipe du serveur.",
+          );
         assertDistributable(role);
         if (interaction.member.roles.cache.has(role.id)) {
-          throw new UserError('Tu es déjà vérifié !', '✅');
+          throw new UserError('Tu es déjà vérifié : tu as accès au serveur.', '✅');
         }
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         await interaction.member.roles.add(role, 'Vérification');
-        await interaction.editReply('✅ Tu es vérifié, bienvenue !');
+        await interaction.editReply(
+          '✅ Tu es vérifié, bienvenue ! Découvre ce que je sais faire avec `/help`.',
+        );
       },
     },
   ],

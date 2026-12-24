@@ -11,7 +11,9 @@ import { UserError } from '../../../core/errors';
 import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
 import { assertCanSend } from '../../../lib/channels';
+import { truncate } from '../../../lib/format';
 import { assertAssignableRole } from '../../../lib/roles';
+import { settingsMessage } from '../../../lib/settings';
 import { DEFAULT_WELCOME, fillTemplate } from '../welcome.service';
 
 const VARIABLES = '{membre}, {pseudo}, {serveur}, {nombre}';
@@ -24,16 +26,19 @@ export const welcome: Command = {
     .addSubcommand((sub) =>
       sub
         .setName('message')
-        .setDescription('Active le message de bienvenue')
+        .setDescription('Choisit le salon et le texte de bienvenue')
         .addChannelOption((option) =>
           option
             .setName('channel')
-            .setDescription('Où envoyer les messages')
+            .setDescription('Où envoyer les messages de bienvenue et de départ')
             .setRequired(true)
             .addChannelTypes(ChannelType.GuildText),
         )
         .addStringOption((option) =>
-          option.setName('text').setDescription(`Variables : ${VARIABLES}`).setMaxLength(1500),
+          option
+            .setName('text')
+            .setDescription(`Texte à envoyer. Variables : ${VARIABLES}`)
+            .setMaxLength(1500),
         ),
     )
     .addSubcommand((sub) =>
@@ -43,7 +48,7 @@ export const welcome: Command = {
         .addStringOption((option) =>
           option
             .setName('text')
-            .setDescription('Laisse vide pour ne plus rien envoyer')
+            .setDescription('Texte à envoyer. Laisse vide pour ne plus rien envoyer')
             .setMaxLength(1500),
         ),
     )
@@ -52,10 +57,14 @@ export const welcome: Command = {
         .setName('role')
         .setDescription('Donne un rôle à chaque nouveau membre')
         .addRoleOption((option) =>
-          option.setName('role').setDescription('Laisse vide pour ne plus en donner'),
+          option
+            .setName('role')
+            .setDescription('Rôle à donner. Laisse vide pour ne plus en donner'),
         ),
     )
-    .addSubcommand((sub) => sub.setName('view').setDescription("Affiche l'accueil actuel"))
+    .addSubcommand((sub) =>
+      sub.setName('view').setDescription("Affiche un aperçu de l'accueil actuel"),
+    )
     .addSubcommand((sub) =>
       sub.setName('disable').setDescription('Arrête les messages de bienvenue et de départ'),
     ),
@@ -77,7 +86,7 @@ export const welcome: Command = {
       const text = options.getString('text');
       const { config } = await getGuildSettings(guildId);
       if (text && !config.welcomeChannel) {
-        throw new UserError("Choisis d'abord un salon avec `/welcome message`.");
+        throw new UserError("Il manque un salon. Choisis-le d'abord avec `/welcome message`.");
       }
       await updateGuildConfig(guildId, { goodbyeMessage: text });
     } else if (subcommand === 'role') {
@@ -94,16 +103,32 @@ export const welcome: Command = {
 
     const { config } = await getGuildSettings(guildId);
     const preview = (template: string | null) =>
-      template ? fillTemplate(template, member).slice(0, 800) : 'Désactivé';
+      template ? truncate(fillTemplate(template, member), 1000) : 'Désactivé';
     await interaction.reply({
-      content: [
-        `📣 **Salon :** ${config.welcomeChannel ? channelMention(config.welcomeChannel) : 'Aucun'}`,
-        `🎭 **Rôle automatique :** ${config.autoRole ? roleMention(config.autoRole) : 'Aucun'}`,
-        `👋 **Bienvenue :** ${preview(config.welcomeMessage)}`,
-        `🚪 **Départ :** ${preview(config.goodbyeMessage)}`,
-      ].join('\n'),
+      ...settingsMessage(
+        '👋 Accueil du serveur',
+        [
+          {
+            name: '📣 Salon',
+            value: config.welcomeChannel
+              ? channelMention(config.welcomeChannel)
+              : 'Aucun. Choisis-le avec `/welcome message`.',
+            inline: true,
+          },
+          {
+            name: '🎭 Rôle automatique',
+            value: config.autoRole ? roleMention(config.autoRole) : 'Aucun',
+            inline: true,
+          },
+          { name: '📥 Message de bienvenue', value: preview(config.welcomeMessage) },
+          { name: '📤 Message de départ', value: preview(config.goodbyeMessage) },
+        ],
+        {
+          done: subcommand === 'view' ? undefined : '✅ Accueil enregistré. Voici un aperçu.',
+          footer: `Variables des messages : ${VARIABLES}`,
+        },
+      ),
       flags: MessageFlags.Ephemeral,
-      allowedMentions: { parse: [] },
     });
   },
 };

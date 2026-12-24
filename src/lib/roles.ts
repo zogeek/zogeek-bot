@@ -19,11 +19,13 @@ const SENSITIVE = [
 /** Raison pour laquelle le bot ne doit pas distribuer ce rôle, ou `null` si tout va bien. */
 export function roleProblem(role: Role): string | null {
   if (role.id === role.guild.id || role.managed) {
-    return `Le rôle ${role} ne peut pas être distribué.`;
+    return `Le rôle ${role} ne peut pas être distribué : il est réservé à Discord ou à un bot. Choisis-en un autre.`;
   }
-  if (!role.editable) return `Je ne peux pas donner ${role} : mon rôle doit être au-dessus.`;
+  if (!role.editable) {
+    return `Je ne peux pas donner ${role} : mon rôle est trop bas. Il faut le placer au-dessus dans Paramètres du serveur > Rôles.`;
+  }
   if (role.permissions.any(SENSITIVE)) {
-    return `${role} donne des permissions sensibles, je refuse de le distribuer.`;
+    return `${role} donne des permissions sensibles, je refuse de le distribuer. Il faut un rôle sans pouvoir de modération.`;
   }
   return null;
 }
@@ -38,6 +40,8 @@ export function assertDistributable(role: Role): void {
 export function assertAssignableRole(member: GuildMember, role: Role): void {
   assertDistributable(role);
   if (member.id !== role.guild.ownerId && member.roles.highest.comparePositionTo(role) <= 0) {
-    throw new UserError(`${role} est égal ou supérieur à ton rôle le plus haut.`);
+    throw new UserError(
+      `${role} est égal ou supérieur à ton rôle le plus haut. Choisis un rôle placé plus bas que le tien.`,
+    );
   }
 }

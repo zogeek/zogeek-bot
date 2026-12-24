@@ -7,13 +7,13 @@ import { coins } from './commands/coins';
 import { crime } from './commands/crime';
 import { daily } from './commands/daily';
 import { deposit } from './commands/deposit';
-import { history } from './commands/history';
-import { inventory } from './commands/inventory';
+import { history, historyPages } from './commands/history';
+import { inventory, inventoryPages } from './commands/inventory';
 import { item } from './commands/item';
-import { richest } from './commands/richest';
+import { richest, richestPages } from './commands/richest';
 import { rob } from './commands/rob';
 import { sell } from './commands/sell';
-import { shop } from './commands/shop';
+import { shop, shopPages } from './commands/shop';
 import { slots } from './commands/slots';
 import { transfer } from './commands/transfer';
 import { use } from './commands/use';
@@ -25,7 +25,7 @@ export const economyModule: BotModule = {
   name: 'economy',
   label: 'Économie',
   emoji: '💰',
-  description: 'Coins, boutique et jeux',
+  description: 'Gagne des coins, dépense-les à la boutique ou joue-les',
   commands: [
     balance,
     daily,
@@ -47,6 +47,7 @@ export const economyModule: BotModule = {
     item,
     coins,
   ],
+  components: [historyPages, inventoryPages, richestPages, shopPages],
   jobs: [
     {
       name: 'nettoyage des délais expirés',

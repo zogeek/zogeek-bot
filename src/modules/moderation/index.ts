@@ -6,7 +6,7 @@ import { ban } from './commands/ban';
 import { clear } from './commands/clear';
 import { kick } from './commands/kick';
 import { lock, unlock } from './commands/lock';
-import { sanctions } from './commands/sanctions';
+import { sanctions, sanctionsPages } from './commands/sanctions';
 import { slowmode } from './commands/slowmode';
 import { timeout } from './commands/timeout';
 import { unban } from './commands/unban';
@@ -18,10 +18,11 @@ export const moderationModule: BotModule = {
   name: 'moderation',
   label: 'Modération',
   emoji: '🛡️',
-  description: 'Sanctions, historique et gestion des salons',
+  description: 'Sanctionne, relis les historiques et garde les salons propres',
   // GuildModeration : pour voir les débannissements faits à la main.
   intents: [GatewayIntentBits.GuildModeration],
   commands: [warn, timeout, untimeout, kick, ban, unban, sanctions, clear, slowmode, lock, unlock],
+  components: [sanctionsPages],
   tasks: [unbanTask],
   events: [
     defineEvent({

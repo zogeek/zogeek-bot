@@ -15,7 +15,9 @@ export function getRewards(guildId: string): Promise<LevelReward[]> {
 export async function setReward(guildId: string, level: number, roleId: string): Promise<void> {
   const others = await prisma.levelReward.count({ where: { guildId, level: { not: level } } });
   if (others >= MAX_REWARDS) {
-    throw new UserError(`Un serveur est limité à ${MAX_REWARDS} récompenses.`);
+    throw new UserError(
+      `Un serveur est limité à ${MAX_REWARDS} récompenses. Retires-en une avec \`/rewards remove\`.`,
+    );
   }
   await prisma.levelReward.upsert({
     where: { guildId_level: { guildId, level } },
@@ -26,7 +28,10 @@ export async function setReward(guildId: string, level: number, roleId: string):
 
 export async function removeReward(guildId: string, level: number): Promise<void> {
   const { count } = await prisma.levelReward.deleteMany({ where: { guildId, level } });
-  if (count === 0) throw new UserError(`Il n'y a pas de récompense au niveau ${level}.`);
+  if (count === 0)
+    throw new UserError(
+      `Il n'y a pas de récompense au niveau ${level}. Regarde les niveaux réglés avec \`/rewards list\`.`,
+    );
 }
 
 /** Donne au membre tous les rôles mérités à ce niveau qu'il n'a pas encore. */

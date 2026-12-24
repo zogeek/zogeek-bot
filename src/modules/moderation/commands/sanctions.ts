@@ -6,11 +6,16 @@ import {
   TimestampStyles,
   time,
   userMention,
+  type User,
 } from 'discord.js';
 
+import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { type SanctionType } from '../../../generated/prisma/client';
 import { Colors } from '../../../lib/colors';
+import { plural, truncate } from '../../../lib/format';
+import { pageButton, pagedMessage, paginate } from '../../../lib/pagination';
+import { permissionNames } from '../../../lib/permissions';
 import { getSanctions } from '../sanction.service';
 
 const LABELS: Record<SanctionType, string> = {
@@ -20,35 +25,60 @@ const LABELS: Record<SanctionType, string> = {
   BAN: '🔨 Bannissement',
   UNBAN: '🔓 Débannissement',
 };
-/** Dix sanctions doivent tenir dans les 4096 caractères d'un embed. */
-const MAX_REASON = 200;
+const PAGE_SIZE = 5;
+
+async function sanctionsPage(guildId: string, viewerId: string, target: User, page: number) {
+  const { total } = await getSanctions(guildId, target.id, 1);
+  const pages = paginate(total, PAGE_SIZE, page);
+  const { sanctions: rows } = await getSanctions(guildId, target.id, PAGE_SIZE, pages.skip);
+  const lines = rows.map(({ type, createdAt, expiresAt, moderatorId, reason }) => {
+    const details = [
+      `**${LABELS[type]}** · ${time(createdAt, TimestampStyles.ShortDateTime)}`,
+      `👮 Par ${userMention(moderatorId)}`,
+      expiresAt && `⏰ Fin : ${time(expiresAt, TimestampStyles.ShortDateTime)}`,
+      reason ? `📝 ${truncate(reason, 500)}` : '📝 *Aucune raison*',
+    ];
+    return details.filter(Boolean).join('\n');
+  });
+  const embed = new EmbedBuilder()
+    .setColor(total > 0 ? Colors.warning : Colors.success)
+    .setTitle(`📋 Historique de ${target.username}`)
+    .setDescription(lines.join('\n\n') || '✅ Aucune sanction.');
+  return pagedMessage(
+    embed,
+    pages,
+    { module: 'moderation', id: 'sanctions', viewerId, args: [target.id] },
+    total > 0 ? plural(total, 'sanction') : undefined,
+  );
+}
+
+export const sanctionsPages = pageButton(
+  'sanctions',
+  async ({ client, guildId, memberPermissions, user }, page, [targetId = '']) => {
+    // Un bouton n'hérite pas des permissions de la commande.
+    if (!memberPermissions.has(PermissionFlagsBits.ModerateMembers)) {
+      throw new UserError(
+        `Il te faut la permission ${permissionNames(['ModerateMembers'])} pour lire cet historique.`,
+      );
+    }
+    return sanctionsPage(guildId, user.id, await client.users.fetch(targetId), page);
+  },
+);
 
 export const sanctions: Command = {
   data: new SlashCommandBuilder()
     .setName('sanctions')
-    .setDescription("Affiche l'historique de modération d'un utilisateur")
+    .setDescription("Affiche les avertissements, exclusions et bannissements d'un utilisateur")
     .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
     .addUserOption((option) =>
       option.setName('user').setDescription("L'utilisateur concerné (ou son ID)").setRequired(true),
     ),
 
   async execute(interaction) {
-    const target = interaction.options.getUser('user', true);
-    const history = await getSanctions(interaction.guildId, target.id);
-
-    const lines = history.sanctions.map(({ type, createdAt, expiresAt, moderatorId, reason }) => {
-      const end = expiresAt ? ` → ${time(expiresAt, TimestampStyles.ShortDateTime)}` : '';
-      const text =
-        reason && reason.length > MAX_REASON ? `${reason.slice(0, MAX_REASON)}…` : reason;
-      return `**${LABELS[type]}** · ${time(createdAt, TimestampStyles.ShortDateTime)}${end} · par ${userMention(moderatorId)}\n${text ?? '*Aucune raison*'}`;
+    const { guildId, options, user } = interaction;
+    await interaction.reply({
+      ...(await sanctionsPage(guildId, user.id, options.getUser('user', true), 0)),
+      flags: MessageFlags.Ephemeral,
     });
-    const embed = new EmbedBuilder()
-      .setColor(Colors.warning)
-      .setTitle(`📋 Historique de ${target.username}`)
-      .setDescription(lines.join('\n\n') || '✅ Aucune sanction.');
-    if (history.total > lines.length) {
-      embed.setFooter({ text: `${lines.length} plus récentes sur ${history.total}` });
-    }
-    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
   },
 };

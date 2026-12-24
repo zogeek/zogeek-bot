@@ -38,7 +38,7 @@ export async function transferItem(
 ): Promise<void> {
   assertQuantity(quantity);
   if (senderId === recipientId) {
-    throw new UserError("Tu ne peux pas t'envoyer un objet à toi-même !");
+    throw new UserError("Tu ne peux pas t'envoyer un objet à toi-même. Choisis un autre membre.");
   }
   await prisma.$transaction(async (tx) => {
     const [sender, recipient] = await lockUsers(tx, guildId, [senderId, recipientId]);
@@ -93,7 +93,10 @@ export async function take(
     where: { userId: ownerId, itemId, quantity: { gte: quantity } },
     data: { quantity: { decrement: quantity } },
   });
-  if (count === 0) throw new UserError("Tu n'as pas assez de cet objet.");
+  if (count === 0)
+    throw new UserError(
+      "Tu n'as pas assez de cet objet. Regarde ce que tu possèdes avec `/inventory`.",
+    );
   await tx.inventoryItem.deleteMany({ where: { userId: ownerId, itemId, quantity: 0 } });
 }
 

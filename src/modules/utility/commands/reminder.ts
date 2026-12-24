@@ -1,21 +1,23 @@
-import { MessageFlags, SlashCommandBuilder, TimestampStyles, time } from 'discord.js';
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder, TimestampStyles, time } from 'discord.js';
 
 import type { Command } from '../../../core/module';
+import { Colors } from '../../../lib/colors';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
+import { truncate } from '../../../lib/format';
 import { createReminder, deleteReminder, getReminders } from '../reminder.service';
 
 export const reminder: Command = {
   data: new SlashCommandBuilder()
     .setName('reminder')
-    .setDescription('Programme un rappel')
+    .setDescription('Te rappelle quelque chose plus tard')
     .addSubcommand((sub) =>
       sub
         .setName('create')
-        .setDescription('Crée un rappel dans ce salon')
+        .setDescription('Programme un rappel dans ce salon')
         .addStringOption((option) =>
           option
             .setName('in')
-            .setDescription('Exemples : 30m, 2h, 1j 12h')
+            .setDescription('Dans combien de temps. Exemples : 30m, 2h, 1j 12h')
             .setRequired(true)
             .setMaxLength(30),
         )
@@ -35,7 +37,7 @@ export const reminder: Command = {
         .addStringOption((option) =>
           option
             .setName('reminder')
-            .setDescription('Le rappel à supprimer')
+            .setDescription('Le rappel à supprimer, à choisir dans la liste')
             .setRequired(true)
             .setAutocomplete(true),
         ),
@@ -51,16 +53,24 @@ export const reminder: Command = {
       const runAt = new Date(Date.now() + delay);
       const text = options.getString('text', true);
       await createReminder({ guildId, channelId, userId: user.id, text, runAt });
-      content = `✅ C'est noté, je te le rappelle ${time(runAt, TimestampStyles.RelativeTime)}.`;
+      content = `✅ C'est noté, je te le rappelle ${time(runAt, TimestampStyles.RelativeTime)}. Pour changer d'avis : \`/reminder delete\`.`;
     } else if (subcommand === 'delete') {
       await deleteReminder(guildId, user.id, options.getString('reminder', true));
       content = '✅ Rappel supprimé.';
     } else {
       const reminders = await getReminders(guildId, user.id);
       const lines = reminders.map(
-        ({ runAt, text }) => `${time(runAt, TimestampStyles.RelativeTime)} · ${text.slice(0, 120)}`,
+        ({ runAt, text }) =>
+          `${time(runAt, TimestampStyles.RelativeTime)} · ${truncate(text, 150)}`,
       );
-      content = `⏰ **Tes rappels**\n${lines.join('\n') || 'Aucun rappel en attente.'}`;
+      const embed = new EmbedBuilder()
+        .setColor(Colors.primary)
+        .setTitle('⏰ Tes rappels')
+        .setDescription(
+          lines.join('\n') || 'Aucun rappel en attente. Crées-en un avec `/reminder create`.',
+        );
+      await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+      return;
     }
     await interaction.reply({ content, flags: MessageFlags.Ephemeral });
   },
@@ -72,7 +82,7 @@ export const reminder: Command = {
       reminders
         .filter(({ text }) => text.toLowerCase().includes(search))
         .slice(0, 25)
-        .map(({ key, text }) => ({ name: text.slice(0, 100), value: key })),
+        .map(({ key, text }) => ({ name: truncate(text, 100), value: key })),
     );
   },
 };

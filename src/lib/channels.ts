@@ -6,6 +6,7 @@ import {
 } from 'discord.js';
 
 import { UserError } from '../core/errors';
+import { missingPermissions } from './permissions';
 
 /** Limite de Discord. */
 const MAX_CHANNELS_PER_CATEGORY = 50;
@@ -30,7 +31,10 @@ export function assertCanSend(
     ? PermissionFlagsBits.SendMessagesInThreads
     : PermissionFlagsBits.SendMessages;
   const needed = [PermissionFlagsBits.ViewChannel, send, ...extra];
-  if (me && !channel.permissionsFor(me).has(needed)) {
-    throw new UserError(`Je ne peux pas écrire dans ${channel}. Vérifie mes permissions.`);
-  }
+  if (!me) return;
+  const permissions = channel.permissionsFor(me);
+  if (permissions.has(needed)) return;
+  throw new UserError(
+    `Je ne peux pas écrire dans ${channel}. ${missingPermissions(permissions.missing(needed))}`,
+  );
 }

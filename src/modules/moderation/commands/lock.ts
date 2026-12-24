@@ -13,7 +13,9 @@ async function setLocked(
 ): Promise<void> {
   const { channel, guild } = interaction;
   if (!channel || channel.isThread()) {
-    throw new UserError('Cette commande ne marche pas dans un fil.');
+    throw new UserError(
+      'Cette commande ne marche pas dans un fil. Lance-la dans le salon qui le contient.',
+    );
   }
   await interaction.deferReply();
   // `null` rend au salon le réglage du rôle @everyone.
@@ -23,7 +25,11 @@ async function setLocked(
     { SendMessages: allowed, SendMessagesInThreads: allowed },
     { reason: `Par ${interaction.user.tag}` },
   );
-  await interaction.editReply(locked ? '🔒 Salon verrouillé.' : '🔓 Salon déverrouillé.');
+  await interaction.editReply(
+    locked
+      ? "🔒 Salon verrouillé : les membres sans rôle particulier ne peuvent plus écrire. L'équipe peut le rouvrir avec `/unlock`."
+      : '🔓 Salon déverrouillé : vous pouvez de nouveau écrire.',
+  );
 }
 
 export const lock: Command = {
@@ -38,7 +44,7 @@ export const lock: Command = {
 export const unlock: Command = {
   data: new SlashCommandBuilder()
     .setName('unlock')
-    .setDescription('Rouvre un salon verrouillé avec /lock')
+    .setDescription('Laisse de nouveau les membres écrire dans ce salon, après /lock')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels),
   botPermissions: [PermissionFlagsBits.ManageRoles],
   execute: (interaction) => setLocked(interaction, false),

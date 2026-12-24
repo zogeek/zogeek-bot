@@ -79,7 +79,10 @@ export async function getOwnedVoice(guildId: string, ownerId: string): Promise<T
   const voice = await prisma.tempVoice.findUnique({
     where: { guildId_ownerId: { guildId, ownerId } },
   });
-  if (!voice) throw new UserError("Tu n'as pas de salon vocal temporaire.");
+  if (!voice)
+    throw new UserError(
+      "Tu n'as pas de salon vocal temporaire. Rejoins le salon vocal de création pour en avoir un, ou reprends celui où tu es avec `/voice claim`.",
+    );
   return voice;
 }
 
@@ -97,19 +100,32 @@ export async function claimVoice(
   await prisma.$transaction(async (tx) => {
     await lockOwner(tx, guildId, userId);
     const voice = await tx.tempVoice.findFirst({ where: { channelId, guildId } });
-    if (!voice) throw new UserError("Ce salon n'est pas un salon vocal temporaire.");
-    if (voice.ownerId === userId) throw new UserError('Ce salon est déjà à toi !');
-    if (isPresent(voice.ownerId)) throw new UserError('Le propriétaire est encore dans le salon.');
+    if (!voice)
+      throw new UserError(
+        "Ce salon n'est pas temporaire, il ne se reprend pas. Rejoins le salon vocal de création pour avoir le tien.",
+      );
+    if (voice.ownerId === userId)
+      throw new UserError('Ce salon est déjà à toi. Règle-le avec `/voice`.');
+    if (isPresent(voice.ownerId))
+      throw new UserError(
+        'Le propriétaire est encore dans le salon. Tu pourras le reprendre après son départ.',
+      );
     const other = await tx.tempVoice.findUnique({
       where: { guildId_ownerId: { guildId, ownerId: userId } },
     });
-    if (other) throw new UserError(`Tu as déjà un salon : <#${other.channelId}>.`);
+    if (other)
+      throw new UserError(
+        `Tu as déjà un salon : <#${other.channelId}>. Il disparaît quand tout le monde le quitte.`,
+      );
 
     const { count } = await tx.tempVoice.updateMany({
       where: { channelId, ownerId: voice.ownerId },
       data: { ownerId: userId },
     });
-    if (count === 0) throw new UserError("Quelqu'un d'autre vient de reprendre ce salon.");
+    if (count === 0)
+      throw new UserError(
+        "Quelqu'un d'autre vient de reprendre ce salon. Demande-lui de le régler.",
+      );
     await apply();
   }, DISCORD_TRANSACTION);
 }

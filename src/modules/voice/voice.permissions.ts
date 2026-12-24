@@ -6,6 +6,8 @@ import {
   type VoiceChannel,
 } from 'discord.js';
 
+import { missingPermissions } from '../../lib/permissions';
+
 const {
   Administrator,
   Connect,
@@ -118,16 +120,16 @@ export function staffRoles(guild: Guild): string[] {
 /** Raison pour laquelle le bot ne peut pas créer de salons à partir de celui-ci, ou `null`. */
 export function hubProblem(hub: VoiceChannel): string | null {
   const { me } = hub.guild.members;
-  if (!me) return 'Je ne retrouve pas mes permissions sur ce serveur.';
+  if (!me) return 'Je ne retrouve pas mes permissions sur ce serveur. Réessaie dans un instant.';
   // Sur le serveur : Discord refuse sinon de les régler dans le nouveau salon.
   const denied = readOverwrites(hub).reduce((bits, { deny }) => bits | deny, 0n) & PROTECTED;
   const missing = me.permissions.missing(BOT_ACCESS | ManageRoles | denied);
   if (missing.length > 0) {
-    return `Il me manque des permissions sur le serveur : ${missing.join(', ')}.`;
+    return missingPermissions(missing, 'serveur');
   }
   const missingHere = hub.permissionsFor(me).missing(BOT_ACCESS);
   if (missingHere.length > 0) {
-    return `Il me manque des permissions dans ${hub} : ${missingHere.join(', ')}.`;
+    return `Je ne peux pas utiliser ${hub}. ${missingPermissions(missingHere)}`;
   }
   return null;
 }
