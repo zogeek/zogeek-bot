@@ -1,13 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import type { ChatInputCommandInteraction } from 'discord.js';
+import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { prisma } from '../src/database/client';
 import { ItemCategory } from '../src/generated/prisma/client';
+import { shop } from '../src/modules/economy/commands/shop';
 import { slotsPayout } from '../src/modules/economy/commands/slots';
 import { getRichest } from '../src/modules/economy/economy.service';
 import { commitCrime, rob, settleBet } from '../src/modules/economy/game.service';
 import { getItemQuantity } from '../src/modules/economy/item.service';
 import {
+  MAX_SHOP_ITEMS,
   buyItem,
   getShop,
   saveItem,
@@ -125,5 +128,28 @@ describe('jeux', () => {
     ]);
     await expect(rob(thief.userId, victim.userId, guildId, true, 0.2)).rejects.toThrow(UserError);
     expect(await prisma.cooldown.count({ where: { guildId } })).toBe(0);
+  });
+});
+
+describe('/shop', () => {
+  it('affiche tous les objets, même avec les textes les plus longs', async () => {
+    const guildId = snowflake();
+    for (let i = 0; i < MAX_SHOP_ITEMS; i++) {
+      await saveItem(guildId, {
+        ...input,
+        name: String(i).padStart(50, 'n'),
+        emoji: 'e'.repeat(40),
+        description: 'd'.repeat(90),
+        price: 1_000_000,
+        roleId: snowflake(),
+      });
+    }
+    const reply = vi.fn((_message: { embeds: { data: { description?: string } }[] }) =>
+      Promise.resolve(),
+    );
+    await shop.execute({ guildId, reply } as unknown as ChatInputCommandInteraction<'cached'>);
+    const text = reply.mock.calls[0]?.[0].embeds[0]?.data.description ?? '';
+    for (let i = 0; i < MAX_SHOP_ITEMS; i++) expect(text).toContain(String(i).padStart(50, 'n'));
+    expect(text).toContain('> ddd');
   });
 });
