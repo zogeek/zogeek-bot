@@ -38,6 +38,7 @@ Ne pas le refaire dans les commandes :
 - **Liste proposée pendant la frappe** : chercher avec `matches` (`src/lib/search.ts`), qui ignore les accents. Deux choix différents ne doivent pas avoir le même nom : ajouter une date, un prix ou une quantité.
 - **Commande qui agit sur tout le serveur** : si sa permission peut se donner dans un seul salon (« Gérer les messages », les rôles ou les salons), commencer par `assertServerWide` (`src/lib/permissions.ts`).
 - **Permission manquante, membre absent** : `missingPermissions` et `permissionNames` (noms français de Discord) dans `src/lib/permissions.ts`, `requireMember` dans `src/lib/members.ts`.
+- **Date ou heure choisie par un membre** : `parisInstant` et `parisParts` (`src/lib/paris-time.ts`), changement d'heure compris. Enregistrer aussi l'heure voulue pour une répétition : ajouter 24 h la décalerait.
 - **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`. Pour un salon choisi il y a longtemps, `fetchChannel`, et `wakeThread` avant de modifier un message : c'est peut-être un fil archivé.
 - **Texte d'un membre publié par le bot** : `assertAllowedText` (`src/modules/security/blocked-text.ts`) avant de le publier. L'AutoMod de Discord ne filtre pas les messages d'un bot.
 - **Sanction** : `sanctionWithNotice` (message privé) autour de `applySanction`. Ajouter sa `note` à la réponse : elle dit au modérateur si le membre n'a pas pu être prévenu.

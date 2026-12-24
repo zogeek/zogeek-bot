@@ -17,6 +17,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 🔊 Salons vocaux     | `/voice` `/voicehub`                                                                                                                                                                  |
 | 👋 Accueil           | `/welcome`                                                                                                                                                                            |
 | 🎂 Anniversaires     | `/birthday` `/birthdays`                                                                                                                                                              |
+| 📣 Annonces          | `/announce`                                                                                                                                                                           |
 | 🎭 Rôles             | `/roles`                                                                                                                                                                              |
 | 🛡️ Modération        | `/warn` `/unwarn` `/autosanction` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                 |
 | 🔐 Sécurité          | `/security`                                                                                                                                                                           |
@@ -52,6 +53,7 @@ Permissions à donner au bot : gérer le serveur, les rôles, les salons et les 
 5. `/voicehub set` pour les salons vocaux temporaires, `/suggestions settings` pour les suggestions.
 6. `/birthdays settings` pour les anniversaires, `/autosanction set` pour les sanctions automatiques.
 7. `/starboard settings` pour le tableau d'honneur, `/faqs create` pour les réponses enregistrées.
+8. `/announce create` pour les annonces programmées.
 
 ### Salons vocaux temporaires
 
@@ -100,6 +102,24 @@ Les salons créés copient les permissions du salon à rejoindre : ne pas y inte
 3. Chaque membre donne sa date avec `/birthday set`, sans l'année. `/birthday next` montre les prochains, `/birthday remove` efface la date.
 
 Un membre est fêté une fois par an au plus, même s'il change sa date. Un 29 février est fêté le 28 les années non bissextiles. Si le bot est arrêté de l'heure choisie jusqu'à minuit, l'annonce de ce jour est perdue.
+
+### Annonces programmées
+
+Exemple, tous les vendredis à 18 h : `/announce create channel:#annonces time:18h date:08/01 repeat:Toutes les semaines`, avec la date du premier vendredi. Un formulaire demande ensuite le texte, de 1900 caractères au plus.
+
+| Commande             | Effet                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `/announce create`   | Prépare une annonce. Sans `date`, elle part dès que l'heure choisie arrive         |
+| `/announce edit`     | Change le texte                                                                    |
+| `/announce schedule` | Change l'heure, la date, la répétition ou le salon, ou relance une annonce arrêtée |
+| `/announce delete`   | Supprime l'annonce et ses répétitions                                              |
+| `/announce list`     | Affiche les annonces prévues et celles arrêtées, avec la raison                    |
+
+- L'heure est celle de Paris, été comme hiver. Une annonce du 31 part le dernier jour des mois plus courts.
+- L'option `role` notifie un rôle, ou @everyone. Il faut avoir soi-même le droit de le mentionner et d'écrire dans le salon, et le bot aussi. Aucune autre mention du texte ne notifie.
+- Avec plus d'une heure de retard (bot arrêté, panne de Discord), l'annonce n'est pas publiée et le journal le signale. Une annonce répétée attend la date suivante. Une annonce unique est gardée, arrêtée.
+- Si le module est désactivé à l'heure prévue, la publication est passée de la même façon, sans message au journal.
+- 25 annonces au plus par serveur. Une annonce unique est effacée de la base une fois publiée.
 
 ### Sanctions automatiques
 
