@@ -1,8 +1,10 @@
 import {
   DiscordAPIError,
+  PermissionsBitField,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type Client,
+  type Guild,
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +12,7 @@ import { UserError } from '../src/core/errors';
 import { prisma } from '../src/database/client';
 import { giveaway as command } from '../src/modules/giveaways/commands/giveaway';
 import { giveawaysModule } from '../src/modules/giveaways';
-import { endTask } from '../src/modules/giveaways/end.task';
+import { eligibility, endTask } from '../src/modules/giveaways/end.task';
 import {
   countEntries,
   drawGiveaway,
@@ -93,6 +95,7 @@ describe('giveaways', () => {
       guilds: {
         fetch: () =>
           Promise.resolve({
+            roles: { cache: new Map([['role', {}]]) },
             members: {
               fetch: (id: string) =>
                 id === others[0]
@@ -174,6 +177,8 @@ function fakeChannel(thread = false) {
   const shown: { embeds: { data: { description?: string } }[] }[] = [];
   const channel = {
     archived: thread,
+    guild: { members: { me: null as unknown } },
+    permissionsFor: () => new PermissionsBitField(),
     isThread: () => thread,
     isSendable: () => true,
     isTextBased: () => true,
@@ -303,5 +308,55 @@ describe('/giveaway reroll', () => {
     const { winner, reply } = await reroll(null);
     expect(reply).toContain(winner);
     expect(reply).not.toContain('annoncé :');
+  });
+
+  it('donne les gagnants si le bot ne peut plus écrire dans le salon', async () => {
+    const { channel } = fakeChannel();
+    channel.guild.members.me = {};
+    channel.send.mockRejectedValue(apiError(50013, 'Missing Permissions'));
+    const { winner, reply } = await reroll(channel);
+    expect(reply).toContain(winner);
+    expect(reply).toContain('préviens-les toi-même');
+  });
+});
+
+describe('/giveaway create', () => {
+  it("retire le message si l'enregistrement échoue : son bouton ne marcherait pas", async () => {
+    const guildId = snowflake();
+    const remove = vi.fn(() => Promise.resolve());
+    const { channel } = fakeChannel();
+    await expect(
+      command.execute({
+        guildId,
+        channel: {
+          ...channel,
+          id: snowflake(),
+          // Un ID refusé par la base imite une transaction expirée pendant l'envoi.
+          send: () => Promise.resolve({ id: 1, delete: remove }),
+        },
+        user: { id: snowflake() },
+        options: {
+          getSubcommand: () => 'create',
+          getString: (name: string) => (name === 'duration' ? '1h' : 'Nitro'),
+          getInteger: () => null,
+          getRole: () => null,
+        },
+        deferReply: () => Promise.resolve(),
+      } as unknown as ChatInputCommandInteraction<'cached'>),
+    ).rejects.toThrow();
+    expect(remove).toHaveBeenCalledOnce();
+    expect(await prisma.giveaway.count({ where: { guildId } })).toBe(0);
+  });
+});
+
+describe('rôle requis supprimé', () => {
+  it('ne demande pas chaque participant à Discord pour rien', async () => {
+    const giveaway = await createGiveaway(1, snowflake());
+    await join(giveaway.id, 5);
+    const fetch = vi.fn(() => Promise.resolve({ roles: { cache: new Map() } }));
+    const guild = { roles: { cache: new Map() }, members: { fetch } } as unknown as Guild;
+    const { winnerIds } = await drawGiveaway(giveaway, eligibility(guild, giveaway));
+    expect(winnerIds).toEqual([]);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

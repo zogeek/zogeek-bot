@@ -4,6 +4,7 @@ import {
   SlashCommandBuilder,
   TimestampStyles,
   time,
+  type Message,
   type SlashCommandStringOption,
 } from 'discord.js';
 
@@ -13,7 +14,7 @@ import type { Command } from '../../../core/module';
 import { cancelTask, scheduleTask } from '../../../core/scheduler';
 import { discordTransaction, prisma } from '../../../database/client';
 import type { Giveaway } from '../../../generated/prisma/client';
-import { assertCanSend, fetchChannel, wakeThread } from '../../../lib/channels';
+import { assertCanSend, fetchChannel, sendProblem, wakeThread } from '../../../lib/channels';
 import { isGone } from '../../../lib/discord-errors';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
 import { formatDateTime, formatDelay, truncate } from '../../../lib/format';
@@ -102,6 +103,7 @@ export const giveaway: Command = {
       const endsAt = new Date(Date.now() + duration);
 
       // Si l'envoi échoue, ni le giveaway ni sa fin ne sont enregistrés.
+      let message: Message | undefined;
       await discordTransaction(async (tx) => {
         const created = await tx.giveaway.create({
           data: {
@@ -119,8 +121,14 @@ export const giveaway: Command = {
           { key: created.id, runAt: endsAt, payload: { giveawayId: created.id }, guildId },
           tx,
         );
-        const message = await channel.send(giveawayMessage(created, 0));
+        message = await channel.send(giveawayMessage(created, 0));
         await tx.giveaway.update({ where: { id: created.id }, data: { messageId: message.id } });
+      }).catch(async (error: unknown) => {
+        // Ne pas laisser un message dont le bouton ne marcherait pas.
+        await message?.delete().catch((deleteError: unknown) => {
+          logger.warn({ err: deleteError, guildId }, 'Message de giveaway orphelin');
+        });
+        throw error;
       });
       await interaction.editReply(
         `✅ Giveaway lancé ! Fin ${time(endsAt, TimestampStyles.RelativeTime)}. Pour l'arrêter avant : \`/giveaway end\` ou \`/giveaway cancel\`.`,
@@ -132,9 +140,10 @@ export const giveaway: Command = {
     if (subcommand === 'reroll') {
       const winners = await rerollGiveaway(current, eligibility(guild, current));
       const target = await fetchChannel(guild, current.channelId);
-      if (!target?.isSendable()) {
+      // Les gagnants sont déjà remplacés : si l'annonce est impossible, les donner ici.
+      if (!target?.isSendable() || sendProblem(target)) {
         await interaction.editReply(
-          `✅ Nouveaux gagnants : ${mentions(winners)}.\n⚠️ Je n'ai plus accès au salon du giveaway : préviens-les toi-même.`,
+          `✅ Nouveaux gagnants : ${mentions(winners)}.\n⚠️ Je ne peux plus écrire dans le salon du giveaway : préviens-les toi-même.`,
         );
         return;
       }
