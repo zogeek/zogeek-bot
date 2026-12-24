@@ -4,7 +4,6 @@ import {
   escapeMarkdown,
   roleMention,
   time,
-  userMention,
   type Guild,
   type GuildMember,
   type Role,
@@ -29,7 +28,7 @@ export async function announceStart(
     `**Cible :** ${member} · ${nameOf(member.user)}`,
     `**Rôle :** ${role}`,
     `**Fin :** ${time(expiresAt, TimestampStyles.ShortDateTime)}`,
-    `**Par :** ${userMention(givenBy)}`,
+    `**Par :** ${await describeMember(member.client, givenBy)}`,
   ];
   if (reason) lines.push(`**Raison :** ${reason}`);
   await sendLog(
@@ -79,7 +78,7 @@ export async function announceRemoval(
       .setColor(Colors.danger)
       .setTitle('➖ Rôle temporaire retiré avant la fin')
       .setDescription(
-        `**Cible :** ${await describeMember(guild.client, userId)}\n**Rôle :** ${role}\n**Par :** ${userMention(removedBy)}`,
+        `**Cible :** ${await describeMember(guild.client, userId)}\n**Rôle :** ${role}\n**Par :** ${await describeMember(guild.client, removedBy)}`,
       ),
   );
   if (!member) return;

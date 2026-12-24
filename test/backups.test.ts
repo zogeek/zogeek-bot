@@ -4,7 +4,9 @@ import {
   OverwriteType,
   PermissionFlagsBits,
   PermissionsBitField,
+  type ChatInputCommandInteraction,
   type Client,
+  type EmbedBuilder,
   type Guild,
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
@@ -19,6 +21,7 @@ import {
   getSnapshot,
   runAutomaticBackups,
 } from '../src/modules/backups/backup.service';
+import { backup as backupCommand } from '../src/modules/backups/commands/backup';
 import { findMissing, restoreSnapshot } from '../src/modules/backups/snapshot';
 import { snowflake } from './helpers';
 
@@ -499,6 +502,31 @@ describe('sauvegardes', () => {
     expect((await createBackup(guild, 'admin')).channels).toBe(2);
     const [backup] = await getBackups(guild.id);
     await expect(getSnapshot(snowflake(), backup?.id ?? '')).rejects.toThrow('inconnue');
+  });
+
+  it('nomme l’auteur d’une sauvegarde, même parti', async () => {
+    const { guild } = fakeGuild();
+    const [author, guildId] = [snowflake(), guild.id];
+    Object.assign(guild, {
+      client: { users: { fetch: () => Promise.resolve({ username: '_zoe_' }) } },
+    });
+    Object.assign(guild.members, { fetch: () => Promise.resolve(new Collection()) });
+    await prisma.backup.createMany({
+      data: [
+        { guildId, automatic: false, createdBy: author, data: {} },
+        { guildId, automatic: true, data: {} },
+      ],
+    });
+    const editReply = vi.fn((_message: { embeds: EmbedBuilder[] }) => Promise.resolve());
+    await backupCommand.execute({
+      ...{ guild, guildId, user: { id: author }, editReply },
+      options: { getSubcommand: () => 'list' },
+      deferReply: () => Promise.resolve(),
+    } as unknown as ChatInputCommandInteraction<'cached'>);
+    const text = editReply.mock.calls[0]?.[0].embeds[0]?.data.description;
+    expect(text).toContain('👤 **\\_zoe\\_** (parti)');
+    expect(text).toContain('🤖 automatique');
+    expect(text).not.toContain(author);
   });
 
   it('sauvegarde une fois par jour, garde les plus récentes et respecte /modules', async () => {
