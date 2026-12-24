@@ -19,6 +19,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 🎂 Anniversaires     | `/birthday` `/birthdays`                                                                                                                                                              |
 | 📣 Annonces          | `/announce`                                                                                                                                                                           |
 | 🎭 Rôles             | `/roles` `/temprole`                                                                                                                                                                  |
+| 🚩 Signalements      | `/report` `/reports`, et un clic droit sur un message                                                                                                                                 |
 | 🛡️ Modération        | `/warn` `/unwarn` `/autosanction` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                 |
 | 🔐 Sécurité          | `/security`                                                                                                                                                                           |
 | 📜 Journal           | `/config logs`                                                                                                                                                                        |
@@ -56,6 +57,7 @@ Pour que l'équipe soit notifiée des nouveaux tickets, permettre à tout le mon
 6. `/birthdays settings` pour les anniversaires, `/autosanction set` pour les sanctions automatiques.
 7. `/starboard settings` pour le tableau d'honneur, `/faqs create` pour les réponses enregistrées.
 8. `/announce create` pour les annonces programmées, `/temprole add` pour donner un rôle à durée limitée.
+9. `/reports settings` pour recevoir les signalements des membres.
 
 ### Salons vocaux temporaires
 
@@ -140,6 +142,24 @@ Exemple : `/temprole add user:@zoe role:@VIP duration:30j`. Il faut la permissio
 - Comme pour les autres rôles distribués par le bot, un rôle avec des pouvoirs de modération est refusé.
 - Si le bot ne peut pas retirer le rôle à la fin, le journal le signale, et il réessaie pendant 4 heures.
 
+### Signalements
+
+1. Créer un salon que seule l'équipe voit, puis lancer `/reports settings channel:#signalements`. Un salon visible par tous est refusé. L'option `role` notifie un rôle à chaque nouveau signalement.
+2. Un membre signale un message par un clic droit (ou un appui long sur téléphone), puis Applications > Signaler à l'équipe. Pour signaler une personne : `/report`.
+3. L'équipe répond avec les boutons **Traité** ou **Sans suite**, et peut rouvrir. Les auteurs du signalement sont prévenus en privé.
+
+| Commande                                               | Effet                                                              |
+| ------------------------------------------------------ | ------------------------------------------------------------------ |
+| `/reports list`                                        | Affiche les signalements à traiter, les plus anciens d'abord       |
+| `/reports resolve` `/reports dismiss`                  | Répond par numéro, utile si le message du signalement a été effacé |
+| `/reports settings` `/reports disable` `/reports view` | Règle, ferme ou affiche les signalements                           |
+
+- Répondre demande la permission « Exclure temporairement des membres » et l'accès au salon ; régler demande « Gérer le serveur ». Un modérateur ne peut pas répondre à un signalement qui le vise, sauf le propriétaire du serveur.
+- Le membre signalé n'est jamais prévenu. Tous ceux qui voient le salon de l'équipe savent qui a signalé.
+- Le texte du message est recopié au moment du clic droit : le supprimer ensuite ne l'efface pas du signalement. Les fichiers ne sont pas recopiés, seulement leurs noms.
+- Un message signalé par plusieurs membres n'a qu'un signalement, mis à jour sans nouvelle notification.
+- 10 signalements au plus par membre en 24 heures. Les 10 premiers auteurs d'un signalement sont prévenus de la réponse.
+
 ### Sanctions automatiques
 
 Rien n'est prévu par défaut. Exemple de paliers :
@@ -203,6 +223,8 @@ Le bot lit les messages. Le texte d'un message supprimé et l'archive d'un ticke
 Le texte d'une suggestion, son auteur et les votes de chaque membre sont enregistrés jusqu'à `/suggestions delete`. Le bot n'affiche que le total des votes.
 
 Un message recopié sur le tableau d'honneur est visible dans ce salon jusqu'à sa suppression. La base ne garde que des identifiants, pas son texte.
+
+Pour un signalement, la base garde le membre signalé, les auteurs, leurs raisons et qui a répondu. Les auteurs et les raisons sont effacés de la base 180 jours après la réponse ; le message publié dans le salon de l'équipe reste jusqu'à sa suppression à la main. Le texte du message signalé n'est que dans ce salon.
 
 Pour un rôle temporaire, la base garde l'identifiant du membre, le rôle, la date de fin et qui l'a donné, jusqu'à la fin ou au retrait.
 
