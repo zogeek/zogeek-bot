@@ -477,7 +477,10 @@ describe('/temprole', () => {
           guild: world.guild,
           guildId: world.id,
           user: { id: 'modo' },
-          member: { permissions: new PermissionsBitField(permission) },
+          member: {
+            permissions: new PermissionsBitField(permission),
+            isCommunicationDisabled: () => false,
+          },
           deferUpdate: () => Promise.resolve(),
           editReply,
         } as unknown as ButtonInteraction<'cached'>,

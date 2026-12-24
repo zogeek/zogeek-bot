@@ -72,7 +72,7 @@ Ne pas le refaire dans les commandes :
 - `flags: MessageFlags.Ephemeral` pour une réponse privée (`ephemeral: true` est déprécié).
 - Discord exige une réponse sous 3 secondes : `deferReply()` puis `editReply()` pour tout traitement long.
 - Journaliser avec `logger`, pas `console`.
-- Commande sensible : `setDefaultMemberPermissions`. Un bouton n'hérite pas des permissions de la commande : les vérifier dans son `execute`.
+- Commande sensible : `setDefaultMemberPermissions`. Un bouton n'hérite pas des permissions de la commande : les vérifier dans son `execute` avec `assertMemberHas` (`src/lib/permissions.ts`), qui refuse aussi un membre exclu temporairement : `member.permissions` de discord.js garde ses pouvoirs. Si un rôle suffit pour agir : `assertNotTimedOut`.
 - N'ajouter un intent que dans le module qui s'en sert. `MessageContent`, `GuildMembers` et `GuildPresences` s'activent aussi dans le portail développeur.
 
 ## Base de données

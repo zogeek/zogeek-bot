@@ -21,6 +21,7 @@ import { fetchChannel } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
 import { keepDraft } from '../../lib/draft';
 import { formatDateTime } from '../../lib/format';
+import { assertMemberHas } from '../../lib/permissions';
 import { createAnnouncement, getAnnouncement, updateContent } from './announcement.service';
 import { announcementMessage, assertCanAnnounce, silentMentions } from './mention';
 import { ANNOUNCEMENTS_MODULE } from './publish';
@@ -79,11 +80,7 @@ export function summary({ channelId, nextRunAt, repeat }: Announcement): string 
 
 /** Un formulaire n'hérite pas des permissions de la commande. */
 export function assertAnnouncer(member: GuildMember): void {
-  if (!member.permissions.has(ANNOUNCER)) {
-    throw new UserError(
-      'Il te faut la permission **Gérer le serveur** pour préparer les annonces. Demande-la à un administrateur.',
-    );
-  }
+  assertMemberHas(member, 'ManageGuild', 'pour préparer les annonces');
 }
 
 /** Revérifie les droits du membre sur le salon et le rôle d'une annonce. */

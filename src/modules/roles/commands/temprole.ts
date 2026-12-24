@@ -10,14 +10,13 @@ import {
   type Guild,
 } from 'discord.js';
 
-import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
 import { plural } from '../../../lib/format';
 import { memberLabels, requireMember } from '../../../lib/members';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
-import { assertServerWide, permissionNames } from '../../../lib/permissions';
+import { assertMemberHas, assertServerWide } from '../../../lib/permissions';
 import { assertAbove, assertAssignableRole } from '../../../lib/roles';
 import { auditReason, reasonLine } from '../../moderation/checks';
 import { announceRemoval, announceStart } from '../temp-role.message';
@@ -56,12 +55,7 @@ async function listPage(guild: Guild, viewerId: string, userId: string | null, p
 }
 
 export const tempRolePages = pageButton('temp-list', ({ guild, member, user }, page, [userId]) => {
-  // Un bouton n'hérite pas des permissions de la commande.
-  if (!member.permissions.has(PermissionFlagsBits.ManageRoles)) {
-    throw new UserError(
-      `Il te faut la permission ${permissionNames(['ManageRoles'])} pour lire cette liste.`,
-    );
-  }
+  assertMemberHas(member, 'ManageRoles', 'pour lire cette liste');
   return listPage(guild, user.id, userId ?? null, page);
 });
 

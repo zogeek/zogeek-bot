@@ -13,7 +13,7 @@ import type { Component } from '../../core/module';
 import { ReportStatus, type Report } from '../../generated/prisma/client';
 import { plural } from '../../lib/format';
 import { describeMember } from '../../lib/members';
-import { permissionNames } from '../../lib/permissions';
+import { assertMemberHas } from '../../lib/permissions';
 import { sendPrivate } from '../../lib/private-message';
 import { postLink, refreshReport } from './report.message';
 import { closeReport, findReport, getReporters, reopenReport } from './report.service';
@@ -76,12 +76,7 @@ async function decideReport(
   decision: Decision,
 ): Promise<{ answer: string; notify: () => Promise<string | null> }> {
   const { guild } = member;
-  // Un bouton n'hérite pas des permissions de la commande.
-  if (!member.permissions.has(PermissionFlagsBits.ModerateMembers)) {
-    throw new UserError(
-      `Il te faut la permission ${permissionNames(['ModerateMembers'])} pour répondre à un signalement.`,
-    );
-  }
+  assertMemberHas(member, 'ModerateMembers', 'pour répondre à un signalement');
   const report = await findReport(guild.id, key);
   if (!canSeeReports(member, report.channelId)) {
     throw new UserError(

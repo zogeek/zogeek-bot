@@ -9,10 +9,10 @@ import {
 } from 'discord.js';
 
 import { customId } from '../../core/custom-id';
-import { UserError } from '../../core/errors';
 import type { Component } from '../../core/module';
 import type { FaqEntry } from '../../generated/prisma/client';
 import { keepDraft } from '../../lib/draft';
+import { assertMemberHas } from '../../lib/permissions';
 import { assertAllowedText } from '../security/blocked-text';
 import { createEntry, updateEntry, type FaqText } from './faq.service';
 
@@ -62,11 +62,7 @@ async function submit(
     const { channel, member } = interaction;
     // Un formulaire n'hérite pas des permissions de la commande. Celles du serveur, pas du salon :
     // les réponses valent partout.
-    if (!member.permissions.has(EDITOR)) {
-      throw new UserError(
-        'Il te faut la permission **Gérer les messages** pour préparer les réponses. Demande-la à un administrateur.',
-      );
-    }
+    assertMemberHas(member, 'ManageMessages', 'pour préparer les réponses');
     if (channel) await assertAllowedText(member, channel, [text.name, text.content]);
     const { name } = await save(text);
     await interaction.editReply({

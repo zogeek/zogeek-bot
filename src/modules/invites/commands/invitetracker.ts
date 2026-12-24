@@ -19,7 +19,7 @@ import { Colors } from '../../../lib/colors';
 import { plural } from '../../../lib/format';
 import { memberLabels } from '../../../lib/members';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
-import { missingPermissions, permissionNames } from '../../../lib/permissions';
+import { assertMemberHas, missingPermissions, permissionNames } from '../../../lib/permissions';
 import { settingsMessage } from '../../../lib/settings';
 import { KEEP_DAYS, RECENT_DAYS, getArrival, getInvited } from '../arrival.service';
 import { INVITES_MODULE, inviteTracker } from '../tracker';
@@ -136,12 +136,7 @@ async function listPage(guild: Guild, viewerId: string, inviterId: string, page:
 }
 
 export const invitedPages = pageButton('list', ({ guild, member }, page, [inviterId = '']) => {
-  // Un bouton n'hérite pas des permissions de la commande.
-  if (!member.permissions.has(PermissionFlagsBits.ManageGuild)) {
-    throw new UserError(
-      `Il te faut la permission ${permissionNames(['ManageGuild'])} pour voir cette liste.`,
-    );
-  }
+  assertMemberHas(member, 'ManageGuild', 'pour voir cette liste');
   return listPage(guild, member.id, inviterId, page);
 });
 

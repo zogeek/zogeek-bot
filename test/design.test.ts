@@ -200,7 +200,10 @@ async function readPages(
     guildId,
     guild: { id: guildId, members: { cache: { has: () => true } } },
     user,
-    memberPermissions: new PermissionsBitField(permissions),
+    member: {
+      permissions: new PermissionsBitField(permissions),
+      isCommunicationDisabled: () => false,
+    },
     client: { users: { fetch: () => Promise.resolve(user) } },
     options: { getUser: () => user },
     reply: record,

@@ -99,7 +99,11 @@ describe('/faq et /faqs', () => {
   const { ManageMessages } = PermissionFlagsBits;
   /** `onServer` : permissions du membre hors de ce salon, où il gère toujours les messages. */
   function setup(guildId = snowflake(), onServer: bigint = ManageMessages) {
-    const member = { permissions: new PermissionsBitField(onServer), guild: { members: {} } };
+    const member = {
+      permissions: new PermissionsBitField(onServer),
+      isCommunicationDisabled: () => false,
+      guild: { members: {} },
+    };
     const memberPermissions = new PermissionsBitField(ManageMessages);
     const target = { id: snowflake(), toString: () => '<@42>' };
     const run = async (command: typeof faq, subcommand = '', topic = '', mention = false) => {

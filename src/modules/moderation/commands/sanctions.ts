@@ -10,14 +10,13 @@ import {
   type User,
 } from 'discord.js';
 
-import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { type SanctionType } from '../../../generated/prisma/client';
 import { Colors } from '../../../lib/colors';
 import { plural, truncate } from '../../../lib/format';
 import { memberLabels } from '../../../lib/members';
 import { pageButton, pagedMessage, paginate } from '../../../lib/pagination';
-import { permissionNames } from '../../../lib/permissions';
+import { assertMemberHas } from '../../../lib/permissions';
 import { getSanctions } from '../sanction.service';
 import { countWarnings } from '../warn.service';
 
@@ -72,13 +71,8 @@ async function sanctionsPage(guild: Guild, viewerId: string, target: User, page:
 
 export const sanctionsPages = pageButton(
   'sanctions',
-  async ({ client, guild, memberPermissions, user }, page, [targetId = '']) => {
-    // Un bouton n'hérite pas des permissions de la commande.
-    if (!memberPermissions.has(PermissionFlagsBits.ModerateMembers)) {
-      throw new UserError(
-        `Il te faut la permission ${permissionNames(['ModerateMembers'])} pour lire cet historique.`,
-      );
-    }
+  async ({ client, guild, member, user }, page, [targetId = '']) => {
+    assertMemberHas(member, 'ModerateMembers', 'pour lire cet historique');
     return sanctionsPage(guild, user.id, await client.users.fetch(targetId), page);
   },
 );

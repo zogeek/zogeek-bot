@@ -18,7 +18,7 @@ import { Colors } from '../../../lib/colors';
 import { noMaskedLinks, plural, truncate } from '../../../lib/format';
 import { describeMember } from '../../../lib/members';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
-import { permissionNames } from '../../../lib/permissions';
+import { assertMemberHas, permissionNames } from '../../../lib/permissions';
 import { numberChoices } from '../../../lib/search';
 import { channelSetting, roleSetting, settingsMessage } from '../../../lib/settings';
 import { answerDecision, canSeeReports } from '../decision';
@@ -75,12 +75,7 @@ async function listPage(member: GuildMember, page: number) {
 }
 
 export const reportPages = pageButton('list', ({ member }, page) => {
-  // Un bouton n'hérite pas des permissions de la commande.
-  if (!member.permissions.has(PermissionFlagsBits.ModerateMembers)) {
-    throw new UserError(
-      `Il te faut la permission ${permissionNames(['ModerateMembers'])} pour lire les signalements.`,
-    );
-  }
+  assertMemberHas(member, 'ModerateMembers', 'pour lire les signalements');
   return listPage(member, page);
 });
 
