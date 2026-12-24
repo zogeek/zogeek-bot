@@ -88,7 +88,11 @@ export async function createTicketChannel(
 /** Montre ou cache le salon aux membres invités (le staff y accède par son rôle). */
 export async function setParticipantsAccess(channel: TextChannel, visible: boolean): Promise<void> {
   const participants = [...channel.permissionOverwrites.cache.values()].filter(
-    ({ id, type }) => type === OverwriteType.Member && id !== channel.client.user.id,
+    ({ id, type, allow }) =>
+      type === OverwriteType.Member &&
+      id !== channel.client.user.id &&
+      // Ne pas donner accès à un membre à qui l'équipe a interdit ce salon.
+      (!visible || allow.has(PermissionFlagsBits.SendMessages)),
   );
   for (const { id } of participants) {
     // Sans `type`, discord.js cherche l'ID dans son cache et échoue si le membre n'y est pas.
