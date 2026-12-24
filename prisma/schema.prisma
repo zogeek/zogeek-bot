@@ -542,6 +542,27 @@ enum AnnouncementRepeat {
   MONTHLY
 }
 
+// Salon dont le nom affiche un nombre tenu à jour, voir /counter
+model Counter {
+  channelId String      @id
+  guildId   String
+  type      CounterType
+  roleId    String?     // Rôle compté, pour ROLE
+  template  String      // Nom du salon, avec {nombre}
+
+  createdAt DateTime    @default(now())
+
+  @@index([guildId, createdAt])
+}
+
+enum CounterType {
+  MEMBERS
+  HUMANS
+  BOTS
+  BOOSTS
+  ROLE
+}
+
 // Copie des rôles et des salons d'un serveur
 model Backup {
   id        String   @id @default(cuid())
