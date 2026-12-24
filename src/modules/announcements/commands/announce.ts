@@ -174,9 +174,10 @@ export const announce: Command = {
     if (subcommand === 'create' && channel) {
       const roleId = options.getRole('role')?.id ?? null;
       assertCanAnnounce(member, channel, roleId);
-      const runAt = firstRun(readTime(timeText ?? ''), dateText ? readDate(dateText) : null);
+      const minute = readTime(timeText ?? '');
+      const runAt = firstRun(minute, dateText ? readDate(dateText) : null);
       await interaction.showModal(
-        createForm({ channelId: channel.id, roleId, repeat: repeat ?? 'ONCE', runAt }),
+        createForm({ channelId: channel.id, roleId, repeat: repeat ?? 'ONCE', runAt, minute }),
       );
       return;
     }
