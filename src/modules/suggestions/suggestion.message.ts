@@ -3,7 +3,6 @@ import {
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
-  escapeMaskedLink,
   userMention,
   type Guild,
 } from 'discord.js';
@@ -12,6 +11,7 @@ import { customId } from '../../core/custom-id';
 import { logger } from '../../core/logger';
 import { SuggestionStatus, type Suggestion } from '../../generated/prisma/client';
 import { Colors } from '../../lib/colors';
+import { noMaskedLinks } from '../../lib/format';
 import { LatestRunner } from '../../lib/latest-runner';
 import { getWithVotes, type Votes } from './suggestion.service';
 
@@ -30,7 +30,7 @@ export function suggestionMessage(suggestion: Suggestion, votes: Votes) {
     .setColor(color)
     .setTitle(`💡 Suggestion n°${number}`)
     // Un membre ne doit pas pouvoir cacher une adresse sous un autre texte au nom du bot.
-    .setDescription(`${escapeMaskedLink(content)}\n\n👤 Proposée par ${userMention(authorId)}`)
+    .setDescription(`${noMaskedLinks(content)}\n\n👤 Proposée par ${userMention(authorId)}`)
     .addFields({
       name: label,
       value: decidedBy

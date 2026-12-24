@@ -11,7 +11,7 @@ import {
 } from 'discord.js';
 
 import { Colors } from '../../lib/colors';
-import { cut, plural } from '../../lib/format';
+import { cut, noMaskedLinks, plural } from '../../lib/format';
 import { permissionChanges } from '../../lib/permissions';
 
 /** Actions du journal d'audit de Discord recopiées dans le salon. */
@@ -146,5 +146,5 @@ function show(value: unknown): string {
       .join(', ');
     return cut(names, 200);
   }
-  return typeof value === 'object' ? '(détails)' : cut(String(value), 200);
+  return typeof value === 'object' ? '(détails)' : noMaskedLinks(cut(String(value), 200));
 }

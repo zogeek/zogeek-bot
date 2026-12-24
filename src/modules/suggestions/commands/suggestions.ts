@@ -4,7 +4,6 @@ import {
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
-  escapeMaskedLink,
   type ChatInputCommandInteraction,
   type Guild,
   type SlashCommandIntegerOption,
@@ -18,7 +17,7 @@ import { SuggestionStatus, type Suggestion } from '../../../generated/prisma/cli
 import { assertCanSend } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
 import { isGone } from '../../../lib/discord-errors';
-import { truncate } from '../../../lib/format';
+import { noMaskedLinks, truncate } from '../../../lib/format';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { SUGGESTIONS_MODULE, refreshMessage } from '../suggestion.message';
 import { decide, deleteSuggestion, getPending, getSuggestion, reopen } from '../suggestion.service';
@@ -46,7 +45,7 @@ async function notifyAuthor(guild: Guild, suggestion: Suggestion): Promise<void>
   const approved = suggestion.status === SuggestionStatus.APPROVED;
   const lines = [
     `**Serveur :** ${guild.name}`,
-    `**Suggestion :** ${escapeMaskedLink(suggestion.content)}`,
+    `**Suggestion :** ${noMaskedLinks(suggestion.content)}`,
   ];
   if (suggestion.answer) lines.push(`**Réponse :** ${suggestion.answer}`);
   try {
@@ -80,7 +79,7 @@ async function listPage(guildId: string, viewerId: string, page: number) {
   const { total, pages, suggestions } = await getPending(guildId, PAGE_SIZE, page);
   const lines = suggestions.map(({ number, content, up, down, channelId, messageId }) => {
     const link = `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
-    return `**[n°${number}](${link})** · 👍 ${up} · 👎 ${down}\n${escapeMaskedLink(truncate(content, MAX_PREVIEW))}`;
+    return `**[n°${number}](${link})** · 👍 ${up} · 👎 ${down}\n${noMaskedLinks(truncate(content, MAX_PREVIEW))}`;
   });
   const embed = new EmbedBuilder()
     .setColor(Colors.primary)

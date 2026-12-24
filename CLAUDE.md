@@ -45,6 +45,7 @@ Ne pas le refaire dans les commandes :
 - Un refus dit ce qui bloque, puis quoi faire : « Ta banque est pleine. Retire des coins avec `/withdraw`. » Une liste vide dit comment la remplir. Une commande citée entre accents graves doit exister (vérifié par `test/design.test.ts`).
 - Couleurs : `Colors` donne le sens de chacune. Confirmation courte en texte simple ; liste, profil ou réglages dans un embed. Une information par ligne, sans `|` : l'écran d'un téléphone est étroit.
 - Nombres et accords : `formatNumber`, `plural`, `truncate` et `cut` dans `src/lib/format.ts` (jamais `.slice` sur un texte affiché : il coupe les emojis), jamais « message(s) ».
+- Texte écrit par un membre dans un embed du bot : `noMaskedLinks` (`src/lib/format.ts`), pas `escapeMaskedLink` de discord.js, qui se contourne.
 - `flags: MessageFlags.Ephemeral` pour une réponse privée (`ephemeral: true` est déprécié).
 - Discord exige une réponse sous 3 secondes : `deferReply()` puis `editReply()` pour tout traitement long.
 - Journaliser avec `logger`, pas `console`.

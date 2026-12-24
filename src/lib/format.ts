@@ -46,3 +46,11 @@ const MEDALS = ['🥇', '🥈', '🥉'];
 export function rankLabel(index: number): string {
   return MEDALS[index] ?? `**${index + 1}.**`;
 }
+
+/**
+ * Empêche « [texte](adresse) » de cacher une adresse sous un autre texte, au nom du bot.
+ * `escapeMaskedLink` de discord.js ne suffit pas : une barre oblique déjà présente annule la sienne.
+ */
+export function noMaskedLinks(text: string): string {
+  return text.replaceAll('](', ']\u200b(');
+}

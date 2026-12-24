@@ -16,7 +16,7 @@ import type { Command } from '../../../core/module';
 import { BurstLimiter } from '../../../core/rate-limiter';
 import { Colors } from '../../../lib/colors';
 import { MINUTE_MS } from '../../../lib/duration';
-import { formatDuration } from '../../../lib/format';
+import { formatDuration, noMaskedLinks } from '../../../lib/format';
 import { requireMember } from '../../../lib/members';
 import { sendLog } from '../../logs/log.service';
 import {
@@ -83,7 +83,7 @@ async function rename(interaction: Interaction, channel: VoiceChannel): Promise<
       .setColor(Colors.warning)
       .setTitle('🔊 Salon vocal renommé')
       .setDescription(
-        `**Par :** ${interaction.user}\n${escapeMarkdown(old)} → ${escapeMarkdown(name)}`,
+        `**Par :** ${interaction.user}\n${noMaskedLinks(`${escapeMarkdown(old)} → ${escapeMarkdown(name)}`)}`,
       ),
   );
   return `✏️ Ton salon s'appelle maintenant **${escapeMarkdown(name)}**.`;
