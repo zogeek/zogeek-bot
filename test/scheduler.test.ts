@@ -59,9 +59,9 @@ describe('Scheduler', () => {
     await scheduler.runDueTasks();
     expect(run).toHaveBeenCalledTimes(1);
 
-    for (let hour = 1; hour <= 6; hour++) await scheduler.runDueTasks(later(hour * 3_600_000));
-    expect(run).toHaveBeenCalledTimes(5);
-    expect(await find()).toMatchObject({ attempts: 5, lastError: 'Error: Discord en panne' });
+    for (let hour = 1; hour <= 11; hour++) await scheduler.runDueTasks(later(hour * 5 * 3_600_000));
+    expect(run).toHaveBeenCalledTimes(10);
+    expect(await find()).toMatchObject({ attempts: 10, lastError: 'Error: Discord en panne' });
     expect((await find())?.failedAt).not.toBeNull();
   });
 
@@ -105,5 +105,20 @@ describe('Scheduler', () => {
     scheduler.start();
     await scheduler.stop();
     expect(finished).toBe(true);
+  });
+
+  it('résiste à une panne de deux heures', async () => {
+    const outageEnd = later(2 * 3_600_000);
+    let now = new Date();
+    const { task, create, find } = setup(() =>
+      now < outageEnd ? Promise.reject(new Error('Discord en panne')) : Promise.resolve(),
+    );
+    await scheduleTask(task, { key: 'a', runAt: PAST, payload: { value: 1 } });
+    const scheduler = create();
+    for (let minute = 0; minute <= 300; minute++) {
+      now = later(minute * 60_000);
+      await scheduler.runDueTasks(now);
+    }
+    expect(await find()).toBeNull();
   });
 });

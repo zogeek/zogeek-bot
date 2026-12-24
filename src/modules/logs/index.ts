@@ -1,4 +1,4 @@
-import { EmbedBuilder, GatewayIntentBits, TimestampStyles, time } from 'discord.js';
+import { EmbedBuilder, GatewayIntentBits, Partials, TimestampStyles, time } from 'discord.js';
 
 import { defineEvent, type BotModule } from '../../core/module';
 import { Colors } from '../../lib/colors';
@@ -18,6 +18,8 @@ export const logsModule: BotModule = {
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
   ],
+  // Sinon discord.js tait le départ d'un membre absent du cache (après un redémarrage).
+  partials: [Partials.GuildMember],
   events: [
     defineEvent({
       // Discord ne l'envoie que si le bot a la permission « Voir les logs du serveur ».

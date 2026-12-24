@@ -28,11 +28,12 @@ export class RaidDetector {
       return { started: false, kick: [userId] };
     }
     const since = now - limit.seconds * 1000;
-    state.recent = state.recent.filter(({ at }) => at > since);
+    // Un membre qui part et revient ne compte qu'une fois.
+    state.recent = state.recent.filter((entry) => entry.at > since && entry.userId !== userId);
     state.recent.push({ userId, at: now });
     if (state.recent.length < limit.joins) return { started: false, kick: [] };
 
-    const kick = [...new Set(state.recent.map((entry) => entry.userId))];
+    const kick = state.recent.map((entry) => entry.userId);
     state.recent = [];
     state.lockedUntil = now + RAID_LOCK_MS;
     return { started: true, kick };

@@ -69,6 +69,8 @@ function describeTarget(entry: GuildAuditLogsEntry): string {
   const named = entry.changes.find((change) => change.key === 'name');
   const deletedName = named?.old && !named.new ? `**${show(named.old)}**` : null;
   const { targetType } = entry;
+  // discord.js annonce un message, mais Discord donne ici l'ID du salon.
+  if (entry.action === AuditLogEvent.MessageBulkDelete) return channelMention(id);
   if (targetType === 'User' || targetType === 'Message') return userMention(id);
   if (targetType === 'Channel') return deletedName ?? channelMention(id);
   if (targetType === 'Role') return deletedName ?? roleMention(id);

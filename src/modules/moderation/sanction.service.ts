@@ -1,5 +1,5 @@
 import { cancelTask, scheduleTask } from '../../core/scheduler';
-import { prisma } from '../../database/client';
+import { DISCORD_TRANSACTION, prisma } from '../../database/client';
 import { SanctionType, type Sanction } from '../../generated/prisma/client';
 import { unbanKey, unbanTask } from './unban.task';
 
@@ -34,7 +34,7 @@ export async function applySanction(
       await cancelTask(unbanTask, unbanKey(guildId, userId), tx);
     }
     await apply?.();
-  });
+  }, DISCORD_TRANSACTION);
 }
 
 export async function getSanctions(

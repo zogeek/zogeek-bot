@@ -24,7 +24,7 @@ Ne pas le refaire dans les commandes :
 
 - **Erreurs** : lever `UserError('message en français')` pour un refus, l'utilisateur le voit en privé. Toute autre erreur est journalisée et masquée. Pas de `try/catch` pour afficher une erreur.
 - **Serveur uniquement** : `interaction.guildId` et `interaction.member` sont toujours définis.
-- **Module désactivé** : commandes, composants et événements sont filtrés par serveur. Les tâches programmées s'exécutent quand même (un bannissement temporaire doit se terminer).
+- **Module désactivé** : commandes, composants et événements sont filtrés par serveur. Les tâches programmées s'exécutent quand même (un bannissement temporaire doit se terminer) ; un événement qui les accompagne déclare `evenIfDisabled`.
 - **Anti-spam et permissions du bot** : champs `cooldownSeconds` et `botPermissions` de la commande.
 - **Boutons, menus, formulaires durables** : les déclarer dans `components` avec `customId(module, id, ...args)`. Pour un composant temporaire géré par un collecteur, prendre un customId qui ne commence pas par `<module>:`.
 - **Action différée** (fin de giveaway, débannissement, rappel) : `defineTask` + `scheduleTask`, jamais `setTimeout`. `run` peut être rejoué après un crash et doit le supporter.
@@ -51,7 +51,7 @@ Ne pas le refaire dans les commandes :
 - Modifier un solde, un inventaire ou de l'XP : `prisma.$transaction`, puis `lockUsers` avec **tous** les profils concernés en un seul appel, puis vérifier et écrire avec `tx`. Lire le solde avant le verrou permettrait de dépenser deux fois les mêmes coins.
 - Tout mouvement de coins gagnés, dépensés ou transférés crée une `Transaction` dans la même transaction.
 - Changement de schéma : ajouter un dossier dans `prisma/migrations/` et ne jamais modifier une migration existante. Demander avant toute commande qui modifie la base pointée par `.env` (`npm run db:migrate`, `prisma migrate`, `prisma db`).
-- Action Discord liée à une écriture (bannir, créer un salon, donner un rôle) : l'appeler en dernier dans la transaction, pour que rien ne soit enregistré si Discord refuse (voir `applySanction`).
+- Action Discord liée à une écriture (bannir, créer un salon, donner un rôle) : l'appeler en dernier dans la transaction, pour que rien ne soit enregistré si Discord refuse, et passer `DISCORD_TRANSACTION` à `$transaction` (voir `applySanction`).
 - Les fichiers de test tournent en parallèle sur la même base : ne jamais vider une table entière, filtrer sur un `guildId` unique.
 - Toute logique qui touche à des soldes ou à un verrou a un test d'accès simultanés (`race` dans `test/helpers.ts`).
 

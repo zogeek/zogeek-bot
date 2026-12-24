@@ -49,6 +49,7 @@ describe('/config announcements', () => {
           channel && {
             id: channel.id,
             guild: { members: { me: {} } },
+            isThread: () => false,
             permissionsFor: () => ({ has: () => channel.canSend }),
           },
       },

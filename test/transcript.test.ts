@@ -48,6 +48,7 @@ async function setup(count: number, canSend = true) {
     guild,
     send,
     isSendable: () => true,
+    isThread: () => false,
     permissionsFor: () => ({ has: () => canSend }),
   });
   const channel = {

@@ -1,8 +1,9 @@
-import { DiscordAPIError, type Client } from 'discord.js';
+import { DiscordAPIError, type ChatInputCommandInteraction, type Client } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { prisma } from '../src/database/client';
+import { giveaway as command } from '../src/modules/giveaways/commands/giveaway';
 import { endTask } from '../src/modules/giveaways/end.task';
 import {
   drawGiveaway,
@@ -117,5 +118,40 @@ describe('giveaways', () => {
         { client: {} as Client<true>, guildId: null, attempt: 1 },
       ),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('/giveaway sur un giveaway dont la fin a été abandonnée', () => {
+  const execute = (subcommand: string, guildId: string, id: string) =>
+    command.execute({
+      guildId,
+      guild: { channels: { cache: new Map() } },
+      user: { id: snowflake() },
+      options: { getSubcommand: () => subcommand, getString: () => id },
+      deferReply: () => Promise.resolve(),
+      editReply: () => Promise.resolve(),
+    } as unknown as ChatInputCommandInteraction<'cached'>);
+  const findEnd = (key: string) =>
+    prisma.scheduledTask.findUnique({ where: { type_key: { type: endTask.type, key } } });
+
+  it('relance le tirage avec end', async () => {
+    const { id, guildId } = await createGiveaway();
+    await execute('end', guildId, id);
+    expect(await findEnd(id)).toMatchObject({ failedAt: null, attempts: 0 });
+
+    await prisma.giveaway.update({
+      where: { id },
+      data: { drawnAt: new Date(), announcedAt: new Date() },
+    });
+    await expect(execute('end', guildId, id)).rejects.toThrow(UserError);
+  });
+
+  it('annule avec cancel, mais jamais après le tirage', async () => {
+    const stuck = await createGiveaway();
+    await execute('cancel', stuck.guildId, stuck.id);
+    expect(await prisma.giveaway.findUnique({ where: { id: stuck.id } })).toBeNull();
+
+    const drawn = await drawGiveaway(await createGiveaway(), everyone);
+    await expect(execute('cancel', drawn.guildId, drawn.id)).rejects.toThrow(UserError);
   });
 });

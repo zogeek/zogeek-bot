@@ -19,6 +19,9 @@ const SAVED_TYPES = [
   ChannelType.GuildStageVoice,
 ] as const;
 
+/** Limite de Discord. */
+const MEMBERS_PER_REQUEST = 100;
+
 const permissions = z.string().regex(/^\d+$/);
 
 export const snapshotSchema = z.object({
@@ -72,8 +75,12 @@ export function takeSnapshot(guild: Guild, ignoredChannels: ReadonlySet<string>)
     }));
 
   const channels: SavedChannel[] = [];
-  for (const channel of guild.channels.cache.values()) {
-    if (channel.isThread() || ignoredChannels.has(channel.id)) continue;
+  // Un salon recréé arrive en bas : garder ici l'ordre affiché sur le serveur.
+  const ordered = [...guild.channels.cache.values()]
+    .filter((channel) => !channel.isThread())
+    .sort((a, b) => a.rawPosition - b.rawPosition);
+  for (const channel of ordered) {
+    if (ignoredChannels.has(channel.id)) continue;
     const type = SAVED_TYPES.find((saved) => saved === channel.type);
     if (type === undefined) continue;
     channels.push({
@@ -165,6 +172,8 @@ export async function restoreSnapshot(
     });
   }
 
+  await loadMembers(guild, missing.channels);
+
   // Les catégories d'abord : les autres salons s'y rangent.
   const ordered = [...missing.channels].sort(
     (a, b) =>
@@ -180,6 +189,23 @@ export async function restoreSnapshot(
     });
   }
   return result;
+}
+
+/** Charge les membres cités dans les permissions : après un redémarrage, le cache est presque vide. */
+async function loadMembers(guild: Guild, channels: SavedChannel[]): Promise<void> {
+  const ids = channels
+    .flatMap((channel) => channel.overwrites)
+    .filter(({ id, type }) => type === OverwriteType.Member && !guild.members.cache.has(id))
+    .map(({ id }) => id);
+  const unique = [...new Set(ids)];
+  for (let i = 0; i < unique.length; i += MEMBERS_PER_REQUEST) {
+    const user = unique.slice(i, i + MEMBERS_PER_REQUEST);
+    try {
+      await guild.members.fetch({ user, time: 15_000 });
+    } catch (error) {
+      logger.warn({ err: error, guildId: guild.id }, 'Membres non chargés pour la restauration');
+    }
+  }
 }
 
 function channelOptions(

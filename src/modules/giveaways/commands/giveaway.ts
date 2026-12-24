@@ -8,13 +8,13 @@ import {
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { cancelTask, scheduleTask } from '../../../core/scheduler';
-import { prisma } from '../../../database/client';
+import { DISCORD_TRANSACTION, prisma } from '../../../database/client';
 import { assertCanSend } from '../../../lib/channels';
 import { isGone } from '../../../lib/discord-errors';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
 import { eligibility, endTask } from '../end.task';
 import { giveawayMessage, mentions } from '../giveaway.message';
-import { getGiveaway, getGiveaways, isRunning, rerollGiveaway } from '../giveaway.service';
+import { getGiveaway, getGiveaways, rerollGiveaway } from '../giveaway.service';
 
 const giveawayOption = (option: SlashCommandStringOption) =>
   option
@@ -104,7 +104,7 @@ export const giveaway: Command = {
         );
         const message = await channel.send(giveawayMessage(created, 0));
         await tx.giveaway.update({ where: { id: created.id }, data: { messageId: message.id } });
-      });
+      }, DISCORD_TRANSACTION);
       await interaction.editReply('✅ Giveaway lancé !');
       return;
     }
@@ -123,8 +123,10 @@ export const giveaway: Command = {
       return;
     }
 
-    if (!isRunning(current)) throw new UserError('Ce giveaway est déjà terminé.');
+    // Se fier au résultat, pas à la date : si la fin programmée a été abandonnée après une
+    // longue panne, `end` la relance et `cancel` reste possible.
     if (subcommand === 'end') {
+      if (current.announcedAt) throw new UserError('Ce giveaway est déjà terminé.');
       await prisma.$transaction(async (tx) => {
         const endsAt = new Date();
         await tx.giveaway.update({ where: { id: current.id }, data: { endsAt } });
@@ -140,7 +142,8 @@ export const giveaway: Command = {
 
     await prisma.$transaction(async (tx) => {
       await cancelTask(endTask, current.id, tx);
-      await tx.giveaway.delete({ where: { id: current.id } });
+      const { count } = await tx.giveaway.deleteMany({ where: { id: current.id, drawnAt: null } });
+      if (count === 0) throw new UserError('Ce giveaway est déjà terminé.');
     });
     const target = guild.channels.cache.get(current.channelId);
     if (current.messageId && target?.isTextBased()) {
@@ -152,12 +155,15 @@ export const giveaway: Command = {
   },
 
   async autocomplete(interaction) {
-    const running = interaction.options.getSubcommand() !== 'reroll';
+    const subcommand = interaction.options.getSubcommand();
     const search = interaction.options.getFocused().toLowerCase();
     const giveaways = await getGiveaways(interaction.guildId, 100);
     await interaction.respond(
       giveaways
-        .filter((row) => (running ? isRunning(row) : row.drawnAt !== null))
+        .filter((row) => {
+          if (subcommand === 'reroll') return row.drawnAt !== null;
+          return (subcommand === 'end' ? row.announcedAt : row.drawnAt) === null;
+        })
         .filter((row) => row.prize.toLowerCase().includes(search))
         .slice(0, 25)
         .map((row) => ({ name: row.prize.slice(0, 100), value: row.id })),

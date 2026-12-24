@@ -64,10 +64,11 @@ export const roles: Command = {
       .setDescription(
         options.getString('text') ?? 'Clique sur un bouton pour prendre ou retirer un rôle.',
       );
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     await channel.send({
       embeds: [embed],
       components: [new ActionRowBuilder<ButtonBuilder>().addComponents(buttons)],
     });
-    await interaction.reply({ content: '✅ Panneau envoyé.', flags: MessageFlags.Ephemeral });
+    await interaction.editReply('✅ Panneau envoyé.');
   },
 };

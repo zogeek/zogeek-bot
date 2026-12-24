@@ -22,7 +22,8 @@ export const untimeout: Command = {
     assertCanSanction(interaction, member.id, member, 'moderatable');
     if (!member.isCommunicationDisabled()) throw new UserError("Ce membre n'est pas exclu.");
 
+    await interaction.deferReply();
     await member.timeout(null, auditReason(interaction, reason));
-    await interaction.reply(`🔊 ${member} peut de nouveau parler.${reasonLine(reason)}`);
+    await interaction.editReply(`🔊 ${member} peut de nouveau parler.${reasonLine(reason)}`);
   },
 };

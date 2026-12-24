@@ -41,6 +41,8 @@ export type Component = { id: string } & (
 
 export interface EventListener<E extends keyof ClientEvents = keyof ClientEvents> {
   event: E;
+  /** Écouter aussi quand le module est désactivé, pour ce qui accompagne une tâche programmée. */
+  evenIfDisabled?: boolean;
   execute(...args: ClientEvents[E]): Promise<void> | void;
 }
 

@@ -1,19 +1,25 @@
 import {
   AuditLogEvent,
   DiscordAPIError,
+  GuildAuditLogsEntry,
   PermissionFlagsBits,
   PermissionsBitField,
   type Client,
-  type GuildAuditLogsEntry,
+  type Guild,
+  type GuildBasedChannel,
   type GuildMember,
+  type PartialGuildMember,
   type Role,
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { updateGuildConfig } from '../src/core/guild-settings';
+import { Registry } from '../src/core/registry';
+import { assertCanSend } from '../src/lib/channels';
 import { assertAssignableRole, roleProblem } from '../src/lib/roles';
 import { giveRewards, setReward } from '../src/modules/levels/reward.service';
+import { logsModule } from '../src/modules/logs';
 import { describeEntry } from '../src/modules/logs/audit-entry';
 import {
   MAX_REMINDERS,
@@ -22,7 +28,9 @@ import {
   getReminders,
   reminderTask,
 } from '../src/modules/utility/reminder.service';
+import { welcomeModule } from '../src/modules/welcome';
 import { fillTemplate, sendWelcome } from '../src/modules/welcome/welcome.service';
+import { realGuild } from './discord';
 import { snowflake } from './helpers';
 
 function fakeRole(overrides: Record<string, unknown> = {}, permissions: bigint[] = []) {
@@ -110,6 +118,29 @@ describe('accueil', () => {
   });
 });
 
+describe('départs', () => {
+  // Après un redémarrage, le cache de discord.js ne contient presque aucun membre.
+  it.each([welcomeModule, logsModule])(
+    "reçoit le départ d'un membre absent du cache ($name)",
+    (module) => {
+      const { client, guild, receive } = realGuild(new Registry([module]).partials());
+      const left = vi.fn((_member: GuildMember | PartialGuildMember) => undefined);
+      client.on('guildMemberRemove', left);
+      const id = snowflake();
+      receive('GuildMemberRemove', {
+        guild_id: guild.id,
+        user: { id, username: 'zoé', discriminator: '0' },
+      });
+
+      expect(left).toHaveBeenCalledOnce();
+      const member = left.mock.calls[0]?.[0];
+      if (!member) throw new Error('Membre manquant');
+      expect(fillTemplate('{membre} {pseudo}', member)).toBe(`<@${id}> zoé`);
+      expect(String(member)).toBe(`<@${id}>`);
+    },
+  );
+});
+
 describe('journal', () => {
   const entry = (overrides: Record<string, unknown>) =>
     ({
@@ -132,6 +163,22 @@ describe('journal', () => {
       changes: [{ key: 'name', old: 'général' }],
     });
     expect(describeEntry(deleted, 'bot')?.data.description).toContain('**général**');
+  });
+
+  it('nomme le salon, et non un membre, pour une suppression en masse', () => {
+    const { guild, channel } = realGuild();
+    const Entry = GuildAuditLogsEntry as unknown as new (
+      guild: Guild,
+      data: unknown,
+    ) => GuildAuditLogsEntry;
+    const bulkDelete = new Entry(guild, {
+      id: snowflake(),
+      action_type: AuditLogEvent.MessageBulkDelete,
+      target_id: channel.id,
+      user_id: snowflake(),
+      options: { count: '12' },
+    });
+    expect(describeEntry(bulkDelete, 'bot')?.data.description).toContain(`<#${channel.id}>`);
   });
 
   it('ignore les salons créés par le bot, mais pas ses bannissements', () => {
@@ -181,5 +228,22 @@ describe('rappels', () => {
     );
     expect(send).toHaveBeenCalledOnce();
     await expect(run(new Error('réseau'))).rejects.toThrow('réseau');
+  });
+});
+
+describe('assertCanSend', () => {
+  const channel = (thread: boolean, permission: bigint) =>
+    ({
+      guild: { members: { me: {} } },
+      isThread: () => thread,
+      permissionsFor: () => new PermissionsBitField([PermissionFlagsBits.ViewChannel, permission]),
+    }) as unknown as GuildBasedChannel;
+
+  it('vérifie la permission propre aux fils', () => {
+    const { SendMessages, SendMessagesInThreads } = PermissionFlagsBits;
+    expect(() => assertCanSend(channel(false, SendMessages))).not.toThrow();
+    expect(() => assertCanSend(channel(false, SendMessagesInThreads))).toThrow(UserError);
+    expect(() => assertCanSend(channel(true, SendMessagesInThreads))).not.toThrow();
+    expect(() => assertCanSend(channel(true, SendMessages))).toThrow(UserError);
   });
 });

@@ -1,7 +1,9 @@
+import { OverwriteType } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { prisma } from '../src/database/client';
+import { setParticipantsAccess } from '../src/modules/tickets/ticket.channel';
 import {
   claimTicket,
   closeTicket,
@@ -9,6 +11,7 @@ import {
   openTicket,
   reopenTicket,
 } from '../src/modules/tickets/ticket.service';
+import { realGuild } from './discord';
 import { race, snowflake } from './helpers';
 
 function setup() {
@@ -77,5 +80,14 @@ describe('tickets', () => {
       closedAt: null,
       closedBy: null,
     });
+  });
+
+  // Après un redémarrage, le cache de discord.js ne contient presque aucun membre.
+  it("cache le ticket d'un membre absent du cache, par exemple parti du serveur", async () => {
+    const { channel, ownerId, put } = realGuild();
+    await setParticipantsAccess(channel, false);
+    expect(put).toHaveBeenCalledOnce();
+    expect(put.mock.calls[0]?.[0]).toContain(ownerId);
+    expect(put.mock.calls[0]?.[1]).toMatchObject({ body: { type: OverwriteType.Member } });
   });
 });
