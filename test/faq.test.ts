@@ -80,7 +80,7 @@ describe('réponses enregistrées : noms', () => {
   it('ne donne pas accès aux réponses d’un autre serveur', async () => {
     const [guildId, other] = [snowflake(), snowflake()];
     const { id } = await createEntry(guildId, { name: 'Règles', content: 'A' });
-    await expect(getEntry(other, 'Règles')).rejects.toThrow("n'existe pas");
+    await expect(getEntry(other, 'Règles')).rejects.toThrow('Aucune réponse');
     await expect(updateEntry(other, id, 1, { name: 'X', content: 'X' })).rejects.toThrow();
     await expect(deleteEntry(other, 'Règles')).rejects.toThrow();
     expect((await getEntry(guildId, 'Règles')).content).toBe('A');
@@ -159,7 +159,7 @@ describe('/faq et /faqs', () => {
     expect((await getEntry(guildId, text.name)).content).toBe('Fermé.');
 
     expect((await run(faqs, 'delete', text.name)).reply?.content).toContain('supprimée');
-    await expect(run(faq, '', text.name)).rejects.toThrow("n'existe pas");
+    await expect(run(faq, '', text.name)).rejects.toThrow('Aucune réponse');
   });
 
   it('rend son texte au modérateur quand l’enregistrement est refusé', async () => {

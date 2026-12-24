@@ -39,7 +39,9 @@ Ne pas le refaire dans les commandes :
 - **Permission manquante, membre absent** : `missingPermissions` et `permissionNames` (noms français de Discord) dans `src/lib/permissions.ts`, `requireMember` dans `src/lib/members.ts`.
 - **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`. Pour un salon choisi il y a longtemps, `fetchChannel`, et `wakeThread` avant de modifier un message : c'est peut-être un fil archivé.
 - **Texte d'un membre publié par le bot** : `assertAllowedText` (`src/modules/security/blocked-text.ts`) avant de le publier. L'AutoMod de Discord ne filtre pas les messages d'un bot.
-- **Sanction** : `sanctionWithNotice` (message privé) autour de `applySanction`.
+- **Sanction** : `sanctionWithNotice` (message privé) autour de `applySanction`. Ajouter sa `note` à la réponse : elle dit au modérateur si le membre n'a pas pu être prévenu.
+- **Message privé** : `sendPrivate` (`src/lib/private-message.ts`), qui n'échoue jamais. Un membre touché par une action du bot sans avoir lancé de commande (expulsé, déconnecté) doit savoir pourquoi, avec une limite pour ne pas écrire à toute une vague.
+- **Long texte écrit par un membre** : `keepDraft` (`src/lib/draft.ts`) lui rend son texte en cas de refus.
 - **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules. Avant d'y recopier le contenu d'un salon, vérifier `wouldExpose` : le journal peut être visible par tous.
 
 ## Conventions
@@ -49,6 +51,7 @@ Ne pas le refaire dans les commandes :
 - Un refus dit ce qui bloque, puis quoi faire : « Ta banque est pleine. Retire des coins avec `/withdraw`. » Une liste vide dit comment la remplir. Une commande citée entre accents graves doit exister (vérifié par `test/design.test.ts`).
 - Couleurs : `Colors` donne le sens de chacune. Confirmation courte en texte simple ; liste, profil ou réglages dans un embed. Une information par ligne, sans `|` : l'écran d'un téléphone est étroit.
 - Nombres et accords : `formatNumber`, `plural`, `truncate` et `cut` dans `src/lib/format.ts` (jamais `.slice` sur un texte affiché : il coupe les emojis), jamais « message(s) ».
+- Pseudo dans un texte ou un titre : `escapeMarkdown`, sinon `_zoe_` perd ses tirets bas. Inutile dans un pied de page.
 - Texte écrit par un membre dans un embed du bot : `noMaskedLinks` (`src/lib/format.ts`), pas `escapeMaskedLink` de discord.js, qui se contourne.
 - `flags: MessageFlags.Ephemeral` pour une réponse privée (`ephemeral: true` est déprécié).
 - Discord exige une réponse sous 3 secondes : `deferReply()` puis `editReply()` pour tout traitement long.

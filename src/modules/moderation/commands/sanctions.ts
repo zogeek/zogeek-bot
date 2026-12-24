@@ -3,6 +3,7 @@ import {
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
+  escapeMarkdown,
   TimestampStyles,
   time,
   userMention,
@@ -46,7 +47,7 @@ async function sanctionsPage(guildId: string, viewerId: string, target: User, pa
   );
   const embed = new EmbedBuilder()
     .setColor(total > 0 ? Colors.warning : Colors.success)
-    .setTitle(`📋 Historique de ${target.username}`)
+    .setTitle(`📋 Historique de ${escapeMarkdown(target.username)}`)
     .setDescription(lines.join('\n\n') || '✅ Aucune sanction.');
   return pagedMessage(
     embed,

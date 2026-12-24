@@ -12,6 +12,7 @@ import { customId } from '../../core/custom-id';
 import { UserError } from '../../core/errors';
 import { getGuildSettings } from '../../core/guild-settings';
 import type { Component } from '../../core/module';
+import { getLogChannel } from '../logs/log.service';
 import {
   assertTextChannel,
   closedButtons,
@@ -21,7 +22,14 @@ import {
   setParticipantsAccess,
   ticketEmbed,
 } from './ticket.channel';
-import { claimTicket, closeTicket, getTicket, openTicket, reopenTicket } from './ticket.service';
+import {
+  assertCanOpen,
+  claimTicket,
+  closeTicket,
+  getTicket,
+  openTicket,
+  reopenTicket,
+} from './ticket.service';
 import { archiveTicket } from './transcript';
 
 type TicketInteraction = ButtonInteraction<'cached'> | ChatInputCommandInteraction<'cached'>;
@@ -43,8 +51,12 @@ export async function closeCurrentTicket(interaction: TicketInteraction): Promis
 
   await interaction.deferReply();
   await closeTicket(ticket, user.id, () => setParticipantsAccess(channel, false));
+  // Le bouton « Supprimer le salon » est juste en dessous, et agit tout de suite.
+  const archive = (await getLogChannel(interaction.guild))
+    ? '📜 La conversation sera archivée dans le journal à la suppression.'
+    : '⚠️ Sans journal, supprimer le salon efface la conversation pour toujours. Pour la garder, choisis un salon avec `/config logs`.';
   await interaction.editReply({
-    content: `🔒 Ticket fermé par ${user}. Seule l'équipe voit encore ce salon : elle peut le rouvrir ou le supprimer.`,
+    content: `🔒 Ticket fermé par ${user}. Seule l'équipe voit encore ce salon : elle peut le rouvrir ou le supprimer.\n${archive}`,
     components: [closedButtons()],
   });
 }
@@ -57,6 +69,12 @@ export const ticketComponents: Component[] = [
     kind: 'button',
     id: 'open',
     async execute(interaction) {
+      const { guild, user } = interaction;
+      await assertCanOpen({
+        guildId: guild.id,
+        ownerId: user.id,
+        channelExists: (id) => guild.channels.cache.has(id),
+      });
       const subject = new TextInputBuilder()
         .setCustomId('subject')
         .setLabel('Sujet de ta demande')

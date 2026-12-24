@@ -25,7 +25,7 @@ export const kick: Command = {
 
     await interaction.deferReply();
     const type = SanctionType.KICK;
-    await sanctionWithNotice(member, { type, reason }, () =>
+    const { note } = await sanctionWithNotice(member, { type, reason }, () =>
       applySanction(
         {
           guildId: interaction.guildId,
@@ -38,7 +38,7 @@ export const kick: Command = {
       ),
     );
     await interaction.editReply(
-      `👢 **${escapeMarkdown(member.user.username)}** a été expulsé.${reasonLine(reason)}`,
+      `👢 **${escapeMarkdown(member.user.username)}** a été expulsé.${reasonLine(reason)}${note}`,
     );
   },
 };

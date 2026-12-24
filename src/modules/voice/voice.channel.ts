@@ -13,11 +13,12 @@ import {
 import { UserError } from '../../core/errors';
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
-import { BurstLimiter } from '../../core/rate-limiter';
+import { BurstLimiter, RateLimiter } from '../../core/rate-limiter';
 import { prisma } from '../../database/client';
 import { categoryWithRoom } from '../../lib/channels';
 import { MINUTE_MS } from '../../lib/duration';
-import { cut } from '../../lib/format';
+import { cut, formatDuration } from '../../lib/format';
+import { sendPrivate } from '../../lib/private-message';
 import { grantable, hubProblem, initialOverwrites, readOverwrites } from './voice.permissions';
 import { forgetVoice, openVoice, releaseVoice } from './voice.service';
 
@@ -27,6 +28,13 @@ export const DEFAULT_NAME = '🔊 Salon de {pseudo}';
 const MAX_NAME = 100;
 /** Entrer et sortir sans arrêt créerait et supprimerait des salons à la chaîne. */
 const joins = new BurstLimiter(3, MINUTE_MS);
+/** Rien ne s'affiche dans un salon vocal : expliquer un échec en privé, sans se répéter. */
+const explanations = new RateLimiter();
+
+async function explain(member: GuildMember, text: string): Promise<void> {
+  if (explanations.hit(`${member.guild.id}:${member.id}`, 5 * MINUTE_MS) > 0) return;
+  await sendPrivate(member, `${text}\n**Serveur :** ${member.guild.name}`);
+}
 
 export function fillName(template: string | null, member: GuildMember): string {
   const name = (template ?? DEFAULT_NAME).replaceAll('{pseudo}', () => member.displayName);
@@ -88,8 +96,13 @@ async function openFromHub(
   template: string | null,
 ): Promise<void> {
   const { guild } = hub;
-  if (joins.hit(`${guild.id}:${member.id}`) > 0) {
+  const waitMs = joins.hit(`${guild.id}:${member.id}`);
+  if (waitMs > 0) {
     await member.voice.disconnect('Trop de salons vocaux créés à la suite');
+    await explain(
+      member,
+      `⏰ Tu as créé plusieurs salons vocaux à la suite. Réessaie dans **${formatDuration(waitMs)}**.`,
+    );
     return;
   }
   const voice = await openVoice({
@@ -98,6 +111,12 @@ async function openFromHub(
     hubId: hub.id,
     channelExists: (id) => guild.channels.cache.has(id),
     createChannel: () => createVoiceChannel(hub, member, template),
+  }).catch(async (error: unknown) => {
+    await explain(
+      member,
+      "❌ Je n'ai pas pu créer ton salon vocal. Préviens l'équipe : `/voicehub view` montre ce qui me bloque.",
+    );
+    throw error;
   });
   try {
     await member.voice.setChannel(voice.channelId, 'Salon vocal temporaire');

@@ -40,7 +40,7 @@ export const coinflip: Command = {
       'coinflip',
     );
     await interaction.reply(
-      `🪙 La pièce tombe sur **${result}** : tu ${won ? 'gagnes' : 'perds'} **${formatCoins(bet)}** ${won ? '!' : '.'}\n` +
+      `🪙 La pièce tombe sur **${result}** : tu ${won ? 'gagnes' : 'perds'} **${formatCoins(bet)}**${won ? ' !' : '.'}\n` +
         walletLine(user),
     );
   },

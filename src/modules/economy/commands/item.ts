@@ -1,11 +1,12 @@
-import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { ItemCategory } from '../../../generated/prisma/client';
+import { Colors } from '../../../lib/colors';
 import { assertAssignableRole } from '../../../lib/roles';
-import { formatCoins } from '../../../lib/format';
 import { itemLabel, respondWithItems } from '../item-choices';
+import { describeItem } from './shop';
 import { getShop, saveItem, withdrawItem } from '../shop.service';
 
 const MAX_PRICE = 1_000_000;
@@ -92,7 +93,13 @@ export const item: Command = {
       roleId: role?.id ?? null,
     });
     await interaction.reply({
-      content: `✅ ${itemLabel(saved)} est en vente pour **${formatCoins(saved.price)}**. Regarde le résultat avec \`/shop\`.`,
+      content: `✅ ${itemLabel(saved)} est en vente. Voici ce que les membres verront dans \`/shop\`.`,
+      // Une option oubliée efface le texte ou le rôle d'avant : le montrer tout de suite.
+      embeds: [
+        new EmbedBuilder().setColor(Colors.primary).setDescription(describeItem(saved)).setFooter({
+          text: "Pour changer l'objet, relance /item set avec toutes ses options : celles que tu oublies sont effacées.",
+        }),
+      ],
       flags: MessageFlags.Ephemeral,
     });
   },

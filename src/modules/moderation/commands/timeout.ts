@@ -43,7 +43,7 @@ export const timeout: Command = {
     await interaction.deferReply();
     const type = SanctionType.TIMEOUT;
     const expiresAt = new Date(Date.now() + duration);
-    await sanctionWithNotice(member, { type, reason, expiresAt }, () =>
+    const { note } = await sanctionWithNotice(member, { type, reason, expiresAt }, () =>
       applySanction(
         {
           guildId: interaction.guildId,
@@ -57,7 +57,7 @@ export const timeout: Command = {
       ),
     );
     await interaction.editReply(
-      `🔇 ${member} est exclu pendant **${formatDuration(duration)}**.${reasonLine(reason)}`,
+      `🔇 ${member} est exclu pendant **${formatDuration(duration)}**.${reasonLine(reason)}${note}`,
     );
   },
 };

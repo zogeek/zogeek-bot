@@ -11,7 +11,8 @@ import { getShop } from '../shop.service';
 
 const PAGE_SIZE = 8;
 
-function describeItem(item: Item): string {
+/** Présentation d'un objet dans la boutique, et après son réglage par l'équipe. */
+export function describeItem(item: Item): string {
   const lines = [`${itemLabel(item)} · ${formatCoins(item.price)}`];
   if (item.description) lines.push(`> ${item.description}`);
   if (item.roleId) lines.push(`> 🎭 Donne le rôle ${roleMention(item.roleId)}`);

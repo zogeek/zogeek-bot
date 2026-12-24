@@ -19,6 +19,7 @@ import { Colors } from '../../../lib/colors';
 import { isGone } from '../../../lib/discord-errors';
 import { noMaskedLinks, truncate } from '../../../lib/format';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
+import { sendPrivate } from '../../../lib/private-message';
 import { SUGGESTIONS_MODULE, refreshMessage } from '../suggestion.message';
 import { decide, deleteSuggestion, getPending, getSuggestion, reopen } from '../suggestion.service';
 
@@ -40,8 +41,8 @@ const answerOption = (option: SlashCommandStringOption) =>
     .setDescription("Réponse affichée et envoyée à l'auteur")
     .setMaxLength(900);
 
-/** Prévient l'auteur en privé. S'il refuse les messages privés, le message public suffit. */
-async function notifyAuthor(guild: Guild, suggestion: Suggestion): Promise<void> {
+/** Prévient l'auteur en privé. Renvoie `false` s'il est parti ou refuse les messages privés. */
+async function notifyAuthor(guild: Guild, suggestion: Suggestion): Promise<boolean> {
   const approved = suggestion.status === SuggestionStatus.APPROVED;
   const lines = [
     `**Serveur :** ${guild.name}`,
@@ -50,7 +51,7 @@ async function notifyAuthor(guild: Guild, suggestion: Suggestion): Promise<void>
   if (suggestion.answer) lines.push(`**Réponse :** ${suggestion.answer}`);
   try {
     const author = await guild.members.fetch(suggestion.authorId);
-    await author.send({
+    const message = await sendPrivate(author, {
       embeds: [
         new EmbedBuilder()
           .setColor(approved ? Colors.success : Colors.danger)
@@ -60,8 +61,10 @@ async function notifyAuthor(guild: Guild, suggestion: Suggestion): Promise<void>
           .setDescription(lines.join('\n')),
       ],
     });
+    return message !== null;
   } catch (error) {
-    logger.debug({ err: error }, 'Auteur de la suggestion non prévenu');
+    logger.debug({ err: error }, 'Auteur de la suggestion introuvable');
+    return false;
   }
 }
 
@@ -134,10 +137,14 @@ async function run(interaction: Interaction): Promise<string> {
     result = `${approved ? '✅' : '❌'} Suggestion n°${number} ${approved ? 'acceptée' : 'refusée'}.`;
   }
   const shown = await refreshMessage(guild, suggestion.id);
-  if (subcommand !== 'reopen') await notifyAuthor(guild, suggestion);
-  return shown
-    ? result
-    : `${result}\n⚠️ Je n'ai pas pu modifier son message : il a peut-être été supprimé.`;
+  if (!shown) {
+    result += "\n⚠️ Je n'ai pas pu modifier son message : il a peut-être été supprimé.";
+  }
+  if (subcommand !== 'reopen' && !(await notifyAuthor(guild, suggestion))) {
+    result +=
+      "\nℹ️ Je n'ai pas pu prévenir son auteur en privé : il est parti ou a fermé ses messages.";
+  }
+  return result;
 }
 
 export const suggestions: Command = {

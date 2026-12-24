@@ -93,7 +93,15 @@ export async function deleteEntry(guildId: string, name: string): Promise<FaqEnt
 export async function getEntry(guildId: string, name: string): Promise<FaqEntry> {
   const key = simplify(name.trim().replace(/\s+/g, ' '));
   const entry = await prisma.faqEntry.findUnique({ where: { guildId_key: { guildId, key } } });
-  if (!entry) throw new UserError("Cette réponse n'existe pas. Choisis-en une dans la liste.");
+  if (!entry) {
+    // Sans aucune réponse, Discord ne propose rien : « choisis dans la liste » serait une impasse.
+    const any = await prisma.faqEntry.count({ where: { guildId } });
+    throw new UserError(
+      any > 0
+        ? "Cette réponse n'existe pas. Choisis-en une dans la liste."
+        : "Aucune réponse n'est enregistrée sur ce serveur. L'équipe peut en ajouter avec `/faqs create`.",
+    );
+  }
   return entry;
 }
 

@@ -1,6 +1,5 @@
 import {
   ActionRowBuilder,
-  EmbedBuilder,
   MessageFlags,
   ModalBuilder,
   PermissionFlagsBits,
@@ -13,7 +12,7 @@ import { customId } from '../../core/custom-id';
 import { UserError } from '../../core/errors';
 import type { Component } from '../../core/module';
 import type { FaqEntry } from '../../generated/prisma/client';
-import { Colors } from '../../lib/colors';
+import { keepDraft } from '../../lib/draft';
 import { assertAllowedText } from '../security/blocked-text';
 import { createEntry, updateEntry, type FaqText } from './faq.service';
 
@@ -59,7 +58,7 @@ async function submit(
     content: interaction.fields.getTextInputValue('content'),
   };
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  try {
+  await keepDraft(interaction, text.content, async () => {
     // Un formulaire n'hérite pas des permissions de la commande.
     if (!interaction.memberPermissions.has(EDITOR)) {
       throw new UserError(
@@ -73,20 +72,7 @@ async function submit(
       content: `✅ Réponse **${name}** enregistrée. Tout le monde peut l'afficher avec \`/faq\`.`,
       allowedMentions: { parse: [] },
     });
-  } catch (error) {
-    if (!(error instanceof UserError)) throw error;
-    // Le formulaire est déjà fermé : rendre son texte au membre, pour qu'il n'ait pas à le réécrire.
-    await interaction.editReply({
-      content: `${error.emoji} ${error.message}`,
-      embeds: [
-        new EmbedBuilder()
-          .setColor(Colors.warning)
-          .setTitle('📝 Ton texte, à copier')
-          .setDescription(text.content),
-      ],
-      allowedMentions: { parse: [] },
-    });
-  }
+  });
 }
 
 export const faqForms: Component[] = [

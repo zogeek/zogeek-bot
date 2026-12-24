@@ -238,6 +238,7 @@ async function fakeServer() {
   const voiceStates = new Collection<string, { channelId: string | null; member: unknown }>();
   const guild = {
     id: guildId,
+    name: 'Serveur',
     available: true,
     client: { user: { id: botId } },
     members: { me: { permissions: all } },
@@ -275,6 +276,8 @@ async function fakeServer() {
     const member = {
       id,
       displayName: 'Zoé',
+      guild,
+      send: vi.fn((_text: string) => Promise.resolve({})),
       user: { id, bot, tag: 'zoe' },
       permissions: new PermissionsBitField(),
       voice: {
@@ -350,6 +353,8 @@ describe('salons vocaux : parcours', () => {
     // Quatrième entrée en moins d'une minute.
     await owner.move(hubId);
     expect(owner.state.channelId).toBeNull();
+    expect(owner.member.send).toHaveBeenCalledOnce();
+    expect(owner.member.send.mock.lastCall?.[0]).toMatch(/Réessaie dans \*\*\d+/);
   });
 
   it('supprime le salon si le membre est parti avant d’y être déplacé', async () => {
@@ -378,7 +383,13 @@ describe('salons vocaux : parcours', () => {
   it('ne crée rien quand une permission manque au bot', async () => {
     const { hubId, hub, guild, addMember } = await fakeServer();
     guild.members.me.permissions = new PermissionsBitField([ViewChannel, Connect]);
-    await expect(addMember().move(hubId)).rejects.toThrow('Déplacer des membres');
+    const member = addMember();
+    await expect(member.move(hubId)).rejects.toThrow('Déplacer des membres');
+    // Rien ne s'affiche dans un salon vocal : le membre est prévenu en privé, une seule fois.
+    await member.move(null);
+    await expect(member.move(hubId)).rejects.toThrow('Déplacer des membres');
+    expect(member.member.send).toHaveBeenCalledOnce();
+    expect(member.member.send.mock.lastCall?.[0]).toContain('/voicehub view');
 
     // Sinon un rôle muet pourrait parler dans le nouveau salon.
     guild.members.me.permissions = new PermissionsBitField(

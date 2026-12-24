@@ -1,4 +1,4 @@
-import type { GuildMember, PartialGuildMember } from 'discord.js';
+import { escapeMarkdown, type GuildMember, type PartialGuildMember } from 'discord.js';
 
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
@@ -14,7 +14,7 @@ export const VARIABLES = ['membre', 'pseudo', 'serveur', 'nombre'] as const;
 export function fillTemplate(template: string, member: GuildMember | PartialGuildMember): string {
   const values: Record<(typeof VARIABLES)[number], string> = {
     membre: `<@${member.id}>`,
-    pseudo: member.user.username,
+    pseudo: escapeMarkdown(member.user.username),
     serveur: member.guild.name,
     nombre: formatNumber(member.guild.memberCount),
   };
