@@ -14,7 +14,7 @@ import type { Command } from '../../../core/module';
 import { assertCanSend } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
 import { cut } from '../../../lib/format';
-import { permissionNames } from '../../../lib/permissions';
+import { assertServerWide } from '../../../lib/permissions';
 import { assertAssignableRole } from '../../../lib/roles';
 
 const ROLE_OPTIONS = ['role1', 'role2', 'role3', 'role4', 'role5'] as const;
@@ -48,15 +48,8 @@ export const roles: Command = {
   botPermissions: [PermissionFlagsBits.ManageRoles],
 
   async execute(interaction) {
-    const { options, member, memberPermissions, channel } = interaction;
-    // Gérer les permissions d'un seul salon suffit à voir la commande, mais un rôle vaut partout.
-    // Sans l'une ni l'autre, la commande a été ouverte exprès dans Intégrations.
-    const { ManageRoles } = PermissionFlagsBits;
-    if (memberPermissions.has(ManageRoles) && !member.permissions.has(ManageRoles)) {
-      throw new UserError(
-        `Il te faut la permission ${permissionNames(['ManageRoles'])} sur tout le serveur, pas seulement dans ce salon. Demande à un administrateur.`,
-      );
-    }
+    const { options, member, channel } = interaction;
+    assertServerWide(interaction, 'ManageRoles');
     if (!channel) throw new UserError('Lance cette commande dans un salon de texte.');
     assertCanSend(channel, [PermissionFlagsBits.EmbedLinks]);
 

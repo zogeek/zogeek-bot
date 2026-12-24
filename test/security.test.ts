@@ -43,6 +43,18 @@ describe('RaidDetector', () => {
     expect(detector.join('g', 'c', limit, 700).kick).toEqual(['a', 'b', 'c']);
   });
 
+  it('ne laisse pas un seul compte prolonger le blocage en revenant sans cesse', () => {
+    const detector = new RaidDetector();
+    for (const id of ['a', 'b', 'c']) detector.join('g', id, limit, 0);
+    for (let at = 60_000; at < RAID_LOCK_MS; at += 60_000) {
+      expect(detector.join('g', 'a', limit, at).kick).toEqual(['a']);
+    }
+    expect(detector.join('g', 'membre', limit, RAID_LOCK_MS + 1).kick).toEqual([]);
+    // Une nouvelle vague est toujours arrêtée, même avec les comptes de la première.
+    detector.join('g', 'a', limit, RAID_LOCK_MS + 2);
+    expect(detector.join('g', 'b', limit, RAID_LOCK_MS + 3).started).toBe(true);
+  });
+
   it('peut être remis à zéro', () => {
     const detector = new RaidDetector();
     for (const id of ['a', 'b', 'c']) detector.join('g', id, limit, 0);

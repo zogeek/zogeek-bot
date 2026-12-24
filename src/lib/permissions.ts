@@ -1,4 +1,10 @@
-import { PermissionsBitField, type PermissionsString } from 'discord.js';
+import {
+  PermissionsBitField,
+  type ChatInputCommandInteraction,
+  type PermissionsString,
+} from 'discord.js';
+
+import { UserError } from '../core/errors';
 
 /** Noms affichés par Discord en français, pour retrouver la permission dans les paramètres. */
 const LABELS: Partial<Record<PermissionsString, string>> = {
@@ -60,4 +66,20 @@ export function missingPermissions(
     `Il me manque des permissions ${where} : ${permissionNames(permissions)}. ` +
     `Un administrateur peut les donner à mon rôle dans Paramètres du serveur > Rôles${check}.`
   );
+}
+
+/**
+ * Pour une commande dont l'effet dépasse le salon : avoir la permission dans un seul salon suffit
+ * à voir la commande, mais pas à la lancer. Sans la permission nulle part, la commande a été
+ * ouverte exprès dans Paramètres du serveur > Intégrations.
+ */
+export function assertServerWide(
+  { member, memberPermissions }: ChatInputCommandInteraction<'cached'>,
+  permission: PermissionsString,
+): void {
+  if (memberPermissions.has(permission) && !member.permissions.has(permission)) {
+    throw new UserError(
+      `Il te faut la permission ${permissionNames([permission])} sur tout le serveur, pas seulement dans ce salon. Demande à un administrateur.`,
+    );
+  }
 }
