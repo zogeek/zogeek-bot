@@ -79,7 +79,7 @@ describe('rôles distribués', () => {
     } as unknown as GuildMember;
 
     await giveRewards(member, 7);
-    expect(add).toHaveBeenCalledExactlyOnceWith([roles[1]?.role], 'Niveau 7');
+    expect(add).toHaveBeenCalledExactlyOnceWith(roles[1]?.role, 'Niveau 7');
   });
 });
 

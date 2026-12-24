@@ -46,6 +46,8 @@ export class Scheduler {
   private readonly timers: NodeJS.Timeout[] = [];
   private readonly running = new Set<Promise<void>>();
   private readonly busy = new Set<string>();
+  /** Tâches en cours ici : ne pas les reprendre, même si leur réservation est dépassée. */
+  private readonly active = new Set<string>();
 
   constructor(
     private readonly client: Client<true>,
@@ -54,7 +56,9 @@ export class Scheduler {
   ) {}
 
   start(): void {
-    this.every(POLL_INTERVAL_MS, 'tâches programmées', () => this.runDueTasks());
+    this.every(POLL_INTERVAL_MS, 'tâches programmées', async () => {
+      void (await this.startDueTasks(new Date()));
+    });
     for (const job of this.jobs) {
       this.every(job.everyMs, job.name, () => job.run(this.client));
     }
@@ -64,21 +68,43 @@ export class Scheduler {
   async stop(): Promise<void> {
     for (const timer of this.timers) clearInterval(timer);
     this.timers.length = 0;
-    await Promise.all(this.running);
+    // Un passage en cours peut encore ajouter des tâches.
+    while (this.running.size > 0) await Promise.all(this.running);
   }
 
+  /** Lance les tâches échues et attend leur fin. */
   async runDueTasks(now = new Date()): Promise<void> {
+    await Promise.all(await this.startDueTasks(now));
+  }
+
+  /**
+   * Lance les tâches échues sans attendre leur fin : une tâche lente (limite de débit, grand
+   * giveaway) ne doit pas retarder les rappels et les débannissements suivants.
+   */
+  private async startDueTasks(now: Date): Promise<Promise<void>[]> {
+    const free = BATCH_SIZE - this.active.size;
+    if (free <= 0) return [];
     const due = await prisma.scheduledTask.findMany({
       where: {
         type: { in: [...this.tasks.keys()] },
+        id: { notIn: [...this.active] },
         failedAt: null,
         runAt: { lte: now },
         OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }],
       },
       orderBy: { runAt: 'asc' },
-      take: BATCH_SIZE,
+      take: free,
     });
-    await Promise.all(due.map((row) => this.runTask(row, now)));
+    return due.map((row) => {
+      this.active.add(row.id);
+      return this.track(
+        this.runTask(row, now)
+          .catch((error: unknown) => {
+            logger.error({ err: error, type: row.type, key: row.key }, 'Tâche non enregistrée');
+          })
+          .finally(() => this.active.delete(row.id)),
+      );
+    });
   }
 
   private async runTask(row: Prisma.ScheduledTaskGetPayload<object>, now: Date): Promise<void> {
@@ -121,20 +147,27 @@ export class Scheduler {
     await prisma.scheduledTask.deleteMany({ where: ours });
   }
 
+  /** Retient ce qui est en cours, pour que `stop` l'attende. */
+  private track(work: Promise<unknown>): Promise<void> {
+    const execution: Promise<void> = work.then(() => {
+      this.running.delete(execution);
+    });
+    this.running.add(execution);
+    return execution;
+  }
+
   /** Répète `run` sans jamais lancer deux exécutions du même travail à la fois. */
   private every(ms: number, name: string, run: () => Promise<void>): void {
     const tick = () => {
       if (this.busy.has(name)) return;
       this.busy.add(name);
-      const execution: Promise<void> = run()
-        .catch((error: unknown) => {
-          logger.error({ err: error, job: name }, 'Échec du travail répété');
-        })
-        .finally(() => {
-          this.busy.delete(name);
-          this.running.delete(execution);
-        });
-      this.running.add(execution);
+      void this.track(
+        run()
+          .catch((error: unknown) => {
+            logger.error({ err: error, job: name }, 'Échec du travail répété');
+          })
+          .finally(() => this.busy.delete(name)),
+      );
     };
     this.timers.push(setInterval(tick, ms));
     tick();

@@ -6,6 +6,7 @@ import {
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
+import { lockChannel, unlockChannel, type WriteAccess } from '../lock.service';
 
 async function setLocked(
   interaction: ChatInputCommandInteraction<'cached'>,
@@ -19,19 +20,35 @@ async function setLocked(
   }
   // Un salon d'annonces, par exemple : /unlock l'ouvrirait ensuite à tout le monde.
   const everyone = channel.permissionOverwrites.cache.get(guild.id);
-  if (locked && everyone?.deny.has(PermissionFlagsBits.SendMessages)) {
+  const isClosed = () =>
+    channel.permissionOverwrites.cache.get(guild.id)?.deny.has(PermissionFlagsBits.SendMessages) ??
+    false;
+  if (locked && isClosed()) {
     throw new UserError(
       'Les membres ne peuvent déjà pas écrire dans ce salon. Il ne reste rien à verrouiller.',
     );
   }
+  // Avant tout `await` : discord.js modifie `everyone` dès que le salon change.
+  const setting = (permission: bigint) =>
+    everyone?.allow.has(permission) ? true : everyone?.deny.has(permission) ? false : null;
+  const current: WriteAccess = {
+    sendMessages: setting(PermissionFlagsBits.SendMessages),
+    sendMessagesInThreads: setting(PermissionFlagsBits.SendMessagesInThreads),
+  };
   await interaction.deferReply();
-  // `null` rend au salon le réglage du rôle @everyone.
-  const allowed = locked ? false : null;
-  await channel.permissionOverwrites.edit(
-    guild.roles.everyone,
-    { SendMessages: allowed, SendMessagesInThreads: allowed },
-    { reason: `Par ${interaction.user.tag}` },
-  );
+  const apply = ({ sendMessages, sendMessagesInThreads }: WriteAccess) =>
+    channel.permissionOverwrites.edit(
+      guild.roles.everyone,
+      { SendMessages: sendMessages, SendMessagesInThreads: sendMessagesInThreads },
+      { reason: `Par ${interaction.user.tag}` },
+    );
+  if (locked) {
+    await lockChannel(guild.id, channel.id, current, () =>
+      apply({ sendMessages: false, sendMessagesInThreads: false }),
+    );
+  } else {
+    await unlockChannel(channel.id, isClosed, apply);
+  }
   await interaction.editReply(
     locked
       ? "🔒 Salon verrouillé : les membres sans rôle particulier ne peuvent plus écrire. L'équipe peut le rouvrir avec `/unlock`."

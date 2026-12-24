@@ -59,12 +59,16 @@ export async function giveRewards(member: GuildMember, level: number): Promise<R
     .map((reward) => member.guild.roles.cache.get(reward.roleId))
     .filter((role) => role !== undefined)
     .filter((role) => !member.roles.cache.has(role.id) && roleProblem(role) === null);
-  if (missing.length === 0) return [];
-  try {
-    await member.roles.add(missing, `Niveau ${level}`);
-    return missing;
-  } catch (error) {
-    logger.warn({ err: error, guildId: member.guild.id }, 'Récompense de niveau non donnée');
-    return [];
+  const given: Role[] = [];
+  // Un par un : avec une liste, discord.js renvoie tous les rôles du membre depuis son cache,
+  // et annulerait un changement fait au même moment, par exemple un rôle muet.
+  for (const role of missing) {
+    try {
+      await member.roles.add(role, `Niveau ${level}`);
+      given.push(role);
+    } catch (error) {
+      logger.warn({ err: error, guildId: member.guild.id }, 'Récompense de niveau non donnée');
+    }
   }
+  return given;
 }

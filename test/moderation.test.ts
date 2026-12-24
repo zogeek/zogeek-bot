@@ -1,4 +1,9 @@
-import { DiscordAPIError, type ChatInputCommandInteraction, type Client } from 'discord.js';
+import {
+  DiscordAPIError,
+  MessageType,
+  type ChatInputCommandInteraction,
+  type Client,
+} from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
@@ -146,6 +151,7 @@ describe('fin du bannissement temporaire', () => {
     await applySanction(temporary);
     await setModuleEnabled(guildId, moderationModule.name, false);
     for (const listener of moderationModule.events ?? []) {
+      if (listener.event !== 'guildBanRemove') continue;
       await runListener(moderationModule, listener, [
         { guild: { id: guildId }, user: { id: userId } },
       ]);
@@ -198,6 +204,28 @@ describe('réponses de modération', () => {
     expect(await run(3)).not.toContain('14 jours');
     expect(await run(1)).toMatch(/^🧹 1 message supprimé\.[^]*2 messages ont plus de 14 jours/);
     expect(await run(0)).toContain('Rien à supprimer');
+  });
+
+  it("/clear laisse le premier message d'un fil, que Discord refuse de supprimer", async () => {
+    const message = (id: string, type: MessageType) => ({
+      id,
+      type,
+      pinned: false,
+      author: { id: 'a' },
+    });
+    const messages = new Map(
+      [message('2', MessageType.Default), message('1', MessageType.ThreadStarterMessage)].map(
+        (item) => [item.id, item],
+      ),
+    );
+    const bulkDelete = vi.fn((list: { id: string }[]) => Promise.resolve({ size: list.length }));
+    await clear.execute({
+      channel: { messages: { fetch: () => Promise.resolve(messages) }, bulkDelete },
+      options: { getInteger: () => 10, getUser: () => null },
+      deferReply: () => Promise.resolve(),
+      editReply: () => Promise.resolve(),
+    } as unknown as ChatInputCommandInteraction<'cached'>);
+    expect(bulkDelete.mock.calls[0]?.[0].map(({ id }) => id)).toEqual(['2']);
   });
 });
 

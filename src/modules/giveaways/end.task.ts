@@ -12,10 +12,13 @@ import { drawGiveaway, type IsEligible } from './giveaway.service';
 
 /** Le gagnant doit encore être sur le serveur et avoir le rôle demandé. */
 export function eligibility(guild: Guild, giveaway: Giveaway): IsEligible {
+  const { requiredRole } = giveaway;
+  // Rôle supprimé : personne ne l'a. Demander chaque participant à Discord prendrait des minutes.
+  if (requiredRole && !guild.roles.cache.has(requiredRole)) return () => Promise.resolve(false);
   return async (userId) => {
     try {
       const member = await guild.members.fetch(userId);
-      return !giveaway.requiredRole || member.roles.cache.has(giveaway.requiredRole);
+      return !requiredRole || member.roles.cache.has(requiredRole);
     } catch (error) {
       if (isGone(error)) return false;
       throw error;

@@ -271,6 +271,16 @@ model WarnRule {
   @@id([guildId, warns])
 }
 
+// Permissions de @everyone avant /lock, rendues par /unlock (vide : pas de réglage dans le salon)
+model ChannelLock {
+  channelId             String   @id
+  guildId               String
+  sendMessages          Boolean?
+  sendMessagesInThreads Boolean?
+
+  createdAt             DateTime @default(now())
+}
+
 // Rôle donné à partir d'un niveau
 model LevelReward {
   guildId   String

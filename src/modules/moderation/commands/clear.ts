@@ -1,8 +1,17 @@
-import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import {
+  Constants,
+  MessageFlags,
+  PermissionFlagsBits,
+  SlashCommandBuilder,
+  type MessageType,
+} from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { plural } from '../../../lib/format';
+
+/** Par exemple le premier message d'un fil. Un seul ferait refuser toute la suppression. */
+const UNDELETABLE: readonly MessageType[] = Constants.UndeletableMessageTypes;
 
 export const clear: Command = {
   data: new SlashCommandBuilder()
@@ -37,7 +46,12 @@ export const clear: Command = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const recent = await channel.messages.fetch({ limit: user ? 100 : count });
     const targets = [...recent.values()]
-      .filter((message) => !message.pinned && (!user || message.author.id === user.id))
+      .filter(
+        (message) =>
+          !message.pinned &&
+          !UNDELETABLE.includes(message.type) &&
+          (!user || message.author.id === user.id),
+      )
       .slice(0, count);
     // `true` : ignorer les messages de plus de 14 jours, que Discord refuse.
     const deleted = await channel.bulkDelete(targets, true);

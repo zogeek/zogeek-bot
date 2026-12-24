@@ -14,6 +14,7 @@ import { unban } from './commands/unban';
 import { untimeout } from './commands/untimeout';
 import { unwarn } from './commands/unwarn';
 import { warn } from './commands/warn';
+import { forgetLock } from './lock.service';
 import { unbanKey, unbanTask } from './unban.task';
 
 export const moderationModule: BotModule = {
@@ -48,6 +49,11 @@ export const moderationModule: BotModule = {
       async execute({ guild, user }) {
         await cancelTask(unbanTask, unbanKey(guild.id, user.id));
       },
+    }),
+    defineEvent({
+      event: 'channelDelete',
+      evenIfDisabled: true,
+      execute: (channel) => forgetLock(channel.id),
     }),
   ],
 };
