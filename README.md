@@ -144,7 +144,7 @@ Un message collant reste en bas d'un salon, par exemple pour rappeler les règle
 - Il faut les permissions « Gérer les messages » et « Envoyer des messages » dans le salon concerné. L'option `channel` en vise un autre que le salon actuel.
 - Quand quelqu'un écrit, le bot republie le message en bas dans les 10 secondes environ et supprime l'ancien. Il ne notifie personne.
 - Les messages des autres bots ne le font pas redescendre : deux bots avec cette fonction se répondraient sans fin. Il redescend au message suivant d'un membre.
-- Supprimé à la main, il revient au prochain message : utiliser `/sticky remove`.
+- Supprimé à la main, il revient au prochain message : utiliser `/sticky remove`. `/clear` le garde.
 - Un par salon de texte ou d'annonces, 20 au plus par serveur, 1500 caractères au plus. Les fils et les salons vocaux n'en ont pas.
 - Si le bot perd la permission d'écrire dans le salon, le journal le signale une fois.
 

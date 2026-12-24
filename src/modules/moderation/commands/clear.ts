@@ -8,15 +8,24 @@ import {
 } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
+import { getGuildSettings } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
 import { plural } from '../../../lib/format';
 import { nameOf } from '../../../lib/members';
+import { STICKY_MODULE } from '../../sticky/publish';
+import { getSticky } from '../../sticky/sticky.service';
 
 /** Par exemple le premier message d'un fil. Un seul ferait refuser toute la suppression. */
 const UNDELETABLE: readonly MessageType[] = Constants.UndeletableMessageTypes;
 
 /** Limite de Discord pour une lecture. */
 const SEARCHED = 100;
+
+/** Message collant du salon. Module désactivé : il ne reviendrait pas, c'est un message ordinaire. */
+async function stickyId(guildId: string, channelId: string): Promise<string | undefined> {
+  const { disabledModules } = await getGuildSettings(guildId);
+  return disabledModules.has(STICKY_MODULE) ? undefined : (await getSticky(channelId))?.messageId;
+}
 
 /** Pourquoi rien n'a été supprimé. `found` : messages que le bot aurait le droit de supprimer. */
 function nothingDeleted(user: User | null, read: number, found: number): string {
@@ -54,17 +63,21 @@ export const clear: Command = {
   ],
 
   async execute(interaction) {
-    const { channel, options } = interaction;
+    const { channel, guildId, options } = interaction;
     if (!channel) throw new UserError('Lance cette commande dans un salon de texte.');
     const count = options.getInteger('count', true);
     const user = options.getUser('user');
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const recent = await channel.messages.fetch({ limit: user ? SEARCHED : count });
+    const sticky = await stickyId(guildId, channel.id);
+    // Un de plus : le message collant est toujours le dernier du salon.
+    const limit = user ? SEARCHED : Math.min(count + (sticky ? 1 : 0), SEARCHED);
+    const recent = await channel.messages.fetch({ limit });
     const targets = [...recent.values()]
       .filter(
         (message) =>
           !message.pinned &&
+          message.id !== sticky &&
           !UNDELETABLE.includes(message.type) &&
           (!user || message.author.id === user.id),
       )
@@ -73,11 +86,17 @@ export const clear: Command = {
     const deleted = await channel.bulkDelete(targets, true);
     const tooOld = targets.length - deleted.size;
     if (deleted.size === 0) {
+      if (sticky && recent.size === 1 && recent.has(sticky)) {
+        throw new UserError(
+          'Rien à supprimer : il ne reste que le message collant. Retire-le avec `/sticky remove`.',
+          '🧹',
+        );
+      }
       await interaction.editReply(`🧹 ${nothingDeleted(user, recent.size, targets.length)}`);
       return;
     }
     await interaction.editReply(
-      `🧹 ${plural(deleted.size, 'message supprimé', 'messages supprimés')}. Les messages épinglés sont gardés.` +
+      `🧹 ${plural(deleted.size, 'message supprimé', 'messages supprimés')}. ${sticky ? 'Les messages épinglés et le message collant sont gardés.' : 'Les messages épinglés sont gardés.'}` +
         (user && targets.length < count && recent.size === SEARCHED
           ? `\nℹ️ Je n'ai cherché ceux de ${nameOf(user)} que parmi les ${SEARCHED} derniers messages du salon. Supprime les plus anciens à la main.`
           : '') +
