@@ -1,4 +1,4 @@
-import { GatewayIntentBits } from 'discord.js';
+import { GatewayIntentBits, Partials } from 'discord.js';
 
 import { defineEvent, type BotModule } from '../../core/module';
 import { welcome } from './commands/welcome';
@@ -11,6 +11,8 @@ export const welcomeModule: BotModule = {
   description: 'Bienvenue, départs et rôle automatique',
   // GuildMembers : arrivées et départs.
   intents: [GatewayIntentBits.GuildMembers],
+  // Sinon discord.js tait le départ d'un membre absent du cache (après un redémarrage).
+  partials: [Partials.GuildMember],
   commands: [welcome],
   events: [
     // Deux écouteurs : un message refusé ne doit pas empêcher de donner le rôle.

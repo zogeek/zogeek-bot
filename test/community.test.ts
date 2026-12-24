@@ -6,14 +6,17 @@ import {
   type Client,
   type GuildAuditLogsEntry,
   type GuildMember,
+  type PartialGuildMember,
   type Role,
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { updateGuildConfig } from '../src/core/guild-settings';
+import { Registry } from '../src/core/registry';
 import { assertAssignableRole, roleProblem } from '../src/lib/roles';
 import { giveRewards, setReward } from '../src/modules/levels/reward.service';
+import { logsModule } from '../src/modules/logs';
 import { describeEntry } from '../src/modules/logs/audit-entry';
 import {
   MAX_REMINDERS,
@@ -22,7 +25,9 @@ import {
   getReminders,
   reminderTask,
 } from '../src/modules/utility/reminder.service';
+import { welcomeModule } from '../src/modules/welcome';
 import { fillTemplate, sendWelcome } from '../src/modules/welcome/welcome.service';
+import { realGuild } from './discord';
 import { snowflake } from './helpers';
 
 function fakeRole(overrides: Record<string, unknown> = {}, permissions: bigint[] = []) {
@@ -108,6 +113,29 @@ describe('accueil', () => {
     await sendWelcome(member, 'goodbyeMessage');
     expect(send).toHaveBeenCalledOnce();
   });
+});
+
+describe('départs', () => {
+  // Après un redémarrage, le cache de discord.js ne contient presque aucun membre.
+  it.each([welcomeModule, logsModule])(
+    "reçoit le départ d'un membre absent du cache ($name)",
+    (module) => {
+      const { client, guild, receive } = realGuild(new Registry([module]).partials());
+      const left = vi.fn((_member: GuildMember | PartialGuildMember) => undefined);
+      client.on('guildMemberRemove', left);
+      const id = snowflake();
+      receive('GuildMemberRemove', {
+        guild_id: guild.id,
+        user: { id, username: 'zoé', discriminator: '0' },
+      });
+
+      expect(left).toHaveBeenCalledOnce();
+      const member = left.mock.calls[0]?.[0];
+      if (!member) throw new Error('Membre manquant');
+      expect(fillTemplate('{membre} {pseudo}', member)).toBe(`<@${id}> zoé`);
+      expect(String(member)).toBe(`<@${id}>`);
+    },
+  );
 });
 
 describe('journal', () => {
