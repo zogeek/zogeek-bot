@@ -4,7 +4,8 @@ import { modules } from './modules';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
-const bot = createBot(modules);
+// Redémarrer rend la panne visible, et suffit une fois le token ou les intents corrigés.
+const bot = createBot(modules, () => shutdown('connexion refusée par Discord', 1));
 let stopping = false;
 
 function shutdown(reason: string, exitCode: number): void {

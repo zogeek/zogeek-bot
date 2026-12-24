@@ -17,6 +17,26 @@ describe('client Discord', () => {
     await bot.stop();
   });
 
+  // Discord.js ne se reconnecte pas dans ces cas : le bot resterait allumé, muet et sans erreur.
+  it('signale une déconnexion définitive, par exemple un token changé', async () => {
+    const login = vi.spyOn(Client.prototype, 'login').mockResolvedValue('');
+    const onDisconnect = vi.fn();
+    const disconnect = vi.spyOn(prisma, '$disconnect').mockResolvedValue();
+    try {
+      const bot = createBot([], onDisconnect);
+      await bot.start();
+      const client = login.mock.contexts[0] as Client;
+      client.emit(Events.ShardReconnecting, 0);
+      expect(onDisconnect).not.toHaveBeenCalled();
+      client.emit(Events.ShardDisconnect, { code: 4004 } as never, 0);
+      expect(onDisconnect).toHaveBeenCalledOnce();
+      await bot.stop();
+    } finally {
+      login.mockRestore();
+      disconnect.mockRestore();
+    }
+  });
+
   it("attend la fin des actions en cours avant de se déconnecter, et n'en commence plus", async () => {
     const steps: string[] = [];
     let finish = () => {};
