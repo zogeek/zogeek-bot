@@ -219,16 +219,18 @@ describe('sauvegardes', () => {
     expect(await restoreSnapshot(guild, snapshot)).toEqual({ roles: 0, channels: 1, failed: 1 });
   });
 
-  it("ne lit pas la sauvegarde d'un autre serveur et ignore les tickets", async () => {
+  it("ne lit pas la sauvegarde d'un autre serveur et ignore les salons temporaires", async () => {
     const { guild } = fakeGuild();
-    const channelId = snowflake();
+    const [ticketId, voiceId] = [snowflake(), snowflake()];
     await prisma.ticket.create({
-      data: { guildId: guild.id, number: 1, channelId, ownerId: 'x', subject: 'x' },
+      data: { guildId: guild.id, number: 1, channelId: ticketId, ownerId: 'x', subject: 'x' },
     });
-    guild.channels.cache.set(channelId, {
-      ...guild.channels.cache.get('txt'),
-      id: channelId,
-    } as never);
+    await prisma.tempVoice.create({
+      data: { guildId: guild.id, channelId: voiceId, ownerId: 'x', hubId: 'x' },
+    });
+    for (const id of [ticketId, voiceId]) {
+      guild.channels.cache.set(id, { ...guild.channels.cache.get('txt'), id } as never);
+    }
     expect((await createBackup(guild, 'admin')).channels).toBe(2);
     const [backup] = await getBackups(guild.id);
     await expect(getSnapshot(snowflake(), backup?.id ?? '')).rejects.toThrow('inconnue');

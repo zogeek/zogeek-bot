@@ -10,6 +10,7 @@ import { rolesModule } from './roles';
 import { securityModule } from './security';
 import { ticketsModule } from './tickets';
 import { utilityModule } from './utility';
+import { voiceModule } from './voice';
 import { welcomeModule } from './welcome';
 
 /** Seul endroit où un module s'enregistre. L'ordre est celui de /help. */
@@ -19,6 +20,7 @@ export const modules: BotModule[] = [
   levelsModule,
   giveawaysModule,
   ticketsModule,
+  voiceModule,
   welcomeModule,
   rolesModule,
   moderationModule,

@@ -162,6 +162,10 @@ model GuildConfig {
   raidJoins         Int   @default(0)
   raidSeconds       Int   @default(10)
   minAccountAgeDays Int   @default(0)
+
+  // Salons vocaux temporaires
+  voiceHub          String? // Salon à rejoindre pour en créer un
+  voiceName         String? // Modèle de nom, vide pour celui par défaut
   
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -298,6 +302,18 @@ model GiveawayEntry {
   giveaway   Giveaway @relation(fields: [giveawayId], references: [id], onDelete: Cascade)
 
   @@id([giveawayId, userId])
+}
+
+// Salon vocal créé pour un membre, supprimé quand il se vide
+model TempVoice {
+  channelId String   @id
+  guildId   String
+  ownerId   String
+  hubId     String   // Ses permissions servent de modèle
+
+  createdAt DateTime @default(now())
+
+  @@unique([guildId, ownerId]) // Un seul salon par membre
 }
 
 // Copie des rôles et des salons d'un serveur
