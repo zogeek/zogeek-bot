@@ -2,6 +2,7 @@ import type { GuildMember, PartialGuildMember } from 'discord.js';
 
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
+import { cut } from '../../lib/format';
 import { roleProblem } from '../../lib/roles';
 
 export const DEFAULT_WELCOME = '👋 Bienvenue {membre} sur **{serveur}** ! Nous sommes {nombre}.';
@@ -13,9 +14,8 @@ export function fillTemplate(template: string, member: GuildMember | PartialGuil
     serveur: member.guild.name,
     nombre: String(member.guild.memberCount),
   };
-  return template
-    .replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match)
-    .slice(0, 2000);
+  const text = template.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
+  return cut(text, 2000);
 }
 
 export async function sendWelcome(
