@@ -133,7 +133,7 @@ export const configCommand: Command = {
       });
     }
 
-    const { config } = await getGuildSettings(guildId);
+    const { config, disabledModules } = await getGuildSettings(guildId);
     const journal = config.logsChannel ? guild.channels.cache.get(config.logsChannel) : undefined;
     const warning =
       subcommand === 'logs' && journal && (await isPublic(journal))
@@ -166,8 +166,17 @@ export const configCommand: Command = {
         value: `/daily : ${formatCoins(config.dailyAmount)}\n/work : ${formatNumber(config.workMinAmount)} à ${formatCoins(config.workMaxAmount)}`,
       },
     ];
+    // Leurs réglages s'enregistrent quand même : sans ce rappel, on chercherait la panne ailleurs.
+    const stopped = ['levels', 'logs', 'economy'].filter((name) => disabledModules.has(name));
+    const labels = stopped.map(
+      (name) => `**${interaction.client.registry.modules.get(name)?.label ?? name}**`,
+    );
     await interaction.reply({
       ...settingsMessage('⚙️ Réglages du serveur', fields, {
+        description:
+          stopped.length > 0
+            ? `⚠️ Sans effet pour le moment, car désactivé : ${labels.join(', ')}. Pour réactiver un module : \`/modules enable\`.`
+            : undefined,
         done: subcommand === 'view' ? undefined : `✅ Réglages enregistrés.${warning}`,
         footer: 'Pour changer un réglage : /config, puis choisis la partie à régler',
       }),

@@ -7,7 +7,7 @@ import {
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
-import { updateGuildConfig } from '../src/core/guild-settings';
+import { setModuleEnabled, updateGuildConfig } from '../src/core/guild-settings';
 import type { Command } from '../src/core/module';
 import { prisma } from '../src/database/client';
 import { SanctionType } from '../src/generated/prisma/client';
@@ -18,7 +18,9 @@ import { rewards } from '../src/modules/levels/commands/rewards';
 import { MAX_REWARDS, setReward } from '../src/modules/levels/reward.service';
 import { autosanction } from '../src/modules/moderation/commands/autosanction';
 import { MAX_WARNS, MIN_WARNS } from '../src/modules/moderation/warn.service';
+import { WORDS_RULE } from '../src/modules/security/automod';
 import { security } from '../src/modules/security/commands/security';
+import { suggestions } from '../src/modules/suggestions/commands/suggestions';
 import { tickets } from '../src/modules/tickets/commands/tickets';
 import { voicehub } from '../src/modules/voice/commands/voicehub';
 import { welcome } from '../src/modules/welcome/commands/welcome';
@@ -83,6 +85,9 @@ function fakeServer() {
         getRole: get,
         getChannel: get,
       },
+      client: { registry: { modules: new Map([['logs', { label: 'Journal' }]]) } },
+      deferReply: () => Promise.resolve(),
+      editReply: reply,
       reply,
     } as unknown as ChatInputCommandInteraction<'cached'>);
     const [message] = reply.mock.calls[0] ?? [];
@@ -163,6 +168,76 @@ describe('réglages devenus inutilisables', () => {
     expect(JSON.stringify(editReply.mock.calls[0]?.[0].embeds[0]?.toJSON())).toContain(
       "Ce rôle n'existe plus",
     );
+  });
+
+  it('/security view signale une expulsion devenue impossible, et montre les mots', async () => {
+    const guildId = snowflake();
+    await updateGuildConfig(guildId, { raidJoins: 10, minAccountAgeDays: 7 });
+    const botId = snowflake();
+    const edit = vi.fn(() => Promise.resolve());
+    const rule = {
+      name: WORDS_RULE,
+      creatorId: botId,
+      enabled: true,
+      triggerMetadata: { keywordFilter: ['un', 'deux*'] },
+      edit,
+      delete: () => Promise.resolve(),
+    };
+    const run = async (subcommand: string, permissions: bigint, list: string | null = null) => {
+      const editReply = vi.fn((_message: { content?: string; embeds: EmbedBuilder[] }) =>
+        Promise.resolve(),
+      );
+      await security.execute({
+        guildId,
+        guild: {
+          id: guildId,
+          client: { user: { id: botId } },
+          members: { me: { permissions: new PermissionsBitField(permissions) } },
+          roles: { cache: new Map() },
+          autoModerationRules: {
+            fetch: () => Promise.resolve(new Collection([['1', rule]])),
+          },
+        },
+        options: { getSubcommand: () => subcommand, getString: () => list },
+        deferReply: () => Promise.resolve(),
+        editReply,
+      } as unknown as ChatInputCommandInteraction<'cached'>);
+      const message = editReply.mock.calls[0]?.[0];
+      return { content: message?.content, embed: message?.embeds[0]?.toJSON() };
+    };
+    const { KickMembers, ManageGuild } = PermissionsBitField.Flags;
+    const healthy = await run('view', KickMembers);
+    expect(JSON.stringify(healthy)).not.toContain('⚠️');
+    expect(healthy.embed?.description).toContain('**🚫 2 mots interdits**\n||un, deux\\*||');
+    const broken = JSON.stringify(await run('view', ManageGuild));
+    expect(broken.match(/Expulser des membres/g)).toHaveLength(2);
+
+    // Un mot oublié en refaisant la liste se voit tout de suite.
+    const { content } = await run('words', KickMembers, 'un, trois');
+    expect(content).toContain('Ne sont plus interdits : ||deux\\*||');
+    expect(edit).toHaveBeenCalledOnce();
+
+    // Liste la plus longue possible : `toJSON` applique les limites de Discord.
+    rule.triggerMetadata.keywordFilter = Array.from({ length: 1000 }, (_, i) => `*${i}`);
+    expect((await run('view', KickMembers)).embed?.description).toMatch(/…\|\|/);
+    expect((await run('words', KickMembers)).content?.length).toBeLessThan(2000);
+  });
+
+  it('/config view dit quels réglages sont sans effet, car leur module est désactivé', async () => {
+    const server = fakeServer();
+    expect((await server.run(configCommand, 'view')).embed?.description).toBeUndefined();
+    await setModuleEnabled(server.guildId, 'logs', false);
+    await setModuleEnabled(server.guildId, 'tickets', false);
+    const { embed } = await server.run(configCommand, 'view');
+    expect(embed?.description).toContain('désactivé : **Journal**. ');
+    expect(embed?.description).toContain('/modules enable');
+  });
+
+  it('/suggestions list montre le salon choisi, fermé ou supprimé', async () => {
+    const server = fakeServer();
+    expect((await server.run(suggestions, 'list')).text).toContain('les suggestions sont fermées');
+    await updateGuildConfig(server.guildId, { suggestionsChannel: snowflake() });
+    expect((await server.run(suggestions, 'list')).text).toContain("Ce salon n'existe plus");
   });
 
   it('/rewards list montre les rôles à corriger, dans les limites de Discord', async () => {
