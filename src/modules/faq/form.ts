@@ -5,6 +5,7 @@ import {
   PermissionFlagsBits,
   TextInputBuilder,
   TextInputStyle,
+  escapeMarkdown,
   type ModalSubmitInteraction,
 } from 'discord.js';
 
@@ -66,7 +67,7 @@ async function submit(
     if (channel) await assertAllowedText(member, channel, [text.name, text.content]);
     const { name } = await save(text);
     await interaction.editReply({
-      content: `✅ Réponse **${name}** enregistrée. Tout le monde peut l'afficher avec \`/faq\`.`,
+      content: `✅ Réponse **${escapeMarkdown(name)}** enregistrée. Tout le monde peut l'afficher avec \`/faq\`.`,
       allowedMentions: { parse: [] },
     });
   });

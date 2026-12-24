@@ -10,6 +10,7 @@ import { slotsPayout } from '../src/modules/economy/commands/slots';
 import { acquireCooldown } from '../src/modules/economy/cooldown.service';
 import { getRichest, moveCoins } from '../src/modules/economy/economy.service';
 import { commitCrime, rob, settleBet } from '../src/modules/economy/game.service';
+import { itemLabel } from '../src/modules/economy/item-choices';
 import { getItemQuantity } from '../src/modules/economy/item.service';
 import {
   MAX_SHOP_ITEMS,
@@ -222,6 +223,11 @@ describe('jeux', () => {
 });
 
 describe('/shop', () => {
+  it("garde les tirets bas du nom d'un objet", async () => {
+    const saved = await saveItem(snowflake(), { ...input, name: '_VIP_' });
+    expect(itemLabel(saved)).toContain('**\\_VIP\\_**');
+  });
+
   it('affiche tous les objets, même avec les textes les plus longs', async () => {
     const guildId = snowflake();
     for (let i = 0; i < MAX_SHOP_ITEMS; i++) {

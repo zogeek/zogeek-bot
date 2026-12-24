@@ -157,6 +157,10 @@ describe('/faq et /faqs', () => {
     // Un @everyone écrit dans la réponse ne doit notifier personne.
     expect((await run(faq, '', 'serveur_minecraft')).reply?.allowedMentions).toEqual({ users: [] });
 
+    // Partout pareil : sans la barre oblique, _ce texte_ perdrait ses tirets bas.
+    const listed = (await run(faqs, 'list')).reply?.embeds?.[0]?.data.description;
+    expect(listed).toContain('**Serveur\\_Minecraft**');
+
     const { modal } = await run(faqs, 'edit', 'Serveur_Minecraft');
     const values = modal?.components.flatMap((row) => row.components.map(({ value }) => value));
     expect(values).toEqual([text.name, text.content]);

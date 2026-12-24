@@ -1,4 +1,4 @@
-import type { AutocompleteInteraction } from 'discord.js';
+import { escapeMarkdown, type AutocompleteInteraction } from 'discord.js';
 
 import type { Item } from '../../generated/prisma/client';
 import { matches } from '../../lib/search';
@@ -26,4 +26,4 @@ export async function respondWithItems(
   );
 }
 
-export const itemLabel = (item: Item) => `${item.emoji ?? '📦'} **${item.name}**`;
+export const itemLabel = (item: Item) => `${item.emoji ?? '📦'} **${escapeMarkdown(item.name)}**`;
