@@ -546,7 +546,10 @@ describe('/announce', () => {
     expect(answer?.content).toContain('Gérer le serveur');
     expect(await rows()).toEqual([]);
     const page = registry.getComponent('announcements', 'button', 'list')?.item;
-    const click = base as unknown as ButtonInteraction<'cached'>;
+    const click = {
+      ...base,
+      deferUpdate: () => Promise.resolve(),
+    } as unknown as ButtonInteraction<'cached'>;
     await expect(page?.execute(click, [base.user.id, '1'])).rejects.toThrow('Gérer le serveur');
   });
 

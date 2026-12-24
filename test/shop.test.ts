@@ -166,7 +166,7 @@ describe('/shop', () => {
     const user = { id: snowflake() };
     // Leurs rôles sont supprimés : l'avertissement allonge encore le texte.
     const guild = { id: guildId, roles: { cache: new Map() } };
-    const [reply, update] = [vi.fn(), vi.fn()];
+    const [reply, deferUpdate, editReply] = [vi.fn(), vi.fn(), vi.fn()];
     await shop.execute({
       guild,
       user,
@@ -174,10 +174,10 @@ describe('/shop', () => {
     } as unknown as ChatInputCommandInteraction<'cached'>);
     if (shopPages.kind !== 'button') throw new Error('Bouton introuvable');
     for (const page of ['1', '2', '3']) {
-      const click = { guild, user, update } as unknown as ButtonInteraction<'cached'>;
-      await shopPages.execute(click, [user.id, page]);
+      const click = { guild, user, deferUpdate, editReply };
+      await shopPages.execute(click as unknown as ButtonInteraction<'cached'>, [user.id, page]);
     }
-    const messages = [...reply.mock.calls, ...update.mock.calls].map(
+    const messages = [...reply.mock.calls, ...editReply.mock.calls].map(
       ([message]) => message as { embeds: { toJSON(): { description?: string } }[] },
     );
     const text = messages.map(({ embeds }) => embeds[0]?.toJSON().description).join('\n');

@@ -169,18 +169,19 @@ describe('pagination', () => {
     );
     const component = pageButton('demo', render);
     if (component.kind !== 'button') throw new Error('Bouton attendu');
-    const update = vi.fn(() => Promise.resolve());
+    const [deferUpdate, editReply] = [vi.fn(), vi.fn()];
     const click = (id: string) =>
-      component.execute({ user: { id }, update } as unknown as ButtonInteraction<'cached'>, [
-        list.viewerId,
-        '1',
-        'x',
-      ]);
+      component.execute(
+        { user: { id }, deferUpdate, editReply } as unknown as ButtonInteraction<'cached'>,
+        [list.viewerId, '1', 'x'],
+      );
     await expect(click(snowflake())).rejects.toThrow(UserError);
-    expect(update).not.toHaveBeenCalled();
+    expect(deferUpdate).not.toHaveBeenCalled();
     await click(list.viewerId);
     expect(render).toHaveBeenCalledExactlyOnceWith(expect.anything(), 1, ['x']);
-    expect(update).toHaveBeenCalledOnce();
+    expect(editReply).toHaveBeenCalledOnce();
+    // Lire les noms des membres chez Discord peut dépasser les 3 secondes accordées.
+    expect(deferUpdate).toHaveBeenCalledBefore(render);
   });
 });
 
@@ -201,7 +202,8 @@ async function readPages(
     client: { users: { fetch: () => Promise.resolve(user) } },
     options: { getUser: () => user },
     reply: record,
-    update: record,
+    deferUpdate: () => Promise.resolve(),
+    editReply: record,
   };
   await command.execute(interaction as unknown as ChatInputCommandInteraction<'cached'>);
   for (let turn = 0; turn < 20; turn++) {

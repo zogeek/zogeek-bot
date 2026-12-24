@@ -86,7 +86,9 @@ export function pageButton(
           'Seule la personne qui a lancé la commande peut tourner les pages. Lance-la à ton tour pour avoir ta propre liste.',
         );
       }
-      await interaction.update(await render(interaction, Number(page), args));
+      // Une page peut demander à Discord le nom de chaque membre affiché, l'un après l'autre.
+      await interaction.deferUpdate();
+      await interaction.editReply(await render(interaction, Number(page), args));
     },
   };
 }
