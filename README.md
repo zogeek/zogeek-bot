@@ -18,7 +18,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 👋 Accueil           | `/welcome`                                                                                                                                                                            |
 | 🎂 Anniversaires     | `/birthday` `/birthdays`                                                                                                                                                              |
 | 📣 Annonces          | `/announce`                                                                                                                                                                           |
-| 🎭 Rôles             | `/roles`                                                                                                                                                                              |
+| 🎭 Rôles             | `/roles` `/temprole`                                                                                                                                                                  |
 | 🛡️ Modération        | `/warn` `/unwarn` `/autosanction` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                 |
 | 🔐 Sécurité          | `/security`                                                                                                                                                                           |
 | 📜 Journal           | `/config logs`                                                                                                                                                                        |
@@ -55,7 +55,7 @@ Pour que l'équipe soit notifiée des nouveaux tickets, permettre à tout le mon
 5. `/voicehub set` pour les salons vocaux temporaires, `/suggestions settings` pour les suggestions.
 6. `/birthdays settings` pour les anniversaires, `/autosanction set` pour les sanctions automatiques.
 7. `/starboard settings` pour le tableau d'honneur, `/faqs create` pour les réponses enregistrées.
-8. `/announce create` pour les annonces programmées.
+8. `/announce create` pour les annonces programmées, `/temprole add` pour donner un rôle à durée limitée.
 
 ### Salons vocaux temporaires
 
@@ -123,6 +123,23 @@ Exemple, tous les vendredis à 18 h : `/announce create channel:#annonces time:1
 - Si le module est désactivé à l'heure prévue, la publication est passée de la même façon, sans message au journal.
 - 25 annonces au plus par serveur. Une annonce unique est effacée de la base une fois publiée.
 
+### Rôles temporaires
+
+Exemple : `/temprole add user:@zoe role:@VIP duration:30j`. Il faut la permission « Gérer les rôles » sur tout le serveur.
+
+| Commande           | Effet                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------ |
+| `/temprole add`    | Donne un rôle pour 1 minute à 365 jours. S'il est déjà temporaire, change sa date de fin   |
+| `/temprole remove` | Le retire avant la fin, même si le membre est parti                                        |
+| `/temprole list`   | Affiche les rôles en cours, du plus proche de la fin au plus lointain, ou ceux d'un membre |
+
+- Le membre est prévenu en privé au début et à la fin. Le journal note les deux.
+- Un membre qui part et revient avant la fin retrouve son rôle, sauf s'il revient pendant que le bot est arrêté ou le module désactivé.
+- Un rôle retiré à la main n'est plus temporaire : redonné ensuite à la main, il reste. Un retrait fait pendant que le bot est arrêté n'est pas vu, et la date de fin reste prévue.
+- Si le membre atteint entre-temps le niveau qui donne ce rôle (`/rewards`), il le garde à la fin.
+- Comme pour les autres rôles distribués par le bot, un rôle avec des pouvoirs de modération est refusé.
+- Si le bot ne peut pas retirer le rôle à la fin, le journal le signale, et il réessaie pendant 4 heures.
+
 ### Sanctions automatiques
 
 Rien n'est prévu par défaut. Exemple de paliers :
@@ -186,5 +203,7 @@ Le bot lit les messages. Le texte d'un message supprimé et l'archive d'un ticke
 Le texte d'une suggestion, son auteur et les votes de chaque membre sont enregistrés jusqu'à `/suggestions delete`. Le bot n'affiche que le total des votes.
 
 Un message recopié sur le tableau d'honneur est visible dans ce salon jusqu'à sa suppression. La base ne garde que des identifiants, pas son texte.
+
+Pour un rôle temporaire, la base garde l'identifiant du membre, le rôle, la date de fin et qui l'a donné, jusqu'à la fin ou au retrait.
 
 Le jour et le mois donnés avec `/birthday set` sont visibles par tout le serveur. Ils sont effacés par `/birthday remove` ou au départ du membre. Si l'anniversaire vient d'être fêté, le bot garde encore la date de cette fête pendant 330 jours, pour ne pas le fêter deux fois.
