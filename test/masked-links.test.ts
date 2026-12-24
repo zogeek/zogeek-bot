@@ -41,7 +41,13 @@ describe('liens masqués dans les messages du bot', () => {
         ),
       ];
       const message = { content: link, author: '<@1>', channel: '<#2>' };
-      const deleted = { ...message, attachments: new Collection() } as unknown as Message<true>;
+      const deleted = {
+        ...message,
+        attachments: new Collection(),
+        messageSnapshots: new Collection(),
+        stickers: new Collection(),
+        poll: null,
+      } as unknown as Message<true>;
       outputs.push(describeDeletedMessage(deleted));
       for (const embed of outputs) expect(embed?.toJSON().description).not.toMatch(MASKED);
     }
@@ -49,7 +55,13 @@ describe('liens masqués dans les messages du bot', () => {
 
   it('garde un long message supprimé dans la limite de Discord', () => {
     const message = { content: ']('.repeat(2000), author: '<@1>', channel: '<#2>' };
-    const deleted = { ...message, attachments: new Collection() } as unknown as Message<true>;
+    const deleted = {
+      ...message,
+      attachments: new Collection(),
+      messageSnapshots: new Collection(),
+      stickers: new Collection(),
+      poll: null,
+    } as unknown as Message<true>;
     const { description = '' } = describeDeletedMessage(deleted).toJSON();
     expect(description).not.toMatch(MASKED);
     expect(description.length).toBeLessThanOrEqual(4096);

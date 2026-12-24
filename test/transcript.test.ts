@@ -21,6 +21,9 @@ const fakeMessage = (id: number, content: string) => ({
   createdAt: new Date(Date.UTC(2026, 0, 1, 12, 0)),
   author: { username: 'membre' },
   embeds: [],
+  messageSnapshots: new Collection(),
+  stickers: new Collection(),
+  poll: null,
   attachments: new Collection([['1', { name: 'capture.png' }]]),
 });
 
@@ -176,6 +179,9 @@ describe('message supprimé', () => {
       content: 'x'.repeat(4000),
       author: '<@1>',
       channel: '<#2>',
+      messageSnapshots: new Collection(),
+      stickers: new Collection(),
+      poll: null,
       attachments: new Collection(
         Array.from({ length: 10 }, (_, i) => [String(i), { name: 'f'.repeat(200) }]),
       ),

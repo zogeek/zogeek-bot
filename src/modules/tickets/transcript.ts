@@ -11,6 +11,7 @@ import type { Ticket } from '../../generated/prisma/client';
 import { assertCanSend } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
 import { noMaskedLinks } from '../../lib/format';
+import { embedTexts, messageFiles, messageText } from '../../lib/message-content';
 import { getLogChannel, wouldExpose } from '../logs/log.service';
 
 /** Au-delà, seuls les messages les plus récents sont gardés. */
@@ -83,11 +84,9 @@ async function fetchMessages(
 export function formatMessage(message: Message): string {
   const date = message.createdAt.toISOString().slice(0, 16).replace('T', ' ');
   const parts = [
-    message.content,
-    ...message.embeds.map((embed) =>
-      [embed.title, embed.description].filter((text) => text !== null).join(' - '),
-    ),
-    ...message.attachments.map((file) => `[fichier : ${file.name}]`),
+    messageText(message),
+    ...embedTexts(message),
+    ...messageFiles(message).map((file) => `[fichier : ${file.name}]`),
   ].filter((part) => part !== '');
   // Décaler les lignes suivantes : un message ne doit pas pouvoir imiter celui d'un autre.
   const text = parts.join('\n').replace(/\r\n|[\r\n\u2028\u2029]/g, '\n    ');

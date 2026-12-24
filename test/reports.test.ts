@@ -320,6 +320,9 @@ function setup() {
       content,
       attachments: new Collection([['1', { name: 'capture.png' }]]),
       createdAt: new Date(),
+      messageSnapshots: new Collection(),
+      stickers: new Collection(),
+      poll: null,
     };
   };
   const openForm = async (member: Member, targetMessage: ReturnType<typeof message>) => {
