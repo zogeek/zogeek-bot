@@ -181,6 +181,10 @@ model GuildConfig {
   // Tableau d'honneur (sans salon : rien n'est recopié)
   starboardChannel   String?
   starboardMin       Int     @default(3) // Étoiles nécessaires
+
+  // Signalements (sans salon : fermés)
+  reportsChannel     String?
+  reportsRole        String? // Rôle notifié à chaque nouveau signalement
   
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -406,6 +410,51 @@ model SuggestionVote {
   suggestion   Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
 
   @@id([suggestionId, userId])
+}
+
+// Signalement d'un membre ou d'un message à l'équipe. Le texte du message n'est pas enregistré ici.
+model Report {
+  id        String        @id @default(cuid())
+  guildId   String
+  number    Int           // Numéro affiché, propre au serveur
+  channelId String        // Salon de l'équipe où il est publié
+  postId    String?
+  targetId  String        // Membre signalé
+  sourceId  String?       // Salon du message signalé
+  messageId String?       // Vide pour un membre signalé avec /report
+  status    ReportStatus  @default(OPEN)
+
+  handledBy String?
+  handledAt DateTime?
+
+  createdAt DateTime      @default(now())
+
+  entries   ReportEntry[]
+
+  @@unique([guildId, number])
+  @@unique([guildId, messageId]) // Un message signalé plusieurs fois n'a qu'un signalement
+  @@index([guildId, status])
+  @@index([guildId, targetId])
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+// Un membre qui a signalé, et pourquoi. Effacé un temps après la décision, voir `forgetReporters`
+model ReportEntry {
+  reportId   String
+  reporterId String
+  reason     String?
+
+  createdAt  DateTime @default(now())
+
+  report     Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@id([reportId, reporterId])
+  @@index([reporterId, createdAt])
 }
 
 // Message recopié sur le tableau d'honneur. Son texte n'est pas enregistré ici.
