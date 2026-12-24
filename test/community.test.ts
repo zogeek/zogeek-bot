@@ -39,7 +39,7 @@ import { snowflake } from './helpers';
 function fakeRole(overrides: Record<string, unknown> = {}, permissions: bigint[] = []) {
   return {
     id: snowflake(),
-    guild: { id: 'serveur', ownerId: 'proprio' },
+    guild: { id: 'serveur', ownerId: 'proprio', members: { me: null } },
     managed: false,
     editable: true,
     permissions: new PermissionsBitField(permissions),

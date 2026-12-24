@@ -3,6 +3,7 @@ import type { GuildMember } from 'discord.js';
 import { logger } from '../../core/logger';
 import { SanctionType, type WarnRule } from '../../generated/prisma/client';
 import { formatDuration, truncate } from '../../lib/format';
+import { ADMIN_TIMEOUT, isAdmin } from './checks';
 import { sanctionWithNotice } from './notice';
 import { applySanction } from './sanction.service';
 
@@ -44,7 +45,9 @@ export async function runAutoSanction(
   }[action];
   if (!allowed) {
     return failed(
-      'Mon rôle est trop bas ou il me manque une permission. Sanctionne ce membre à la main.',
+      action === SanctionType.TIMEOUT && isAdmin(member)
+        ? ADMIN_TIMEOUT
+        : 'Mon rôle est trop bas ou il me manque une permission. Sanctionne ce membre à la main.',
     );
   }
 

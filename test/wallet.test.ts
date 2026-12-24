@@ -47,7 +47,7 @@ async function economy() {
   const addRole = (editable: boolean) =>
     roles.set(roleId, {
       id: roleId,
-      guild: { id: guildId },
+      guild: { id: guildId, members: { me: null } },
       managed: false,
       editable,
       permissions: { any: () => false },
