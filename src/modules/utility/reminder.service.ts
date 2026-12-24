@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
-import { ChannelType, DiscordAPIError, PermissionFlagsBits, type Channel } from 'discord.js';
+import {
+  ChannelType,
+  DiscordAPIError,
+  PermissionFlagsBits,
+  type Channel,
+  type GuildBasedChannel,
+} from 'discord.js';
 import { z } from 'zod';
 
 import { UserError } from '../../core/errors';
@@ -8,6 +14,7 @@ import { logger } from '../../core/logger';
 import { defineTask } from '../../core/module';
 import { scheduleTask } from '../../core/scheduler';
 import { prisma } from '../../database/client';
+import { sendProblem } from '../../lib/channels';
 
 export const MAX_REMINDERS = 10;
 
@@ -33,6 +40,17 @@ async function canSpeak(channel: Channel, userId: string): Promise<boolean> {
     }
   }
   return true;
+}
+
+/** Un rappel de ce salon arriverait-il en privé ? Le membre peut alors ouvrir ses messages à temps. */
+export async function goesPrivate(channel: GuildBasedChannel, userId: string): Promise<boolean> {
+  if (sendProblem(channel)) return true;
+  try {
+    return !(await canSpeak(channel, userId));
+  } catch (error) {
+    // Le rappel est déjà enregistré : une panne ne doit pas le faire croire perdu.
+    return error instanceof DiscordAPIError;
+  }
 }
 
 export const reminderTask = defineTask({
