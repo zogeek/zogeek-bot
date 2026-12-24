@@ -38,6 +38,7 @@ Ne pas le refaire dans les commandes :
 - **Liste proposée pendant la frappe** : chercher avec `matches` (`src/lib/search.ts`), qui ignore les accents. Deux choix différents ne doivent pas avoir le même nom : ajouter une date, un prix ou une quantité.
 - **Permission manquante, membre absent** : `missingPermissions` et `permissionNames` (noms français de Discord) dans `src/lib/permissions.ts`, `requireMember` dans `src/lib/members.ts`.
 - **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`. Pour un salon choisi il y a longtemps, `fetchChannel`, et `wakeThread` avant de modifier un message : c'est peut-être un fil archivé.
+- **Texte d'un membre publié par le bot** : `assertAllowedText` (`src/modules/security/blocked-text.ts`) avant de le publier. L'AutoMod de Discord ne filtre pas les messages d'un bot.
 - **Sanction** : `sanctionWithNotice` (message privé) autour de `applySanction`.
 - **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules. Avant d'y recopier le contenu d'un salon, vérifier `wouldExpose` : le journal peut être visible par tous.
 
@@ -61,7 +62,7 @@ Ne pas le refaire dans les commandes :
 - Modifier un solde, un inventaire ou de l'XP : `prisma.$transaction`, puis `lockUsers` avec **tous** les profils concernés en un seul appel, puis vérifier et écrire avec `tx`. Lire le solde avant le verrou permettrait de dépenser deux fois les mêmes coins.
 - Tout mouvement de coins gagnés, dépensés ou transférés crée une `Transaction` dans la même transaction.
 - Changement de schéma : ajouter un dossier dans `prisma/migrations/` et ne jamais modifier une migration existante. Demander avant toute commande qui modifie la base pointée par `.env` (`npm run db:migrate`, `prisma migrate`, `prisma db`).
-- Action Discord liée à une écriture (bannir, créer un salon, donner un rôle) : l'appeler en dernier dans la transaction, pour que rien ne soit enregistré si Discord refuse, avec `discordTransaction` au lieu de `prisma.$transaction` (voir `applySanction`). Ne jamais en imbriquer deux.
+- Action Discord liée à une écriture (bannir, créer un salon, donner un rôle) : l'appeler en dernier dans la transaction, pour que rien ne soit enregistré si Discord refuse, avec `discordTransaction` au lieu de `prisma.$transaction` (voir `applySanction`). Une action de modération passe `{ moderation: true }`, pour ne pas attendre derrière celles des membres. Ne jamais en imbriquer deux.
 - Les fichiers de test tournent en parallèle sur la même base : ne jamais vider une table entière, filtrer sur un `guildId` unique.
 - Toute logique qui touche à des soldes ou à un verrou a un test d'accès simultanés (`race` dans `test/helpers.ts`).
 
