@@ -52,6 +52,7 @@ function setup(subcommand = '') {
       ownerId: 'proprio',
       roles: { everyone: {}, cache: new Map([[role.id, role]]) },
     },
+    memberPermissions: new PermissionsBitField(PermissionsBitField.All),
     member: {
       id: 'proprio',
       permissions: new PermissionsBitField(PermissionsBitField.All),
