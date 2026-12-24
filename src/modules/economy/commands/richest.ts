@@ -3,9 +3,9 @@ import { EmbedBuilder, SlashCommandBuilder, userMention } from 'discord.js';
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
-import { formatCoins, plural, rankLabel } from '../../../lib/format';
+import { formatCoins, formatNumber, plural, rankLabel } from '../../../lib/format';
 import { pageButton, pagedMessage, paginate } from '../../../lib/pagination';
-import { countRichest, getRichest } from '../economy.service';
+import { countRichest, getRichest, getWealthRank } from '../economy.service';
 
 const PAGE_SIZE = 10;
 
@@ -23,6 +23,11 @@ async function richestPage(guildId: string, viewerId: string, page: number) {
     (row, index) =>
       `${rankLabel(pages.skip + index)} ${userMention(row.userId)} · ${formatCoins(Number(row.total))}`,
   );
+  if (!members.some(({ userId }) => userId === viewerId)) {
+    const own = await getWealthRank(viewerId, guildId);
+    if (own)
+      lines.push('', `📍 Ta place : **${formatNumber(own.rank)}** · ${formatCoins(own.total)}`);
+  }
   const embed = new EmbedBuilder()
     .setColor(Colors.gold)
     .setTitle('💎 Les plus riches')

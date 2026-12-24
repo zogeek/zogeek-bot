@@ -13,6 +13,7 @@ import { Colors } from '../../../lib/colors';
 import { formatCoins, plural } from '../../../lib/format';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { getTransactionHistory } from '../economy.service';
+import { itemLabel } from '../item-choices';
 
 const LABELS: Record<TransactionType, string> = {
   EARN_MESSAGE: '💬 Message',
@@ -31,10 +32,11 @@ const LABELS: Record<TransactionType, string> = {
 
 async function historyPage(guildId: string, userId: string, page: number) {
   const { rows, pages, total } = await getTransactionHistory(userId, guildId, { page });
-  const lines = rows.map(({ type, amount, createdAt, recipientId }) => {
+  const lines = rows.map(({ type, amount, createdAt, recipientId, item }) => {
     const other = recipientId ? ` · ${userMention(recipientId)}` : '';
+    const what = item ? ` · ${itemLabel(item)}` : '';
     const sign = amount > 0 ? '+' : '';
-    return `**${sign}${formatCoins(amount)}** · ${LABELS[type]}${other} · ${time(createdAt, TimestampStyles.RelativeTime)}`;
+    return `**${sign}${formatCoins(amount)}** · ${LABELS[type]}${what}${other} · ${time(createdAt, TimestampStyles.RelativeTime)}`;
   });
   const embed = new EmbedBuilder()
     .setColor(Colors.gold)

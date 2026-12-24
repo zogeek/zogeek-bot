@@ -48,6 +48,18 @@ describe('boutique', () => {
     expect(sum._sum.amount).toBe(-60);
   });
 
+  it('dit le prix quand il manque des coins, et la quantité possédée', async () => {
+    const guildId = snowflake();
+    const { userId } = await createUser(guildId, { coins: 100 });
+    const item = await saveItem(guildId, input);
+    await expect(buyItem(userId, guildId, item.id, 4)).rejects.toThrow(
+      "Il te faut **120 coins**, mais tu n'as que **100 coins**",
+    );
+    await expect(sellItem(userId, guildId, item.id, 1)).rejects.toThrow("Tu n'as pas cet objet");
+    await buyItem(userId, guildId, item.id, 2);
+    await expect(sellItem(userId, guildId, item.id, 3)).rejects.toThrow('**2** exemplaires');
+  });
+
   it("refuse l'objet d'un autre serveur ou retiré de la vente", async () => {
     const [guildId, other] = [snowflake(), snowflake()];
     const { userId } = await createUser(guildId, { coins: 100 });
