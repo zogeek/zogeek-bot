@@ -77,7 +77,9 @@ describe('membres partis dans une liste', () => {
         guildId,
         user: { id: viewer },
         options: { getUser: () => ({ id: here, username: 'zoe' }) },
+        deferReply: () => Promise.resolve(),
         reply,
+        editReply: reply,
       } as unknown as ChatInputCommandInteraction<'cached'> & ButtonInteraction<'cached'>);
       return reply.mock.calls[0]?.[0].embeds[0]?.data.description;
     };

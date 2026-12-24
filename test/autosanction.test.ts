@@ -189,7 +189,8 @@ describe('total montré au modérateur', () => {
       guild: { id: target.guildId, members: { cache: { has: () => true } } },
       user: { id: snowflake(), username: 'modo' },
       options: { getUser: () => ({ id: target.userId, username: 'zoé' }) },
-      reply,
+      deferReply: () => Promise.resolve(),
+      editReply: reply,
     } as unknown as ChatInputCommandInteraction<'cached'>);
     expect(reply.mock.calls[0]?.[0].embeds[0]?.data.footer?.text).toBe(
       '2 sanctions · 1 avertissement compté',
