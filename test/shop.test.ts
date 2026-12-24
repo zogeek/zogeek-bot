@@ -94,6 +94,22 @@ describe('boutique', () => {
     expect(await race(5, () => useItem(userId, guildId, item.id, () => Promise.resolve()))).toBe(1);
   });
 
+  it("n'utilise et ne vend pas le même exemplaire en même temps", async () => {
+    const guildId = snowflake();
+    const { userId } = await createUser(guildId, { coins: 100 });
+    const item = await saveItem(guildId, { ...input, roleId: snowflake() });
+    await buyItem(userId, guildId, item.id, 3);
+    const apply = vi.fn(() => Promise.resolve());
+    const [used, sold] = await Promise.all([
+      race(5, () => useItem(userId, guildId, item.id, apply)),
+      race(5, () => sellItem(userId, guildId, item.id, 1)),
+    ]);
+    expect(used + sold).toBe(3);
+    expect(apply).toHaveBeenCalledTimes(used);
+    expect((await findUser(guildId, userId)).coins).toBe(10 + sold * 10);
+    expect(await getItemQuantity(userId, guildId, item.id)).toBe(0);
+  });
+
   it('ne bloque pas les coins du membre pendant que Discord donne le rôle', async () => {
     const guildId = snowflake();
     const { userId } = await createUser(guildId, { coins: 100 });

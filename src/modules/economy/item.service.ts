@@ -69,7 +69,8 @@ export async function getItemQuantity(
   return row?.quantity ?? 0;
 }
 
-// `ownerId` est le User.id interne, pas l'ID Discord. Le profil doit être verrouillé.
+// `ownerId` est le User.id interne, pas l'ID Discord. Le profil doit être verrouillé, sauf pour un
+// `take` seul : il vérifie et retire en une fois.
 
 export async function give(
   tx: Prisma.TransactionClient,
