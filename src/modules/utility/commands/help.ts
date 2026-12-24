@@ -36,6 +36,7 @@ export const SETUP_STEPS: [command: string, text: string][] = [
   ['tickets', "installe l'aide avec `/tickets settings`, puis `/tickets panel`"],
   ['security', 'bloque le spam avec `/security filter`'],
   ['reports', 'reçois les signalements des membres avec `/reports settings`'],
+  ['applications', 'recrute avec `/applications settings`, puis `/applications create`'],
   ['invitetracker', 'vois qui fait venir des membres avec `/invitetracker enable`'],
   ['counter', 'affiche le nombre de membres dans la liste des salons avec `/counter create`'],
   ['faqs', 'prépare tes réponses aux questions fréquentes avec `/faqs create`'],
