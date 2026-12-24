@@ -13,6 +13,7 @@ import { prisma } from '../src/database/client';
 import { announcementPages } from '../src/modules/announcements/commands/announce';
 import { faqForms } from '../src/modules/faq/form';
 import { invitedPages } from '../src/modules/invites/commands/invitetracker';
+import { notePages } from '../src/modules/moderation/commands/note';
 import { sanctionsPages } from '../src/modules/moderation/commands/sanctions';
 import { reportPages } from '../src/modules/reports/commands/reports';
 import { decisionButtons } from '../src/modules/reports/decision';
@@ -151,6 +152,7 @@ describe("membre de l'équipe exclu temporairement", () => {
     ['rôles temporaires', tempRolePages, []],
     ['invités', invitedPages, ['1']],
     ['sanctions', sanctionsPages, ['1']],
+    ['notes', notePages, ['1']],
   ])('ne tourne plus les pages : %s', async (_name, pages, args) => {
     const { addMember, interaction } = setup();
     const zoe = addMember(STAFF, HOUR_MS);
