@@ -4,6 +4,7 @@ import { UserError } from '../../../core/errors';
 import { getGuildSettings } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
 import { assertCanSend } from '../../../lib/channels';
+import { assertAllowedText } from '../../security/blocked-text';
 import { suggestionMessage } from '../suggestion.message';
 import { createSuggestion } from '../suggestion.service';
 
@@ -41,12 +42,14 @@ export const suggest: Command = {
     assertCanSend(channel, [PermissionFlagsBits.EmbedLinks]);
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const content = options.getString('text', true);
+    await assertAllowedText(member, channel, [content]);
     const { number } = await createSuggestion(
       {
         guildId,
         channelId: channel.id,
         authorId: member.id,
-        content: options.getString('text', true),
+        content,
       },
       (suggestion) => channel.send(suggestionMessage(suggestion, { up: 0, down: 0 })),
     );
