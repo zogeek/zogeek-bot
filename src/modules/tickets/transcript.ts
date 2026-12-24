@@ -6,10 +6,11 @@ import {
   type TextChannel,
 } from 'discord.js';
 
+import { UserError } from '../../core/errors';
 import type { Ticket } from '../../generated/prisma/client';
 import { assertCanSend } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
-import { getLogChannel } from '../logs/log.service';
+import { getLogChannel, wouldExpose } from '../logs/log.service';
 
 /** Au-delà, seuls les messages les plus récents sont gardés. */
 const MAX_MESSAGES = 2000;
@@ -23,6 +24,12 @@ export async function archiveTicket(channel: TextChannel, ticket: Ticket): Promi
   const logChannel = await getLogChannel(channel.guild);
   if (!logChannel) return false;
   assertCanSend(logChannel, [PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles]);
+  if (await wouldExpose(channel, logChannel)) {
+    throw new UserError(
+      `Le journal ${logChannel} est visible par tous : l'archive montrerait une conversation ` +
+        "privée. Réserve ce salon à l'équipe, ou choisis-en un autre avec `/config logs`.",
+    );
+  }
 
   const { messages, complete } = await fetchMessages(channel);
   const header = complete ? [] : [`(seuls les ${messages.length} derniers messages sont gardés)`];
@@ -65,5 +72,7 @@ export function formatMessage(message: Message): string {
     ),
     ...message.attachments.map((file) => `[fichier : ${file.name}]`),
   ].filter((part) => part !== '');
-  return `[${date} UTC] ${message.author.username} : ${parts.join('\n') || '(sans texte)'}`;
+  // Décaler les lignes suivantes : un message ne doit pas pouvoir imiter celui d'un autre.
+  const text = parts.join('\n').replace(/\r\n|[\r\n\u2028\u2029]/g, '\n    ');
+  return `[${date} UTC] ${message.author.username} : ${text || '(sans texte)'}`;
 }

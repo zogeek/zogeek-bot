@@ -1,4 +1,11 @@
-import type { EmbedBuilder, Guild, GuildBasedChannel, SendableChannels } from 'discord.js';
+import {
+  ChannelType,
+  PermissionFlagsBits,
+  type EmbedBuilder,
+  type Guild,
+  type GuildBasedChannel,
+  type SendableChannels,
+} from 'discord.js';
 
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
@@ -13,6 +20,28 @@ export async function getLogChannel(
   if (!config.logsChannel || disabledModules.has(LOGS_MODULE)) return null;
   const channel = guild.channels.cache.get(config.logsChannel);
   return channel?.isSendable() ? channel : null;
+}
+
+/** Vrai si les simples membres voient ce salon, par @everyone ou par un rôle donné à tous. */
+export async function isPublic(channel: GuildBasedChannel): Promise<boolean> {
+  if (channel.type === ChannelType.PrivateThread) return false;
+  const { roles } = channel.guild;
+  const { config } = await getGuildSettings(channel.guild.id);
+  const common = [
+    roles.everyone,
+    ...[config.verifiedRole, config.autoRole].map((id) => (id ? roles.cache.get(id) : undefined)),
+  ];
+  return common.some(
+    (role) => role && channel.permissionsFor(role)?.has(PermissionFlagsBits.ViewChannel),
+  );
+}
+
+/** Recopier `source` dans ce journal montrerait-il à tous un salon privé ? */
+export async function wouldExpose(
+  source: GuildBasedChannel,
+  journal: GuildBasedChannel,
+): Promise<boolean> {
+  return (await isPublic(journal)) && !(await isPublic(source));
 }
 
 /** Écrit dans le journal du serveur, s'il est configuré. Ne lève jamais d'erreur. */

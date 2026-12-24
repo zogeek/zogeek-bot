@@ -11,6 +11,7 @@ import { setModuleEnabled, updateGuildConfig } from '../src/core/guild-settings'
 import { prisma } from '../src/database/client';
 import { describeDeletedMessage } from '../src/modules/logs/deleted-message';
 import { ticketComponents } from '../src/modules/tickets/components';
+import { formatMessage } from '../src/modules/tickets/transcript';
 import { snowflake } from './helpers';
 
 const fakeMessage = (id: number, content: string) => ({
@@ -23,7 +24,7 @@ const fakeMessage = (id: number, content: string) => ({
 });
 
 /** Ticket fermé de `count` messages, avec un journal où le bot peut écrire ou non. */
-async function setup(count: number, canSend = true) {
+async function setup(count: number, canSend = true, publicLog = false) {
   const [guildId, channelId, logId] = [snowflake(), snowflake(), snowflake()];
   await updateGuildConfig(guildId, { logsChannel: logId });
   await prisma.ticket.create({
@@ -43,19 +44,27 @@ async function setup(count: number, canSend = true) {
     );
   });
   const send = vi.fn((_message: { files: AttachmentBuilder[] }) => Promise.resolve());
-  const guild = { id: guildId, members: { me: {} }, channels: { cache: new Map() } };
+  const [me, everyone] = [{}, {}];
+  const guild = {
+    id: guildId,
+    members: { me },
+    roles: { everyone, cache: new Map() },
+    channels: { cache: new Map() },
+  };
   guild.channels.cache.set(logId, {
     guild,
     send,
     isSendable: () => true,
     isThread: () => false,
-    permissionsFor: () => ({ has: () => canSend }),
+    permissionsFor: (who: unknown) => ({ has: () => (who === me ? canSend : publicLog) }),
   });
   const channel = {
     id: channelId,
     name: 'ticket-0001',
     type: ChannelType.GuildText,
     guild,
+    isThread: () => false,
+    permissionsFor: () => ({ has: () => false }),
     messages: { fetch },
     delete: vi.fn(() => Promise.resolve()),
   };
@@ -80,7 +89,7 @@ describe('archive des tickets', () => {
     expect(lines.filter((line) => line.includes('membre'))).toHaveLength(250);
     expect(lines[0]).toBe('[2026-01-01 12:00 UTC] membre : message 1');
     expect(lines.at(-2)).toContain('message 250');
-    expect(lines.at(-1)).toBe('[fichier : capture.png]');
+    expect(lines.at(-1)).toBe('    [fichier : capture.png]');
     expect(send.mock.invocationCallOrder[0]).toBeLessThan(
       channel.delete.mock.invocationCallOrder[0] ?? 0,
     );
@@ -107,6 +116,19 @@ describe('archive des tickets', () => {
     // L'échec ne bloque pas un nouvel essai.
     await failing.remove();
     expect(failing.channel.delete).toHaveBeenCalledOnce();
+  });
+
+  it("n'envoie pas l'archive dans un journal visible par tous", async () => {
+    const { channel, send, remove } = await setup(1, true, true);
+    await expect(remove()).rejects.toThrow('visible par tous');
+    expect(send).not.toHaveBeenCalled();
+    expect(channel.delete).not.toHaveBeenCalled();
+  });
+
+  it("ne laisse pas un message imiter une ligne d'un autre membre", () => {
+    const forged = 'bonjour\n[2026-01-01 12:01 UTC] admin : accordé\r[2026-01-01] admin : oui';
+    const text = formatMessage(fakeMessage(1, forged) as unknown as Message);
+    expect(text.split(/[\r\n]/).filter((line) => line.startsWith('['))).toHaveLength(1);
   });
 
   it('ignore un double clic', async () => {

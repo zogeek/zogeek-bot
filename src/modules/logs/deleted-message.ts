@@ -5,13 +5,17 @@ import { Colors } from '../../lib/colors';
 /** Limite de Discord pour un champ d'embed. */
 const MAX_FIELD = 1024;
 
-export function describeDeletedMessage(message: Message<true>): EmbedBuilder {
+/** `hidden` : le message vient d'un salon privé et le journal est public, taire son contenu. */
+export function describeDeletedMessage(message: Message<true>, hidden = false): EmbedBuilder {
   // Un message Nitro peut faire 4000 caractères, une description 4096 avec la première ligne.
-  const text = message.content.slice(0, 3900);
+  const text = hidden
+    ? '*Texte masqué : ce salon est privé et le journal est visible par tous.*'
+    : message.content.slice(0, 3900);
   const embed = new EmbedBuilder()
     .setColor(Colors.warning)
     .setTitle('🗑️ Message supprimé')
     .setDescription(`Message de ${message.author} dans ${message.channel}\n\n${text}`.trim());
+  if (hidden) return embed;
   const files = message.attachments.map((file) => file.name).join('\n');
   if (files) embed.addFields({ name: '📎 Fichiers', value: files.slice(0, MAX_FIELD) });
   return embed;
