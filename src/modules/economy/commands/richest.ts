@@ -1,15 +1,17 @@
-import { EmbedBuilder, SlashCommandBuilder, userMention } from 'discord.js';
+import { EmbedBuilder, SlashCommandBuilder, type Guild } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { formatCoins, formatNumber, plural, rankLabel } from '../../../lib/format';
+import { memberLabels } from '../../../lib/members';
 import { pageButton, pagedMessage, paginate } from '../../../lib/pagination';
 import { countRichest, getRichest, getWealthRank } from '../economy.service';
 
 const PAGE_SIZE = 10;
 
-async function richestPage(guildId: string, viewerId: string, page: number) {
+async function richestPage(guild: Guild, viewerId: string, page: number) {
+  const guildId = guild.id;
   const total = await countRichest(guildId);
   if (total === 0) {
     throw new UserError(
@@ -19,9 +21,13 @@ async function richestPage(guildId: string, viewerId: string, page: number) {
   }
   const pages = paginate(total, PAGE_SIZE, page);
   const members = await getRichest(guildId, PAGE_SIZE, pages.skip);
+  const label = await memberLabels(
+    guild,
+    members.map(({ userId }) => userId),
+  );
   const lines = members.map(
     (row, index) =>
-      `${rankLabel(pages.skip + index)} ${userMention(row.userId)} · ${formatCoins(Number(row.total))}`,
+      `${rankLabel(pages.skip + index)} ${label(row.userId)} · ${formatCoins(Number(row.total))}`,
   );
   if (!members.some(({ userId }) => userId === viewerId)) {
     const own = await getWealthRank(viewerId, guildId);
@@ -40,8 +46,8 @@ async function richestPage(guildId: string, viewerId: string, page: number) {
   );
 }
 
-export const richestPages = pageButton('richest', ({ guildId, user }, page) =>
-  richestPage(guildId, user.id, page),
+export const richestPages = pageButton('richest', ({ guild, user }, page) =>
+  richestPage(guild, user.id, page),
 );
 
 export const richest: Command = {
@@ -50,6 +56,6 @@ export const richest: Command = {
     .setDescription('Classe les membres les plus riches, banque comprise'),
 
   async execute(interaction) {
-    await interaction.reply(await richestPage(interaction.guildId, interaction.user.id, 0));
+    await interaction.reply(await richestPage(interaction.guild, interaction.user.id, 0));
   },
 };

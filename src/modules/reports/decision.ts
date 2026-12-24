@@ -12,9 +12,10 @@ import { UserError } from '../../core/errors';
 import type { Component } from '../../core/module';
 import { ReportStatus, type Report } from '../../generated/prisma/client';
 import { plural } from '../../lib/format';
+import { describeMember } from '../../lib/members';
 import { permissionNames } from '../../lib/permissions';
 import { sendPrivate } from '../../lib/private-message';
-import { describeMember, postLink, refreshReport } from './report.message';
+import { postLink, refreshReport } from './report.message';
 import { closeReport, findReport, getReporters, reopenReport } from './report.service';
 
 export type Decision = 'resolve' | 'dismiss' | 'reopen';

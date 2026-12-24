@@ -22,7 +22,7 @@ import { Colors } from '../../lib/colors';
 import { isGone } from '../../lib/discord-errors';
 import { noMaskedLinks, plural, quoteNextLines, truncate } from '../../lib/format';
 import { LatestRunner } from '../../lib/latest-runner';
-import { nameOf } from '../logs/audit-entry';
+import { describeMember } from '../../lib/members';
 import { countWarnings } from '../moderation/warn.service';
 import { getDetails, movePost, type ReportDetails } from './report.service';
 
@@ -58,16 +58,6 @@ export const postLink = (guildId: string, channelId: string, messageId: string) 
 export function reportLabel({ guildId, number, channelId, postId }: Report): string {
   const label = `n°${number}`;
   return postId ? hyperlink(label, postLink(guildId, channelId, postId)) : label;
-}
-
-/** Mention suivie du nom : Discord affiche souvent un membre parti comme un simple numéro. */
-export async function describeMember(client: Client, userId: string): Promise<string> {
-  try {
-    return `${userMention(userId)} · ${nameOf(await client.users.fetch(userId))}`;
-  } catch (error) {
-    logger.debug({ err: error, userId }, 'Nom du membre signalé introuvable');
-    return userMention(userId);
-  }
 }
 
 export interface TargetInfo {

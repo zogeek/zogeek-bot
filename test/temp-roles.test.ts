@@ -63,6 +63,7 @@ async function server() {
     roles: { cache: new Map([[roleId, role]]) },
     channels: { cache: new Map([[logId, { isSendable: () => true, send: log }]]) },
     members: {
+      cache: { has: () => true },
       fetch: () =>
         present
           ? Promise.resolve(member)
@@ -76,6 +77,7 @@ async function server() {
       guild,
       pending: false,
       partial: false,
+      user: { username: '_zoe_' },
       send: dm,
       roles: { cache, add, remove },
       toString: () => `<@${userId}>`,
@@ -368,6 +370,9 @@ describe('/temprole', () => {
       '⏳ Fin de rôle temporaire déplacée',
     ]);
 
+    // Relu des mois après, un journal sans nom ne dirait plus de qui il parle.
+    expect(world.log.mock.calls[0]?.[0].embeds[0]?.data.description).toContain('**\\_zoe\\_**');
+
     const list = command(world, 'list');
     await list.run();
     const embed = list.reply.mock.calls[0]?.[0].embeds?.[0]?.toJSON();
@@ -422,6 +427,7 @@ describe('/temprole', () => {
       if (tempRolePages.kind !== 'button') throw new Error('bouton attendu');
       return tempRolePages.execute(
         {
+          guild: world.guild,
           guildId: world.id,
           user: { id: 'modo' },
           member: { permissions: new PermissionsBitField(permission) },

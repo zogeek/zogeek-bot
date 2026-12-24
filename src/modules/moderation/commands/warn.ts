@@ -5,7 +5,7 @@ import type { Command } from '../../../core/module';
 import { SanctionType } from '../../../generated/prisma/client';
 import { Colors } from '../../../lib/colors';
 import { plural } from '../../../lib/format';
-import { requireMember } from '../../../lib/members';
+import { nameOf, requireMember } from '../../../lib/members';
 import { sendLog } from '../../logs/log.service';
 import { runAutoSanction } from '../auto-sanction';
 import { assertCanSanction, reasonLine, reasonOption } from '../checks';
@@ -53,7 +53,7 @@ export const warn: Command = {
         .setColor(Colors.warning)
         .setTitle('⚠️ Avertissement')
         .setDescription(
-          `**Cible :** ${member}\n**Par :** ${interaction.user}\n**Raison :** ${reason}\n**Total :** ${plural(total, 'avertissement')}`,
+          `**Cible :** ${member} · ${nameOf(member.user)}\n**Par :** ${interaction.user}\n**Raison :** ${reason}\n**Total :** ${plural(total, 'avertissement')}`,
         ),
     );
     await showWarnings(interaction, member.id);
