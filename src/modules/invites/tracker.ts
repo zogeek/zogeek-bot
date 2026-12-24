@@ -49,7 +49,11 @@ export class InviteTracker {
     if (member.user.bot) return;
     const at = Date.now();
     const { guild } = member;
-    if (!(await isTracking(guild.id))) return;
+    if (!(await isTracking(guild.id))) {
+      // Le relevé ne connaît pas cette arrivée : elle serait attribuée au prochain membre.
+      this.forget(guild.id);
+      return;
+    }
     const state = this.state(guild.id);
     state.joins.push({ member, at });
     state.batch ??= this.enqueue(state, async () => {

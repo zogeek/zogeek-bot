@@ -35,7 +35,7 @@ import {
   type Link,
   type Snapshot,
 } from '../src/modules/invites/resolve';
-import { InviteTracker } from '../src/modules/invites/tracker';
+import { InviteTracker, inviteTracker } from '../src/modules/invites/tracker';
 import { snowflake } from './helpers';
 
 const T0 = 1_800_000_000_000;
@@ -315,6 +315,25 @@ describe('suivi des arrivées', () => {
     await setModuleEnabled(id, 'invites', false);
     await enter(newMember(), 'zoe');
     expect(await prisma.arrival.count({ where: { guildId: id } })).toBe(0);
+  });
+
+  it("n'accuse pas l'inviteur d'une arrivée manquée pendant que le module était désactivé", async () => {
+    const { id, guild, uses, newMember, arrival } = await server();
+    const listener = invitesModule.events?.find(({ event }) => event === 'guildMemberAdd');
+    if (!listener) throw new Error('Événement introuvable');
+    const join = (member: GuildMember) => runListener(invitesModule, listener, [member]);
+    await inviteTracker.refresh(guild);
+    await setModuleEnabled(id, 'invites', false);
+    const link = uses.get('zoe');
+    if (link) link.uses++;
+    const missed = newMember();
+    await join(missed);
+    await setModuleEnabled(id, 'invites', true);
+    // Venu sans invitation, avant la relecture régulière.
+    const next = newMember();
+    await join(next);
+    expect(await arrival(missed.id)).toBeNull();
+    expect(await arrival(next.id)).toMatchObject({ code: null, inviterId: null });
   });
 
   it('note un départ même quand le module est désactivé', async () => {
