@@ -9,7 +9,8 @@ const POLL_INTERVAL_MS = 5_000;
 const BATCH_SIZE = 20;
 /** Au-delà, une tâche interrompue (crash) est reprise. Une tâche doit durer moins longtemps. */
 const LEASE_MS = 5 * 60_000;
-const MAX_ATTEMPTS = 5;
+/** Le délai double à chaque essai : environ 4 h en tout, pour survivre à une longue panne. */
+const MAX_ATTEMPTS = 10;
 
 type Db = Prisma.TransactionClient;
 
