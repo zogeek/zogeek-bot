@@ -23,7 +23,7 @@ const notice = { type: SanctionType.BAN, reason: 'spam', expiresAt: new Date(1_8
 describe('message privé de sanction', () => {
   it('prévient le membre avant de le sanctionner, avec la raison et la fin', async () => {
     const { calls, member, remove, sanction, send } = fakeMember();
-    await sanctionWithNotice(member, notice, sanction);
+    expect((await sanctionWithNotice(member, notice, sanction)).note).toBe('');
     expect(calls).toEqual(['message', 'sanction']);
     expect(remove).not.toHaveBeenCalled();
     const text = send.mock.calls[0]?.[0].embeds[0]?.toJSON().description;
@@ -33,8 +33,10 @@ describe('message privé de sanction', () => {
   it('sanctionne quand même si les messages privés sont fermés', async () => {
     const { member, sanction, send } = fakeMember();
     send.mockRejectedValueOnce(new Error('Cannot send messages to this user'));
-    await sanctionWithNotice(member, notice, sanction);
+    const { note } = await sanctionWithNotice(member, notice, sanction);
     expect(sanction).toHaveBeenCalledOnce();
+    // Le modérateur doit savoir que le membre n'a pas lu la raison.
+    expect(note).toContain('pas pu prévenir');
   });
 
   it('retire le message si la sanction échoue, et garde la première erreur', async () => {
@@ -50,7 +52,7 @@ describe('message privé de sanction', () => {
   it("n'écrit ni à un bot ni à un utilisateur absent du serveur", async () => {
     const { member, sanction, send } = fakeMember(true);
     await sanctionWithNotice(member, notice, sanction);
-    await sanctionWithNotice(null, notice, sanction);
+    expect((await sanctionWithNotice(null, notice, sanction)).note).toBe('');
     expect(send).not.toHaveBeenCalled();
     expect(sanction).toHaveBeenCalledTimes(2);
   });

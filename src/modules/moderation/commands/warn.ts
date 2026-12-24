@@ -31,16 +31,19 @@ export const warn: Command = {
 
     await interaction.deferReply();
     const { guildId, user } = interaction;
-    const { total, rule } = await sanctionWithNotice(
-      member,
-      { type: SanctionType.WARN, reason },
-      () => addWarning({ guildId, userId: member.id, moderatorId: user.id, reason }),
+    const {
+      result: { total, rule },
+      note,
+    } = await sanctionWithNotice(member, { type: SanctionType.WARN, reason }, () =>
+      addWarning({ guildId, userId: member.id, moderatorId: user.id, reason }),
     );
     const automatic = rule
       ? await runAutoSanction(member, rule, { moderatorTag: user.tag, reason })
       : null;
+    // La sanction automatique le signale déjà : ne pas le dire deux fois.
+    const unreachable = automatic?.includes(note) ? '' : note;
     await interaction.editReply(
-      `⚠️ ${member}, tu as reçu un avertissement.${reasonLine(reason)}${automatic ? `\n${automatic}` : ''}`,
+      `⚠️ ${member}, tu as reçu un avertissement.${reasonLine(reason)}${unreachable}${automatic ? `\n${automatic}` : ''}`,
     );
     // Les autres sanctions apparaissent déjà dans le journal d'audit de Discord.
     await sendLog(

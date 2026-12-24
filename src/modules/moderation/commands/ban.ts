@@ -45,7 +45,7 @@ export const ban: Command = {
 
     await interaction.deferReply();
     const type = SanctionType.BAN;
-    await sanctionWithNotice(member, { type, reason, expiresAt }, () =>
+    const { note } = await sanctionWithNotice(member, { type, reason, expiresAt }, () =>
       applySanction(
         {
           guildId: interaction.guildId,
@@ -61,7 +61,7 @@ export const ban: Command = {
     );
     const end = expiresAt ? ` jusqu'au ${time(expiresAt, TimestampStyles.ShortDateTime)}` : '';
     await interaction.editReply(
-      `🔨 **${escapeMarkdown(target.username)}** a été banni${end}.${reasonLine(reason)}`,
+      `🔨 **${escapeMarkdown(target.username)}** a été banni${end}.${reasonLine(reason)}${note}`,
     );
   },
 };

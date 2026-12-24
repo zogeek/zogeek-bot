@@ -198,6 +198,18 @@ describe('/warn avec des paliers', () => {
     }
   });
 
+  it('dit une seule fois que le membre n’a pas pu être prévenu', async () => {
+    const { member, lastReply, rule, ...run } = moderation();
+    member.send.mockRejectedValue(new Error('Messages privés fermés'));
+    const count = () => lastReply()?.match(/pas pu prévenir/g)?.length;
+    await run.warn();
+    expect(count()).toBe(1);
+    await rule(2, SanctionType.TIMEOUT, HOUR);
+    await run.warn();
+    expect(lastReply()).toContain('sanction automatique');
+    expect(count()).toBe(1);
+  });
+
   it('ne raccourcit pas une exclusion plus longue déjà en cours', async () => {
     const bot = moderation({ excludedUntil: new Date(Date.now() + 7 * DAY_MS) });
     await bot.rule(2, SanctionType.TIMEOUT, HOUR);

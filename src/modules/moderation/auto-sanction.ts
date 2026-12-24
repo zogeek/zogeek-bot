@@ -60,8 +60,9 @@ export async function runAutoSanction(
     400,
   );
   const auditReason = `${warning.moderatorTag} : ${reason}`;
+  let note: string;
   try {
-    await sanctionWithNotice(member, { type: action, reason, expiresAt }, () =>
+    ({ note } = await sanctionWithNotice(member, { type: action, reason, expiresAt }, () =>
       applySanction(
         {
           guildId: guild.id,
@@ -77,10 +78,10 @@ export async function runAutoSanction(
           return guild.bans.create(member.id, { reason: auditReason });
         },
       ),
-    );
+    ));
   } catch (error) {
     logger.error({ err: error, guildId: guild.id, action }, 'Sanction automatique échouée');
     return failed('Discord a refusé. Vérifie son état, puis sanctionne ce membre à la main.');
   }
-  return `🤖 **${warns} avertissements**, sanction automatique : ${describeRule(rule)}.`;
+  return `🤖 **${warns} avertissements**, sanction automatique : ${describeRule(rule)}.${note}`;
 }
