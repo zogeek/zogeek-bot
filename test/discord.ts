@@ -27,7 +27,7 @@ export function realGuild(partials: Partials[] = []) {
   const client = new Client({ intents: [GatewayIntentBits.Guilds], partials });
   const internals = client as unknown as Internals;
   const put = vi.fn((_route: string, _options?: unknown) => Promise.resolve({}));
-  client.rest.put = put as unknown as typeof client.rest.put;
+  client.rest.put = put;
   client.user = internals.users._add({
     id: snowflake(),
     username: 'bot',
