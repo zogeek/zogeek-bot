@@ -2,6 +2,7 @@ import {
   OverwriteType,
   PermissionFlagsBits,
   PermissionsBitField,
+  type CategoryChannel,
   type Guild,
   type VoiceChannel,
 } from 'discord.js';
@@ -35,7 +36,7 @@ export interface Overwrite {
   deny: bigint;
 }
 
-export function readOverwrites(channel: VoiceChannel): Overwrite[] {
+export function readOverwrites(channel: VoiceChannel | CategoryChannel): Overwrite[] {
   return [...channel.permissionOverwrites.cache.values()].map(({ id, type, allow, deny }) => ({
     id,
     type,
@@ -45,7 +46,7 @@ export function readOverwrites(channel: VoiceChannel): Overwrite[] {
 }
 
 /** Autorise `bits` à cette cible, en gardant ses autres permissions. */
-function grant(
+export function grant(
   overwrites: Overwrite[],
   id: string,
   type: OverwriteType,
@@ -65,7 +66,8 @@ export function grantable(guild: Guild): bigint {
   return own.bitfield & ~ManageRoles;
 }
 
-const copy = (hub: Overwrite[], allowed: bigint): Overwrite[] =>
+/** Sans les permissions que le bot n'a pas : Discord refuserait tout le salon. */
+export const copyOverwrites = (hub: Overwrite[], allowed: bigint): Overwrite[] =>
   hub.map((overwrite) => ({
     ...overwrite,
     allow: overwrite.allow & allowed,
@@ -78,7 +80,12 @@ export function initialOverwrites(
   options: { ownerId: string; botId: string; allowed: bigint },
 ): Overwrite[] {
   const { ownerId, botId, allowed } = options;
-  const withOwner = grant(copy(hub, allowed), ownerId, OverwriteType.Member, MEMBER_ACCESS);
+  const withOwner = grant(
+    copyOverwrites(hub, allowed),
+    ownerId,
+    OverwriteType.Member,
+    MEMBER_ACCESS,
+  );
   return grant(withOwner, botId, OverwriteType.Member, BOT_ACCESS);
 }
 
@@ -106,7 +113,7 @@ export function unlockedOverwrites(
   allowed: bigint,
 ): Overwrite[] {
   return [
-    ...copy(hub, allowed).filter(({ type }) => type === OverwriteType.Role),
+    ...copyOverwrites(hub, allowed).filter(({ type }) => type === OverwriteType.Role),
     ...current.filter(({ type }) => type === OverwriteType.Member),
   ];
 }
