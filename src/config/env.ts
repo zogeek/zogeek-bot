@@ -12,7 +12,15 @@ const schema = z.object({
   GUILD_ID: z.preprocess(emptyAsUndefined, snowflake.optional()),
   DATABASE_URL: z
     .string('est manquant')
-    .regex(/^postgres(ql)?:\/\//, 'doit commencer par postgresql:// (ou postgres://)'),
+    .regex(/^postgres(ql)?:\/\//, {
+      error: 'doit commencer par postgresql:// (ou postgres://)',
+      abort: true,
+    })
+    // Sinon `new URL` échouerait plus loin, avec une erreur qui affiche le mot de passe.
+    .refine(
+      (url) => URL.canParse(url),
+      'est illisible. Si son mot de passe contient /, # ou ?, écris-les %2F, %23 et %3F, ou choisis-en un avec seulement des lettres et des chiffres',
+    ),
   NODE_ENV: z.preprocess(
     emptyAsUndefined,
     z.enum(['development', 'production', 'test']).default('development'),
