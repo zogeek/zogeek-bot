@@ -41,6 +41,7 @@ function fakeGuild() {
   const category = {
     id: 'cat',
     name: 'Discussions',
+    rawPosition: 1,
     type: ChannelType.GuildCategory,
     parentId: null,
     parent: null,
@@ -50,6 +51,7 @@ function fakeGuild() {
   const text = {
     id: 'txt',
     name: 'général',
+    rawPosition: 0,
     type: ChannelType.GuildText,
     parentId: 'cat',
     parent: category,
@@ -96,17 +98,20 @@ function fakeGuild() {
   const createChannel = vi.fn((options: { name: string }) =>
     Promise.resolve({ id: `new-${options.name}` }),
   );
+  const members = new Collection<string, unknown>();
+  const fetchMembers = vi.fn(() => Promise.resolve());
   const guild = {
     id,
     available: true,
     roles: { cache: roles, create: createRole },
     channels: { cache: channels, create: createChannel },
     members: {
-      cache: new Collection(),
+      cache: members,
+      fetch: fetchMembers,
       me: { permissions: new PermissionsBitField([PermissionFlagsBits.SendMessages]) },
     },
   } as unknown as Guild;
-  return { guild, roles, channels, createRole, createChannel };
+  return { guild, roles, channels, members, fetchMembers, createRole, createChannel };
 }
 
 describe('sauvegardes', () => {
@@ -138,6 +143,36 @@ describe('sauvegardes', () => {
       rateLimitPerUser: 5,
       permissionOverwrites: [{ id: 'new-Modo' }],
     });
+  });
+
+  it('garde les permissions des membres présents mais absents du cache', async () => {
+    const { guild, channels, members, fetchMembers, createChannel } = fakeGuild();
+    await createBackup(guild, 'admin');
+    const [backup] = await getBackups(guild.id);
+    channels.clear();
+    fetchMembers.mockImplementationOnce(() => {
+      members.set('parti', {});
+      return Promise.resolve();
+    });
+    await restoreSnapshot(guild, await getSnapshot(guild.id, backup?.id ?? ''));
+    expect(fetchMembers).toHaveBeenCalledWith(expect.objectContaining({ user: ['parti'] }));
+    expect(createChannel.mock.calls[1]?.[0]).toMatchObject({
+      permissionOverwrites: [{ id: 'modo' }, { id: 'parti' }],
+    });
+  });
+
+  it("garde l'ordre des salons", async () => {
+    const { guild, channels } = fakeGuild();
+    channels.set('haut', {
+      ...(channels.get('txt') as object),
+      id: 'haut',
+      name: 'annonces',
+      rawPosition: -1,
+    });
+    await createBackup(guild, 'admin');
+    const [backup] = await getBackups(guild.id);
+    const { channels: saved } = await getSnapshot(guild.id, backup?.id ?? '');
+    expect(saved.map(({ id }) => id)).toEqual(['haut', 'txt', 'cat']);
   });
 
   it('continue quand un élément échoue', async () => {
