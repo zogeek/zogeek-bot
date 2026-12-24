@@ -563,7 +563,11 @@ describe('commandes', () => {
       {
         guildId: snowflake(),
         user: { id: viewer },
-        member: { id: viewer, permissions: new PermissionsBitField() },
+        member: {
+          id: viewer,
+          permissions: new PermissionsBitField(),
+          isCommunicationDisabled: () => false,
+        },
         deferUpdate: () => Promise.resolve(),
         editReply: () => Promise.resolve(),
       } as unknown as ButtonInteraction<'cached'>,

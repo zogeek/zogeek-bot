@@ -99,7 +99,7 @@ async function setup(
     guildId,
     channel,
     user: { tag: 'modo' },
-    member: { permissions: { has: () => true } },
+    member: { permissions: { has: () => true }, isCommunicationDisabled: () => false },
     deferUpdate: () => Promise.resolve(),
   } as unknown as ButtonInteraction<'cached'>;
   const button = ticketComponents.find(({ id }) => id === 'delete');

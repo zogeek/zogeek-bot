@@ -1,6 +1,8 @@
 import {
+  PermissionFlagsBits,
   PermissionsBitField,
   type ChatInputCommandInteraction,
+  type GuildMember,
   type PermissionsString,
 } from 'discord.js';
 
@@ -66,6 +68,35 @@ export function missingPermissions(
     `Il me manque des permissions ${where} : ${permissionNames(permissions)}. ` +
     `Un administrateur peut les donner à mon rôle dans Paramètres du serveur > Rôles${check}.`
   );
+}
+
+/**
+ * Refuse un membre exclu temporairement. Discord lui retire ses permissions, sauf à un
+ * administrateur, mais `member.permissions` de discord.js les garde.
+ */
+export function assertNotTimedOut(member: GuildMember): void {
+  if (!member.isCommunicationDisabled()) return;
+  if (member.permissions.has(PermissionFlagsBits.Administrator)) return;
+  throw new UserError(
+    "Tu es exclu temporairement : tu ne peux pas agir pour l'équipe. Attends la fin de ton exclusion.",
+  );
+}
+
+/**
+ * Permission sur le serveur, à vérifier dans un bouton ou un formulaire : il n'hérite pas de celles
+ * de la commande. `purpose` complète le refus : « pour lire cette liste ».
+ */
+export function assertMemberHas(
+  member: GuildMember,
+  permission: PermissionsString,
+  purpose: string,
+): void {
+  assertNotTimedOut(member);
+  if (!member.permissions.has(permission)) {
+    throw new UserError(
+      `Il te faut la permission ${permissionNames([permission])} ${purpose}. Demande-la à un administrateur.`,
+    );
+  }
 }
 
 /**

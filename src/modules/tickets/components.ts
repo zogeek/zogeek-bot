@@ -12,6 +12,7 @@ import { customId } from '../../core/custom-id';
 import { UserError } from '../../core/errors';
 import { getGuildSettings } from '../../core/guild-settings';
 import type { Component } from '../../core/module';
+import { assertNotTimedOut } from '../../lib/permissions';
 import { getLogChannel } from '../logs/log.service';
 import {
   assertTextChannel,
@@ -38,9 +39,11 @@ type TicketInteraction = ButtonInteraction<'cached'> | ChatInputCommandInteracti
 export const STAFF_ONLY =
   "C'est réservé à l'équipe. Écris ta demande dans le ticket, quelqu'un va te répondre.";
 
+/** Les boutons de l'équipe sont visibles par tous les participants du ticket. */
 async function assertStaff(interaction: TicketInteraction): Promise<void> {
   const { config } = await getGuildSettings(interaction.guildId);
   if (!isStaff(interaction.member, config)) throw new UserError(STAFF_ONLY);
+  assertNotTimedOut(interaction.member);
 }
 
 /** Utilisé par le bouton et par `/ticket close`. */
