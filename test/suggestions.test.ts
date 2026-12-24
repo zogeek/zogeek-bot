@@ -169,7 +169,9 @@ describe('/suggest et /suggestions', () => {
         delete: vi.fn((_id: string) => Promise.resolve()),
       },
     };
-    const author = { send: vi.fn(() => Promise.reject(new Error('Messages privés fermés'))) };
+    const author = {
+      send: vi.fn((): Promise<unknown> => Promise.reject(new Error('Messages privés fermés'))),
+    };
     const guild = {
       id: guildId,
       name: 'Serveur',
@@ -199,10 +201,11 @@ describe('/suggest et /suggestions', () => {
       await suggestions.execute(fake as unknown as ChatInputCommandInteraction<'cached'>);
       return editReply.mock.calls[0]?.[0];
     };
-    const propose = (text: string) =>
-      suggest.execute(
-        interaction({ text }).fake as unknown as ChatInputCommandInteraction<'cached'>,
-      );
+    const propose = async (text: string) => {
+      const { fake, editReply } = interaction({ text });
+      await suggest.execute(fake as unknown as ChatInputCommandInteraction<'cached'>);
+      return JSON.stringify(editReply.mock.calls[0]?.[0]);
+    };
     const click = async (id: 'up' | 'down', suggestionId: string) => {
       const button = suggestionsModule.components?.find((component) => component.id === id);
       if (button?.kind !== 'button') throw new Error('Bouton introuvable');
@@ -216,7 +219,8 @@ describe('/suggest et /suggestions', () => {
 
   it('va de la proposition à la décision', async () => {
     const { guildId, channel, author, manage, propose, click, shown } = setup();
-    await expect(propose('Un salon musique')).rejects.toThrow('pas encore ouvertes');
+    // Un refus rend son texte au membre : Discord a déjà vidé la commande.
+    expect(await propose('Un salon musique')).toMatch(/pas encore ouvertes.*Un salon musique/);
     await manage('settings', { channel });
     await propose('Un salon musique');
     expect(channel.send).toHaveBeenCalledOnce();
@@ -229,7 +233,9 @@ describe('/suggest et /suggestions', () => {
     expect(labels()).toEqual(['3', '1']);
     expect(JSON.stringify(await manage('list'))).toContain('👍 3 · 👎 1');
 
-    expect(await manage('approve', { number: 1, answer: 'Bonne idée' })).toContain('acceptée');
+    expect(await manage('approve', { number: 1, answer: 'Bonne idée' })).toMatch(
+      /acceptée[^]*pas pu prévenir son auteur/,
+    );
     expect(JSON.stringify(shown()?.embeds[0])).toContain('Bonne idée');
     expect(shown()?.components[0]?.components.every(({ data }) => data.disabled)).toBe(true);
     expect(author.send).toHaveBeenCalledOnce();
@@ -247,18 +253,21 @@ describe('/suggest et /suggestions', () => {
   });
 
   it('garde la décision et prévient si le message a disparu', async () => {
-    const { channel, manage, propose } = setup();
+    const { channel, author, manage, propose } = setup();
     await manage('settings', { channel });
     await propose('Un salon musique');
     channel.messages.edit.mockRejectedValueOnce(new Error('Unknown Message'));
-    expect(await manage('reject', { number: 1 })).toMatch(/refusée[^]*pas pu modifier/);
+    author.send.mockResolvedValueOnce({ id: snowflake() });
+    const answer = await manage('reject', { number: 1 });
+    expect(answer).toMatch(/refusée[^]*pas pu modifier/);
+    expect(answer).not.toContain('prévenir');
   });
 
   it('refuse un membre qui ne voit pas le salon', async () => {
     const { guildId, channel, manage, propose } = setup();
     await manage('settings', { channel });
     channel.permissionsFor.mockReturnValue(new PermissionsBitField());
-    await expect(propose('Un salon musique')).rejects.toThrow('pas accès');
+    expect(await propose('Un salon musique')).toMatch(/pas accès.*Un salon musique/);
     expect(await prisma.suggestion.count({ where: { guildId } })).toBe(0);
   });
 });

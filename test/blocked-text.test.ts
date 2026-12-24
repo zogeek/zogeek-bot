@@ -122,7 +122,7 @@ describe('mots interdits par AutoMod', () => {
     const { guild, member, channel } = setup([makeRule({ keywordFilter: ['arnaque'] })]);
     guild.channels.cache.set(channel.id, channel);
     await updateGuildConfig(guild.id, { suggestionsChannel: channel.id });
-    const reply = vi.fn(() => Promise.resolve());
+    const reply = vi.fn((_message: unknown) => Promise.resolve());
     const run = (text: string) =>
       command.execute({
         guild,
@@ -146,7 +146,14 @@ describe('mots interdits par AutoMod', () => {
       (await prisma.suggestion.count({ where: { guildId: guild.id } })) +
       (await prisma.scheduledTask.count({ where: { guildId: guild.id } }));
 
-    await expect(run('une arnaque géniale')).rejects.toThrow('interdit');
+    if (command === suggest) {
+      // Le refus s'affiche avec le texte, pour que le membre puisse le corriger.
+      await run('une arnaque géniale');
+      expect(JSON.stringify(reply.mock.lastCall)).toMatch(/interdit.*une arnaque géniale/);
+      reply.mockClear();
+    } else {
+      await expect(run('une arnaque géniale')).rejects.toThrow('interdit');
+    }
     expect(reply).not.toHaveBeenCalled();
     expect(await saved()).toBe(0);
     await run('une idée géniale');
