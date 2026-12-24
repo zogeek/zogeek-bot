@@ -483,14 +483,17 @@ describe('sauvegardes', () => {
 
   it("ne lit pas la sauvegarde d'un autre serveur et ignore les salons temporaires", async () => {
     const { guild } = fakeGuild();
-    const [ticketId, voiceId] = [snowflake(), snowflake()];
+    const [ticketId, voiceId, counterId] = [snowflake(), snowflake(), snowflake()];
+    await prisma.counter.create({
+      data: { guildId: guild.id, channelId: counterId, type: 'MEMBERS', template: '{nombre}' },
+    });
     await prisma.ticket.create({
       data: { guildId: guild.id, number: 1, channelId: ticketId, ownerId: 'x', subject: 'x' },
     });
     await prisma.tempVoice.create({
       data: { guildId: guild.id, channelId: voiceId, ownerId: 'x', hubId: 'x' },
     });
-    for (const id of [ticketId, voiceId]) {
+    for (const id of [ticketId, voiceId, counterId]) {
       guild.channels.cache.set(id, { ...guild.channels.cache.get('txt'), id } as never);
     }
     expect((await createBackup(guild, 'admin')).channels).toBe(2);

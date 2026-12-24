@@ -37,6 +37,7 @@ export const SETUP_STEPS: [command: string, text: string][] = [
   ['security', 'bloque le spam avec `/security filter`'],
   ['reports', 'reçois les signalements des membres avec `/reports settings`'],
   ['invitetracker', 'vois qui fait venir des membres avec `/invitetracker enable`'],
+  ['counter', 'affiche le nombre de membres dans la liste des salons avec `/counter create`'],
   ['faqs', 'prépare tes réponses aux questions fréquentes avec `/faqs create`'],
   ['announce', 'programme une annonce avec `/announce create`'],
   ['modules', 'coupe ce qui ne te sert pas avec `/modules disable`'],

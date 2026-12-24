@@ -21,13 +21,14 @@ export async function createBackup(guild: Guild, createdBy: string | null) {
       );
     }
   }
-  // Salons créés par le bot pour un membre : les recréer n'aurait pas de sens.
+  // Salons tenus par le bot (tickets, vocaux, compteurs) : recréés, il ne les gérerait plus.
   const query = { where: { guildId: guild.id }, select: { channelId: true } };
-  const [tickets, voices] = await Promise.all([
+  const [tickets, voices, counters] = await Promise.all([
     prisma.ticket.findMany(query),
     prisma.tempVoice.findMany(query),
+    prisma.counter.findMany(query),
   ]);
-  const ignored = new Set([...tickets, ...voices].map(({ channelId }) => channelId));
+  const ignored = new Set([...tickets, ...voices, ...counters].map(({ channelId }) => channelId));
   const data = takeSnapshot(guild, ignored);
   await prisma.backup.create({
     data: { guildId: guild.id, automatic: createdBy === null, createdBy, data },
