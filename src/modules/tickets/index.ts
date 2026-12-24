@@ -10,7 +10,7 @@ export const ticketsModule: BotModule = {
   name: 'tickets',
   label: 'Tickets',
   emoji: '🎫',
-  description: "Demandes d'aide dans un salon privé",
+  description: "Demande de l'aide à l'équipe dans un salon privé",
   // Sans MessageContent, l'archive d'un ticket serait vide.
   intents: [GatewayIntentBits.MessageContent],
   commands: [ticket, tickets],

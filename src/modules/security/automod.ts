@@ -74,7 +74,7 @@ export async function setFilter(guild: Guild, filter: FilterName, on: boolean): 
   const unique = trigger.triggerType !== AutoModerationRuleTriggerType.Keyword;
   if (unique && rules.some((rule) => rule.triggerType === trigger.triggerType)) {
     throw new UserError(
-      'Une règle AutoMod de ce type existe déjà. Gère-la dans les paramètres du serveur.',
+      'Une règle AutoMod de ce type existe déjà. Gère-la dans Paramètres du serveur > AutoMod.',
     );
   }
   await createRule(guild, ruleName(filter), trigger);
@@ -109,7 +109,9 @@ export function parseWords(text: string): string[] {
     Boolean,
   );
   if (words.some((word) => word.length > 60)) {
-    throw new UserError('Un mot interdit fait plus de 60 caractères. Sépare-les par des virgules.');
+    throw new UserError(
+      'Un mot interdit fait plus de 60 caractères. Sépare les mots par des virgules.',
+    );
   }
   return words.slice(0, 1000);
 }

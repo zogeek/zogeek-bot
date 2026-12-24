@@ -6,7 +6,7 @@ export const adminModule: BotModule = {
   name: 'admin',
   label: 'Administration',
   emoji: '⚙️',
-  description: 'Configuration du bot',
+  description: 'Règle le bot et choisis ses modules',
   core: true,
   commands: [configCommand, modulesCommand],
 };

@@ -17,6 +17,7 @@ import { BurstLimiter } from '../../../core/rate-limiter';
 import { Colors } from '../../../lib/colors';
 import { MINUTE_MS } from '../../../lib/duration';
 import { formatDuration } from '../../../lib/format';
+import { requireMember } from '../../../lib/members';
 import { sendLog } from '../../logs/log.service';
 import {
   MEMBER_ACCESS,
@@ -35,7 +36,7 @@ type Interaction = ChatInputCommandInteraction<'cached'>;
 const renames = new BurstLimiter(2, 10 * MINUTE_MS);
 
 const userOption = (option: SlashCommandUserOption) =>
-  option.setName('user').setDescription('Le membre concerné').setRequired(true);
+  option.setName('user').setDescription('Le membre à inviter ou à exclure').setRequired(true);
 
 const giveAccess = (channel: VoiceChannel, userId: string) =>
   channel.permissionOverwrites.edit(
@@ -47,17 +48,19 @@ const giveAccess = (channel: VoiceChannel, userId: string) =>
 async function ownedChannel({ guild, guildId, user }: Interaction) {
   const { channelId, hubId } = await getOwnedVoice(guildId, user.id);
   const channel = guild.channels.cache.get(channelId);
-  if (channel?.type !== ChannelType.GuildVoice) throw new UserError("Ton salon n'existe plus.");
+  if (channel?.type !== ChannelType.GuildVoice)
+    throw new UserError(
+      "Ton salon n'existe plus. Rejoins le salon vocal de création pour en avoir un autre.",
+    );
   const hub = guild.channels.cache.get(hubId);
   return { channel, hub: hub?.type === ChannelType.GuildVoice ? hub : null };
 }
 
 function getTarget(interaction: Interaction): GuildMember {
-  const target = interaction.options.getMember('user');
-  if (!target) throw new UserError("Cet utilisateur n'est pas sur ce serveur.");
+  const target = requireMember(interaction.options.getMember('user'));
   if (target.id === interaction.user.id) throw new UserError('Choisis un autre membre que toi.');
   if (target.id === interaction.client.user.id) {
-    throw new UserError("J'ai besoin de mon accès pour gérer ton salon.");
+    throw new UserError("J'ai besoin de mon accès pour gérer ton salon. Choisis un autre membre.");
   }
   return target;
 }
@@ -67,7 +70,7 @@ async function rename(interaction: Interaction, channel: VoiceChannel): Promise<
   const waitMs = renames.hit(channel.id);
   if (waitMs > 0) {
     throw new UserError(
-      `Discord limite les changements de nom. Réessaie dans ${formatDuration(waitMs)}.`,
+      `Discord limite les changements de nom. Réessaie dans **${formatDuration(waitMs)}**.`,
       '⏰',
     );
   }
@@ -94,7 +97,9 @@ async function allow(
   const target = getTarget(interaction);
   // Sinon un salon réservé à certains rôles pourrait être ouvert à n'importe qui.
   if (!hub?.permissionsFor(target).has(MEMBER_ACCESS)) {
-    throw new UserError(`${target} n'a pas accès aux salons vocaux temporaires de ce serveur.`);
+    throw new UserError(
+      `${target} n'a pas accès aux salons vocaux temporaires de ce serveur. Demande à l'équipe de lui donner le bon rôle.`,
+    );
   }
   await giveAccess(channel, target.id);
   return `✅ ${target} peut entrer dans ${channel}.`;
@@ -103,7 +108,9 @@ async function allow(
 async function kick(interaction: Interaction, channel: VoiceChannel): Promise<string> {
   const target = getTarget(interaction);
   if (target.permissions.any(STAFF)) {
-    throw new UserError("Tu ne peux pas exclure un membre de l'équipe.");
+    throw new UserError(
+      "Tu ne peux pas exclure un membre de l'équipe. En cas de problème, parles-en à un administrateur.",
+    );
   }
   await channel.permissionOverwrites.edit(
     target.id,
@@ -119,13 +126,15 @@ async function kick(interaction: Interaction, channel: VoiceChannel): Promise<st
 async function claim({ guild, guildId, member, user }: Interaction): Promise<string> {
   const { channel } = member.voice;
   if (channel?.type !== ChannelType.GuildVoice) {
-    throw new UserError("Rejoins d'abord le salon que tu veux reprendre.");
+    throw new UserError(
+      "Rejoins d'abord le salon vocal que tu veux reprendre, puis relance la commande.",
+    );
   }
   const isPresent = (id: string) => guild.voiceStates.cache.get(id)?.channelId === channel.id;
   await claimVoice({ guildId, channelId: channel.id, userId: user.id, isPresent }, () =>
     giveAccess(channel, user.id),
   );
-  return `👑 ${channel} est maintenant à toi.`;
+  return `👑 ${channel} est maintenant à toi. Règle-le avec \`/voice\`.`;
 }
 
 async function run(interaction: Interaction): Promise<string> {
@@ -150,15 +159,18 @@ async function run(interaction: Interaction): Promise<string> {
         lockedOverwrites(readOverwrites(channel), guild.id, staffRoles(guild)),
         reason,
       );
-      return "🔒 Salon verrouillé. Invite quelqu'un avec `/voice allow`.";
+      return "🔒 Salon verrouillé. Invite quelqu'un avec `/voice allow`, ou rouvre-le avec `/voice unlock`.";
     case 'unlock':
       // Ses permissions disent à qui rouvrir : sans lui, le salon pourrait s'ouvrir à tous.
-      if (!hub) throw new UserError("Le salon de création n'existe plus : crée un autre salon.");
+      if (!hub)
+        throw new UserError(
+          "Le salon vocal de création n'existe plus, je ne sais plus à qui ouvrir le tien. Préviens l'équipe, et invite des membres avec `/voice allow`.",
+        );
       await channel.permissionOverwrites.set(
         unlockedOverwrites(readOverwrites(channel), readOverwrites(hub), grantable(guild)),
         reason,
       );
-      return '🔓 Salon déverrouillé.';
+      return '🔓 Salon déverrouillé : on peut de nouveau y entrer sans invitation.';
     case 'allow':
       return allow(interaction, channel, hub);
     case 'kick':
@@ -171,23 +183,27 @@ async function run(interaction: Interaction): Promise<string> {
 export const voice: Command = {
   data: new SlashCommandBuilder()
     .setName('voice')
-    .setDescription('Gère ton salon vocal temporaire')
+    .setDescription('Règle ton salon vocal temporaire : nom, places et accès')
     .addSubcommand((sub) =>
       sub
         .setName('rename')
         .setDescription('Change le nom de ton salon')
         .addStringOption((option) =>
-          option.setName('name').setDescription('Nouveau nom').setRequired(true).setMaxLength(100),
+          option
+            .setName('name')
+            .setDescription('Nouveau nom (2 changements par 10 minutes au maximum)')
+            .setRequired(true)
+            .setMaxLength(100),
         ),
     )
     .addSubcommand((sub) =>
       sub
         .setName('limit')
-        .setDescription('Limite le nombre de membres')
+        .setDescription('Limite le nombre de places de ton salon')
         .addIntegerOption((option) =>
           option
             .setName('count')
-            .setDescription('0 pour enlever la limite')
+            .setDescription('Nombre de places (0 pour enlever la limite)')
             .setRequired(true)
             .setMinValue(0)
             .setMaxValue(99),
@@ -196,7 +212,9 @@ export const voice: Command = {
     .addSubcommand((sub) =>
       sub.setName('lock').setDescription("Ferme ton salon à ceux que tu n'as pas invités"),
     )
-    .addSubcommand((sub) => sub.setName('unlock').setDescription('Rouvre ton salon'))
+    .addSubcommand((sub) =>
+      sub.setName('unlock').setDescription('Rouvre ton salon à tous ceux qui y avaient accès'),
+    )
     .addSubcommand((sub) =>
       sub
         .setName('allow')

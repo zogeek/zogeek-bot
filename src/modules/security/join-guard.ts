@@ -4,6 +4,7 @@ import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
 import { Colors } from '../../lib/colors';
 import { DAY_MS } from '../../lib/duration';
+import { formatDuration, plural } from '../../lib/format';
 import { sendLog } from '../logs/log.service';
 import { RaidDetector } from './raid-detector';
 
@@ -28,7 +29,7 @@ export async function guardJoin(member: GuildMember): Promise<void> {
           .setColor(Colors.danger)
           .setTitle('🚨 Raid détecté')
           .setDescription(
-            `${kick.length} arrivées en moins de ${config.raidSeconds} s. ` +
+            `${kick.length} arrivées en moins de ${formatDuration(config.raidSeconds * 1000)}. ` +
               'Les nouveaux membres sont expulsés tant que la vague continue. ' +
               'Fausse alerte : `/security calm`.',
           ),
@@ -40,7 +41,11 @@ export async function guardJoin(member: GuildMember): Promise<void> {
 
   const ageDays = (Date.now() - member.user.createdTimestamp) / DAY_MS;
   if (ageDays < config.minAccountAgeDays) {
-    await expel(member, member.id, `Compte créé il y a moins de ${config.minAccountAgeDays} jours`);
+    await expel(
+      member,
+      member.id,
+      `Compte créé il y a moins de ${plural(config.minAccountAgeDays, 'jour')}`,
+    );
   }
 }
 

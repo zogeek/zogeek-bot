@@ -1,6 +1,5 @@
 import {
   ChannelType,
-  EmbedBuilder,
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
@@ -11,8 +10,8 @@ import { UserError } from '../../../core/errors';
 import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
 import { assertCanSend } from '../../../lib/channels';
-import { Colors } from '../../../lib/colors';
-import { formatCoins, formatDuration } from '../../../lib/format';
+import { formatCoins, formatDuration, formatNumber } from '../../../lib/format';
+import { settingsMessage } from '../../../lib/settings';
 import { isPublic } from '../../logs/log.service';
 import { updateEconomySettings, updateXpSettings } from '../config.service';
 
@@ -23,7 +22,7 @@ const MAX_COOLDOWN_SECONDS = 3600;
 export const configCommand: Command = {
   data: new SlashCommandBuilder()
     .setName('config')
-    .setDescription('Règle le bot sur ce serveur')
+    .setDescription("Règle le journal, les annonces, l'économie et l'XP")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((sub) => sub.setName('view').setDescription('Affiche les réglages actuels'))
     .addSubcommand((sub) =>
@@ -40,7 +39,7 @@ export const configCommand: Command = {
     .addSubcommand((sub) =>
       sub
         .setName('logs')
-        .setDescription('Choisit le salon du journal du serveur')
+        .setDescription('Choisit le salon où noter sanctions, départs et messages supprimés')
         .addChannelOption((option) =>
           option
             .setName('channel')
@@ -55,21 +54,21 @@ export const configCommand: Command = {
         .addIntegerOption((option) =>
           option
             .setName('daily')
-            .setDescription('Récompense quotidienne')
+            .setDescription('Coins donnés par /daily')
             .setMinValue(1)
             .setMaxValue(MAX_REWARD),
         )
         .addIntegerOption((option) =>
           option
             .setName('work-min')
-            .setDescription('Gain minimum de /work')
+            .setDescription('Gain minimum de /work, en coins')
             .setMinValue(1)
             .setMaxValue(MAX_REWARD),
         )
         .addIntegerOption((option) =>
           option
             .setName('work-max')
-            .setDescription('Gain maximum de /work')
+            .setDescription('Gain maximum de /work, en coins')
             .setMinValue(1)
             .setMaxValue(MAX_REWARD),
         ),
@@ -121,7 +120,9 @@ export const configCommand: Command = {
       const workMin = options.getInteger('work-min') ?? undefined;
       const workMax = options.getInteger('work-max') ?? undefined;
       if (daily === undefined && workMin === undefined && workMax === undefined) {
-        throw new UserError('Indique au moins un réglage à modifier.');
+        throw new UserError(
+          'Indique au moins un réglage à modifier : `daily`, `work-min` ou `work-max`.',
+        );
       }
       await updateEconomySettings(guildId, { daily, workMin, workMax });
     } else if (subcommand === 'xp') {
@@ -129,7 +130,7 @@ export const configCommand: Command = {
       const max = options.getInteger('max') ?? undefined;
       const seconds = options.getInteger('cooldown');
       if (min === undefined && max === undefined && seconds === null) {
-        throw new UserError('Indique au moins un réglage à modifier.');
+        throw new UserError('Indique au moins un réglage à modifier : `min`, `max` ou `cooldown`.');
       }
       await updateXpSettings(guildId, {
         min,
@@ -146,34 +147,33 @@ export const configCommand: Command = {
       subcommand === 'logs' && journal && (await isPublic(journal))
         ? "\n⚠️ Ce salon est visible par tous : réserve-le à l'équipe. En attendant, le texte des salons privés y est masqué et les tickets ne peuvent pas être archivés."
         : '';
-    const embed = new EmbedBuilder()
-      .setColor(Colors.primary)
-      .setTitle('⚙️ Réglages du serveur')
-      .addFields(
-        {
-          name: '📣 Annonces de niveau',
-          value: config.levelUpChannel
-            ? channelMention(config.levelUpChannel)
-            : 'Dans le salon du message',
-        },
-        {
-          name: '📜 Journal',
-          value: config.logsChannel ? channelMention(config.logsChannel) : 'Désactivé',
-        },
-        { name: '✨ XP par message', value: `${config.xpMin} à ${config.xpMax}`, inline: true },
-        {
-          name: '⏰ Délai entre deux gains',
-          value: config.xpCooldown > 0 ? formatDuration(config.xpCooldown) : 'Aucun',
-          inline: true,
-        },
-        {
-          name: '💰 Économie',
-          value: `/daily : ${formatCoins(config.dailyAmount)}\n/work : ${config.workMinAmount} à ${formatCoins(config.workMaxAmount)}`,
-        },
-      );
+    const fields = [
+      {
+        name: '📣 Annonces de niveau',
+        value: config.levelUpChannel
+          ? channelMention(config.levelUpChannel)
+          : 'Dans le salon du message',
+      },
+      {
+        name: '📜 Journal',
+        value: config.logsChannel ? channelMention(config.logsChannel) : 'Désactivé',
+      },
+      { name: '✨ XP par message', value: `${config.xpMin} à ${config.xpMax}`, inline: true },
+      {
+        name: '⏰ Délai entre deux gains',
+        value: config.xpCooldown > 0 ? formatDuration(config.xpCooldown) : 'Aucun',
+        inline: true,
+      },
+      {
+        name: '💰 Économie',
+        value: `/daily : ${formatCoins(config.dailyAmount)}\n/work : ${formatNumber(config.workMinAmount)} à ${formatCoins(config.workMaxAmount)}`,
+      },
+    ];
     await interaction.reply({
-      content: subcommand === 'view' ? undefined : `✅ Réglages enregistrés.${warning}`,
-      embeds: [embed],
+      ...settingsMessage('⚙️ Réglages du serveur', fields, {
+        done: subcommand === 'view' ? undefined : `✅ Réglages enregistrés.${warning}`,
+        footer: 'Pour changer un réglage : /config, puis choisis la partie à régler',
+      }),
       flags: MessageFlags.Ephemeral,
     });
   },

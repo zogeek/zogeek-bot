@@ -16,6 +16,7 @@ import { UserError } from '../../core/errors';
 import type { GuildConfig } from '../../generated/prisma/client';
 import { categoryWithRoom } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
+import { NOT_A_TICKET } from './ticket.service';
 
 const MEMBER_ACCESS = [
   PermissionFlagsBits.ViewChannel,
@@ -101,11 +102,13 @@ export function ticketEmbed(subject: string, owner: GuildMember): EmbedBuilder {
   return new EmbedBuilder()
     .setColor(Colors.primary)
     .setTitle('🎫 Nouveau ticket')
-    .setDescription(`**Sujet :** ${subject}\n\nExplique ta demande ici, l'équipe va te répondre.`)
+    .setDescription(
+      `**Sujet :** ${subject}\n\nExplique ta demande ici, l'équipe va te répondre. Quand c'est réglé, clique sur **Fermer**.`,
+    )
     .setFooter({ text: `Ouvert par ${owner.user.username}` });
 }
 
 export function assertTextChannel(channel: unknown): asserts channel is TextChannel {
   const type = (channel as { type?: ChannelType } | null)?.type;
-  if (type !== ChannelType.GuildText) throw new UserError("Ce salon n'est pas un ticket.");
+  if (type !== ChannelType.GuildText) throw new UserError(NOT_A_TICKET);
 }

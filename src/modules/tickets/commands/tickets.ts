@@ -17,35 +17,42 @@ import { getGuildSettings, updateGuildConfig } from '../../../core/guild-setting
 import type { Command } from '../../../core/module';
 import { assertCanSend } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
+import { settingsMessage } from '../../../lib/settings';
 
 export const tickets: Command = {
   data: new SlashCommandBuilder()
     .setName('tickets')
-    .setDescription('Installe le système de tickets')
+    .setDescription("Installe les tickets : équipe, catégorie et bouton d'ouverture")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((sub) =>
       sub
         .setName('settings')
-        .setDescription("Choisit le rôle de l'équipe et la catégorie des tickets")
+        .setDescription("Choisit l'équipe et la catégorie. Sans option, affiche les réglages")
         .addRoleOption((option) =>
           option.setName('role').setDescription("Rôle de l'équipe qui répond"),
         )
         .addChannelOption((option) =>
           option
             .setName('category')
-            .setDescription('Où créer les salons')
+            .setDescription('Catégorie où créer les salons des tickets')
             .addChannelTypes(ChannelType.GuildCategory),
         ),
     )
     .addSubcommand((sub) =>
       sub
         .setName('panel')
-        .setDescription("Envoie ici le bouton d'ouverture")
+        .setDescription('Envoie dans ce salon le bouton pour ouvrir un ticket')
         .addStringOption((option) =>
-          option.setName('title').setDescription('Titre du panneau').setMaxLength(200),
+          option
+            .setName('title')
+            .setDescription("Titre du panneau (« Besoin d'aide ? » par défaut)")
+            .setMaxLength(200),
         )
         .addStringOption((option) =>
-          option.setName('text').setDescription('Texte du panneau').setMaxLength(1500),
+          option
+            .setName('text')
+            .setDescription('Texte sous le titre (une consigne simple par défaut)')
+            .setMaxLength(1500),
         ),
     ),
   botPermissions: [PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles],
@@ -53,14 +60,14 @@ export const tickets: Command = {
   async execute(interaction) {
     const { guildId, options, channel } = interaction;
     if (options.getSubcommand() === 'panel') {
-      if (!channel) throw new UserError('Lance cette commande dans un salon.');
+      if (!channel) throw new UserError('Lance cette commande dans un salon de texte.');
       assertCanSend(channel, [PermissionFlagsBits.EmbedLinks]);
       const embed = new EmbedBuilder()
         .setColor(Colors.primary)
         .setTitle(options.getString('title') ?? "🎫 Besoin d'aide ?")
         .setDescription(
           options.getString('text') ??
-            "Clique sur le bouton pour ouvrir un ticket. Seuls toi et l'équipe le verrez.",
+            "Clique sur le bouton pour ouvrir un ticket. Il ne sera visible que par toi et l'équipe.",
         );
       const open = new ButtonBuilder()
         .setCustomId(customId('tickets', 'open'))
@@ -72,13 +79,18 @@ export const tickets: Command = {
         embeds: [embed],
         components: [new ActionRowBuilder<ButtonBuilder>().addComponents(open)],
       });
-      await interaction.editReply('✅ Panneau envoyé.');
+      await interaction.editReply(
+        '✅ Panneau envoyé. Choisis qui répond aux tickets avec `/tickets settings`.',
+      );
       return;
     }
 
     const role = options.getRole('role');
     const category = options.getChannel('category');
-    if (role?.id === guildId) throw new UserError('Choisis un autre rôle que @everyone.');
+    if (role?.id === guildId)
+      throw new UserError(
+        "@everyone donnerait accès aux tickets à tout le monde. Choisis le rôle de l'équipe.",
+      );
     if (role || category) {
       await updateGuildConfig(guildId, {
         ...(role && { ticketRole: role.id }),
@@ -87,11 +99,25 @@ export const tickets: Command = {
     }
     const { config } = await getGuildSettings(guildId);
     await interaction.reply({
-      content: [
-        '🎫 **Réglages des tickets**',
-        `Équipe : ${config.ticketRole ? roleMention(config.ticketRole) : 'membres qui gèrent les salons'}`,
-        `Catégorie : ${config.ticketCategory ? channelMention(config.ticketCategory) : 'aucune'}`,
-      ].join('\n'),
+      ...settingsMessage(
+        '🎫 Réglages des tickets',
+        [
+          {
+            name: '👥 Équipe',
+            value: config.ticketRole
+              ? roleMention(config.ticketRole)
+              : 'Les membres qui gèrent les salons',
+          },
+          {
+            name: '📁 Catégorie des nouveaux tickets',
+            value: config.ticketCategory ? channelMention(config.ticketCategory) : 'Aucune',
+          },
+        ],
+        {
+          done: role || category ? '✅ Réglages enregistrés.' : undefined,
+          footer: "Pour envoyer le bouton d'ouverture dans un salon : /tickets panel",
+        },
+      ),
       flags: MessageFlags.Ephemeral,
     });
   },
