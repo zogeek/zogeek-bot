@@ -1,8 +1,15 @@
-import { AuditLogEvent, type GuildAuditLogsEntry, type GuildMember } from 'discord.js';
+import {
+  AuditLogEvent,
+  Collection,
+  type GuildAuditLogsEntry,
+  type GuildMember,
+  type Message,
+} from 'discord.js';
 import { describe, expect, it } from 'vitest';
 
 import { noMaskedLinks } from '../src/lib/format';
 import { describeEntry } from '../src/modules/logs/audit-entry';
+import { describeDeletedMessage } from '../src/modules/logs/deleted-message';
 import { suggestionMessage } from '../src/modules/suggestions/suggestion.message';
 import { ticketEmbed } from '../src/modules/tickets/ticket.channel';
 
@@ -33,7 +40,18 @@ describe('liens masqués dans les messages du bot', () => {
           'bot',
         ),
       ];
+      const message = { content: link, author: '<@1>', channel: '<#2>' };
+      const deleted = { ...message, attachments: new Collection() } as unknown as Message<true>;
+      outputs.push(describeDeletedMessage(deleted));
       for (const embed of outputs) expect(embed?.toJSON().description).not.toMatch(MASKED);
     }
+  });
+
+  it('garde un long message supprimé dans la limite de Discord', () => {
+    const message = { content: ']('.repeat(2000), author: '<@1>', channel: '<#2>' };
+    const deleted = { ...message, attachments: new Collection() } as unknown as Message<true>;
+    const { description = '' } = describeDeletedMessage(deleted).toJSON();
+    expect(description).not.toMatch(MASKED);
+    expect(description.length).toBeLessThanOrEqual(4096);
   });
 });

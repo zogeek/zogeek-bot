@@ -1,7 +1,7 @@
 import { EmbedBuilder, type Message } from 'discord.js';
 
 import { Colors } from '../../lib/colors';
-import { cut } from '../../lib/format';
+import { cut, noMaskedLinks } from '../../lib/format';
 
 /** Limite de Discord pour un champ d'embed. */
 const MAX_FIELD = 1024;
@@ -11,7 +11,7 @@ export function describeDeletedMessage(message: Message<true>, hidden = false): 
   // Un message Nitro peut faire 4000 caractères, une description 4096 avec la première ligne.
   const text = hidden
     ? '*Texte masqué : ce salon est privé et le journal est visible par tous.*'
-    : cut(message.content, 3900);
+    : cut(noMaskedLinks(message.content), 3900);
   const embed = new EmbedBuilder()
     .setColor(Colors.warning)
     .setTitle('🗑️ Message supprimé')
