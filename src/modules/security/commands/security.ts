@@ -196,12 +196,19 @@ export const security: Command = {
             ),
           ],
         });
-        done = `✅ Panneau envoyé. Son bouton donne ${role}.`;
+        done = `✅ Panneau envoyé. Son bouton donne ${role}.\nℹ️ Il ne protège que les salons cachés à @everyone et ouverts à ce rôle. Règle-les dans leurs permissions, et laisse celui-ci visible par tous.`;
         break;
       }
     }
 
-    const { config } = await getGuildSettings(guildId);
+    const { config, disabledModules } = await getGuildSettings(guildId);
+    // Le rôle automatique ouvrirait les salons avant même le clic.
+    const useless =
+      config.verifiedRole &&
+      config.verifiedRole === config.autoRole &&
+      !disabledModules.has('welcome')
+        ? '\n⚠️ Chaque nouveau membre le reçoit déjà sans rien faire. Arrête-le avec `/welcome role`, sans choisir de rôle.'
+        : '';
     const { filters, words } = await activeFilters(guild);
     const kickProblem =
       me && !me.permissions.has(PermissionFlagsBits.KickMembers)
@@ -233,7 +240,7 @@ export const security: Command = {
           },
           {
             name: '✅ Rôle vérifié',
-            value: roleSetting(guild, config.verifiedRole, 'Aucun', { given: true }),
+            value: roleSetting(guild, config.verifiedRole, 'Aucun', { given: true }) + useless,
             inline: true,
           },
         ],
