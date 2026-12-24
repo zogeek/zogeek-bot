@@ -288,6 +288,7 @@ describe('rappels', () => {
       new DiscordAPIError({ code: 10003, message: 'Unknown Channel' }, 10003, 404, 'GET', '', {}),
     );
     expect(send).toHaveBeenCalledOnce();
+    expect(JSON.stringify(send.mock.calls)).toContain("Je te l'envoie en privé");
     await expect(run(new Error('réseau'))).rejects.toThrow('réseau');
   });
 });
