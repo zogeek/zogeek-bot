@@ -4,11 +4,18 @@ import { isModuleEnabled } from './guild-settings';
 import { logger } from './logger';
 import type { BotModule, EventListener } from './module';
 
-/** Branche les événements d'un module, en ignorant les serveurs où il est désactivé. */
-export function registerModuleEvents(client: Client, module: BotModule): void {
+/**
+ * Branche les événements d'un module, en ignorant les serveurs où il est désactivé.
+ * `run` lance chaque écouteur, ou l'ignore pendant l'arrêt du bot.
+ */
+export function registerModuleEvents(
+  client: Client,
+  module: BotModule,
+  run: (action: () => Promise<void>) => void,
+): void {
   for (const listener of module.events ?? []) {
     client.on(listener.event, (...args: unknown[]) => {
-      void runListener(module, listener, args);
+      run(() => runListener(module, listener, args));
     });
   }
 }

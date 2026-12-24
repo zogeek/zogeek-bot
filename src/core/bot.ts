@@ -36,9 +36,18 @@ export function createBot(modules: BotModule[]): Bot {
   client.registry = registry;
   let scheduler: Scheduler | undefined;
 
+  let stopping = false;
+  const running = new Set<Promise<void>>();
+  /** Retient ce qui est en cours, pour que `stop` l'attende. Ces actions ne lèvent jamais d'erreur. */
+  const run = (action: () => Promise<void>): void => {
+    if (stopping) return;
+    const execution: Promise<void> = action().finally(() => running.delete(execution));
+    running.add(execution);
+  };
+
   const handleInteraction = createInteractionHandler(registry);
-  client.on(Events.InteractionCreate, (interaction) => void handleInteraction(interaction));
-  for (const module of modules) registerModuleEvents(client, module);
+  client.on(Events.InteractionCreate, (interaction) => run(() => handleInteraction(interaction)));
+  for (const module of modules) registerModuleEvents(client, module, run);
 
   client.on(Events.Error, (error) => logger.error({ err: error }, 'Erreur du client Discord'));
   client.on(Events.Warn, (message) => logger.warn(message));
@@ -64,7 +73,9 @@ export function createBot(modules: BotModule[]): Bot {
       await client.login(env.DISCORD_TOKEN);
     },
     async stop() {
-      await scheduler?.stop();
+      // Couper un bannissement temporaire entre Discord et la base le rendrait définitif.
+      stopping = true;
+      await Promise.all([scheduler?.stop(), ...running]);
       await client.destroy();
       await prisma.$disconnect();
     },
