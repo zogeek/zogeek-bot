@@ -20,6 +20,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 🔢 Compteurs         | `/counter`                                                                                                                                                                            |
 | 🎂 Anniversaires     | `/birthday` `/birthdays`                                                                                                                                                              |
 | 📣 Annonces          | `/announce`                                                                                                                                                                           |
+| 📍 Messages collants | `/sticky`                                                                                                                                                                             |
 | 🎭 Rôles             | `/roles` `/temprole`                                                                                                                                                                  |
 | 🚩 Signalements      | `/report` `/reports`, et un clic droit sur un message                                                                                                                                 |
 | 🛡️ Modération        | `/warn` `/unwarn` `/autosanction` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                 |
@@ -62,6 +63,7 @@ Pour que l'équipe soit notifiée des nouveaux tickets, permettre à tout le mon
 9. `/reports settings` pour recevoir les signalements des membres.
 10. `/invitetracker enable` pour savoir qui fait venir les nouveaux membres.
 11. `/counter create` pour afficher le nombre de membres dans la liste des salons.
+12. `/sticky set` pour garder un rappel en bas d'un salon.
 
 ### Salons vocaux temporaires
 
@@ -128,6 +130,23 @@ Exemple, tous les vendredis à 18 h : `/announce create channel:#annonces time:1
 - Avec plus d'une heure de retard (bot arrêté, panne de Discord), l'annonce n'est pas publiée et le journal le signale. Une annonce répétée attend la date suivante. Une annonce unique est gardée, arrêtée.
 - Si le module est désactivé à l'heure prévue, la publication est passée de la même façon, sans message au journal.
 - 25 annonces au plus par serveur. Une annonce unique est effacée de la base une fois publiée.
+
+### Messages collants
+
+Un message collant reste en bas d'un salon, par exemple pour rappeler les règles d'un salon de petites annonces.
+
+| Commande         | Effet                                                             |
+| ---------------- | ----------------------------------------------------------------- |
+| `/sticky set`    | Ouvre un formulaire pour écrire le message, ou modifier l'actuel  |
+| `/sticky remove` | Retire le message du salon                                        |
+| `/sticky list`   | Affiche ceux du serveur, et ceux que le bot ne peut plus déplacer |
+
+- Il faut les permissions « Gérer les messages » et « Envoyer des messages » dans le salon concerné. L'option `channel` en vise un autre que le salon actuel.
+- Quand quelqu'un écrit, le bot republie le message en bas dans les 10 secondes environ et supprime l'ancien. Il ne notifie personne.
+- Les messages des autres bots ne le font pas redescendre : deux bots avec cette fonction se répondraient sans fin. Il redescend au message suivant d'un membre.
+- Supprimé à la main, il revient au prochain message : utiliser `/sticky remove`.
+- Un par salon de texte ou d'annonces, 20 au plus par serveur, 1500 caractères au plus. Les fils et les salons vocaux n'en ont pas.
+- Si le bot perd la permission d'écrire dans le salon, le journal le signale une fois.
 
 ### Rôles temporaires
 
@@ -260,6 +279,8 @@ Ne lancer qu'une seule instance du bot par token : arrêter `npm run dev` avant 
 Le bot lit les messages. Le texte d'un message supprimé et l'archive d'un ticket sont envoyés dans le salon du journal : le réserver à l'équipe. Si ce salon est visible par tous, le bot masque le texte des salons privés et refuse d'archiver les tickets. Rien de tout cela n'est enregistré dans la base.
 
 Le texte d'une suggestion, son auteur et les votes de chaque membre sont enregistrés jusqu'à `/suggestions delete`. Le bot n'affiche que le total des votes.
+
+Le texte d'un message collant et le dernier membre qui l'a réglé sont enregistrés jusqu'à `/sticky remove`, ou jusqu'à la suppression du salon.
 
 Un message recopié sur le tableau d'honneur est visible dans ce salon jusqu'à sa suppression. La base ne garde que des identifiants, pas son texte.
 
