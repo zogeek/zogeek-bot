@@ -5,6 +5,7 @@ import { Colors } from '../../../lib/colors';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
 import { formatDelay, truncate } from '../../../lib/format';
 import { matches } from '../../../lib/search';
+import { assertAllowedText } from '../../security/blocked-text';
 import { createReminder, deleteReminder, getReminders } from '../reminder.service';
 
 export const reminder: Command = {
@@ -45,7 +46,7 @@ export const reminder: Command = {
     ),
 
   async execute(interaction) {
-    const { guildId, channelId, options, user } = interaction;
+    const { channel, guildId, channelId, member, options, user } = interaction;
     const subcommand = options.getSubcommand();
     let content: string;
 
@@ -53,6 +54,7 @@ export const reminder: Command = {
       const delay = readDuration(options.getString('in', true), MINUTE_MS, 365 * DAY_MS);
       const runAt = new Date(Date.now() + delay);
       const text = options.getString('text', true);
+      if (channel) await assertAllowedText(member, channel, [text]);
       await createReminder({ guildId, channelId, userId: user.id, text, runAt });
       content = `✅ C'est noté, je te le rappelle ${time(runAt, TimestampStyles.RelativeTime)}. Pour changer d'avis : \`/reminder delete\`.`;
     } else if (subcommand === 'delete') {

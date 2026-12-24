@@ -182,7 +182,7 @@ describe('/suggest et /suggestions', () => {
         guild,
         guildId,
         user: { id: userId },
-        member: { id: userId },
+        member: { id: userId, guild, permissions: all },
         options: {
           getSubcommand: () => options.subcommand,
           getChannel: () => options.channel ?? null,

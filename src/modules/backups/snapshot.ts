@@ -181,7 +181,7 @@ interface RestoreResult {
   roles: number;
   channels: number;
   failed: number;
-  /** Rôles recréés sans leurs permissions sensibles, faute de pouvoir les remettre à leur place. */
+  /** Rôles recréés sans tous leurs pouvoirs, faute de pouvoir les remettre à leur place. */
   limited: string[];
 }
 
@@ -226,6 +226,7 @@ export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise
     });
   }
 
+  const limited = new Set<string>();
   const placed = await placeRoles(guild, snapshot, roleIds, createdRoles);
   for (const role of missing.roles) {
     const id = roleIds.get(role.id);
@@ -235,10 +236,20 @@ export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise
       if (!placed.has(id)) throw new Error('Rôle impossible à remettre à sa place');
       await guild.roles.edit(id, { permissions: wanted, reason });
     } catch (error) {
-      result.limited.push(role.name);
+      limited.add(role.name);
       logger.warn({ err: error, guildId: guild.id, name: role.name }, 'Rôle restauré limité');
     }
   }
+
+  // Trop bas, un rôle peut être pris par un modérateur : ne pas lui ouvrir de salon non plus.
+  const misplaced = new Set([...createdRoles].filter((id) => !placed.has(id)));
+  for (const { id, name } of missing.roles) {
+    const opensChannel = missing.channels.some(({ overwrites }) =>
+      overwrites.some((overwrite) => overwrite.id === id && allowed(overwrite.allow) !== 0n),
+    );
+    if (opensChannel && misplaced.has(roleIds.get(id) ?? '')) limited.add(name);
+  }
+  result.limited = [...limited];
 
   await loadMembers(guild, missing.channels);
 
@@ -250,7 +261,7 @@ export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise
   for (const channel of ordered) {
     await attempt(channel.name, async () => {
       const created = await guild.channels.create(
-        channelOptions(guild, channel, { roleIds, channelIds, allowed, reason }),
+        channelOptions(guild, channel, { roleIds, channelIds, misplaced, allowed, reason }),
       );
       channelIds.set(channel.id, created.id);
       result.channels++;
@@ -323,16 +334,19 @@ function channelOptions(
   context: {
     roleIds: ReadonlyMap<string, string>;
     channelIds: ReadonlyMap<string, string>;
+    /** Rôles à qui ne rien autoriser. Leurs interdictions sont gardées. */
+    misplaced: ReadonlySet<string>;
     allowed: (bits: string) => bigint;
     reason: string;
   },
 ): GuildChannelCreateOptions {
-  const { roleIds, channelIds, allowed, reason } = context;
+  const { roleIds, channelIds, misplaced, allowed, reason } = context;
   const overwrites = channel.overwrites.flatMap(({ id, type, allow, deny }) => {
     const target =
       type === OverwriteType.Role ? roleIds.get(id) : guild.members.cache.has(id) ? id : undefined;
-    if (target) return [{ id: target, type, allow: allowed(allow), deny: allowed(deny) }];
-    return [];
+    if (!target) return [];
+    const granted = misplaced.has(target) ? 0n : allowed(allow);
+    return [{ id: target, type, allow: granted, deny: allowed(deny) }];
   });
   const isVoice =
     channel.type === ChannelType.GuildVoice || channel.type === ChannelType.GuildStageVoice;

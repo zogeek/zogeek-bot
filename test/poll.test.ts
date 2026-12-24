@@ -12,6 +12,7 @@ function setup(permissions: bigint[], thread = false) {
   const reply = vi.fn(() => Promise.resolve());
   const interaction = {
     channel: { isThread: () => thread },
+    member: { permissions: new PermissionsBitField(PermissionFlagsBits.ManageGuild) },
     memberPermissions: new PermissionsBitField(permissions),
     options: {
       getString: (name: string) => (name === 'choice3' ? null : name),

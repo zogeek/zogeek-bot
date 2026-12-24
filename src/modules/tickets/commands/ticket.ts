@@ -61,10 +61,18 @@ export const ticket: Command = {
       });
       await interaction.editReply(`➕ ${target} a été ajouté au ticket.`);
     } else {
-      // Discord répondrait par une erreur : il n'y a pas de permission à retirer.
-      if (!channel.permissionOverwrites.cache.has(target.id)) {
+      const access = channel.permissionOverwrites.cache.get(target.id);
+      // Retirer une interdiction posée à la main rendrait l'accès à un membre de l'équipe.
+      if (access?.deny.has(PermissionFlagsBits.ViewChannel)) {
+        throw new UserError(`${target} n'a déjà pas accès à ce ticket. Il ne reste rien à faire.`);
+      }
+      const seesByRole = target.roles.cache.some((role) =>
+        channel.permissionsFor(role).has(PermissionFlagsBits.ViewChannel),
+      );
+      // Sans permission à retirer, Discord répondrait par une erreur.
+      if (!access || seesByRole) {
         throw new UserError(
-          isStaff(target, config)
+          seesByRole
             ? `${target} voit ce ticket par son rôle. Pour lui retirer l'accès, retire-lui ce rôle.`
             : `${target} n'a pas été ajouté à ce ticket. Choisis un membre ajouté avec \`/ticket add\`.`,
         );

@@ -3,6 +3,7 @@ import { PermissionFlagsBits, PollLayoutType, SlashCommandBuilder } from 'discor
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { permissionNames } from '../../../lib/permissions';
+import { assertAllowedText } from '../../security/blocked-text';
 
 const CHOICES = ['choice1', 'choice2', 'choice3', 'choice4', 'choice5'] as const;
 
@@ -65,9 +66,14 @@ export const poll: Command = {
     const answers = CHOICES.map((name) => options.getString(name))
       .filter((text) => text !== null)
       .map((text) => ({ text }));
+    const question = options.getString('question', true);
+    if (interaction.channel) {
+      const texts = [question, ...answers.map(({ text }) => text)];
+      await assertAllowedText(interaction.member, interaction.channel, texts);
+    }
     await interaction.reply({
       poll: {
-        question: { text: options.getString('question', true) },
+        question: { text: question },
         answers,
         duration: options.getInteger('hours') ?? 24,
         allowMultiselect: options.getBoolean('multiple') ?? false,

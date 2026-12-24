@@ -21,20 +21,23 @@ export async function applySanction(
   apply?: () => Promise<unknown>,
 ): Promise<void> {
   const { guildId, userId, type, expiresAt } = sanction;
-  await discordTransaction(async (tx) => {
-    await tx.sanction.create({ data: sanction });
-    if (type === SanctionType.BAN && expiresAt) {
-      await scheduleTask(
-        unbanTask,
-        { key: unbanKey(guildId, userId), runAt: expiresAt, payload: { userId }, guildId },
-        tx,
-      );
-    } else if (type === SanctionType.BAN || type === SanctionType.UNBAN) {
-      // Un ancien bannissement temporaire ne doit pas lever un bannissement définitif.
-      await cancelTask(unbanTask, unbanKey(guildId, userId), tx);
-    }
-    await apply?.();
-  });
+  await discordTransaction(
+    async (tx) => {
+      await tx.sanction.create({ data: sanction });
+      if (type === SanctionType.BAN && expiresAt) {
+        await scheduleTask(
+          unbanTask,
+          { key: unbanKey(guildId, userId), runAt: expiresAt, payload: { userId }, guildId },
+          tx,
+        );
+      } else if (type === SanctionType.BAN || type === SanctionType.UNBAN) {
+        // Un ancien bannissement temporaire ne doit pas lever un bannissement définitif.
+        await cancelTask(unbanTask, unbanKey(guildId, userId), tx);
+      }
+      await apply?.();
+    },
+    { moderation: true },
+  );
 }
 
 export async function getSanctions(

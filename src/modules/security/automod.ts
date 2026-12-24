@@ -9,6 +9,11 @@ import {
 
 import { UserError } from '../../core/errors';
 
+/** Liens d'invitation, dans une écriture commune à Discord et à JavaScript. */
+export const INVITE_PATTERN = '(discord\\.gg|discord(app)?\\.com/invite)/[a-z0-9-]+';
+/** Telle qu'enregistrée chez Discord : `(?i)` ignore les majuscules. */
+export const INVITE_RULE_REGEX = `(?i)${INVITE_PATTERN}`;
+
 type Trigger = Pick<AutoModerationRuleCreateOptions, 'triggerType' | 'triggerMetadata'>;
 
 /** Filtres appliqués par Discord lui-même : le bot n'a pas besoin de lire les messages. */
@@ -42,7 +47,7 @@ export const FILTERS = {
     trigger: {
       triggerType: AutoModerationRuleTriggerType.Keyword,
       triggerMetadata: {
-        regexPatterns: ['(?i)(discord\\.gg|discord(app)?\\.com/invite)/[a-z0-9-]+'],
+        regexPatterns: [INVITE_RULE_REGEX],
       },
     },
   },
