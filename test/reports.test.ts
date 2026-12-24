@@ -7,6 +7,7 @@ import {
   PermissionsBitField,
   RESTJSONErrorCodes,
   type APIEmbed,
+  type AutocompleteInteraction,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type MessageContextMenuCommandInteraction,
@@ -427,8 +428,12 @@ describe('signaler', () => {
     expect(last()?.allowed_mentions).toMatchObject({ parse: [] });
     expect(author.send).not.toHaveBeenCalled();
 
-    expect(await click(0)).toContain('n°1 traité');
+    expect(await click(0)).toMatch(/n°1 traité.*📨 1 auteur prévenu en privé\./);
     expect(zoe.send).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('a traité'));
+    // De quoi se souvenir du signalement, des jours après.
+    const [sent] = zoe.send.mock.calls[0] ?? [];
+    expect(sent).toContain(author.member.id);
+    expect(sent).toContain(`${insult.channelId}/${insult.id}`);
     expect(text()).toContain('✅ Traité');
     // La copie du message signalé reste après une mise à jour.
     expect(last()?.embeds[1]?.description).toContain('exemple.fr');
@@ -462,7 +467,9 @@ describe('signaler', () => {
     expect(embeds[0]?.description).toContain('… et 2 autres');
     expect(JSON.stringify(embeds).length).toBeLessThan(6000);
     for (const { description = '' } of embeds) expect(description.length).toBeLessThan(4096);
-    await click(0);
+    expect(await click(0)).toContain(
+      "10 auteurs prévenus en privé sur 12 : je n'écris qu'aux 10 premiers.",
+    );
     expect(authors.filter(({ send }) => send.mock.calls.length > 0)).toHaveLength(10);
   });
 
@@ -512,6 +519,64 @@ describe('traiter un signalement', () => {
     expect(await manage({ subcommand: 'list' }, outsider)).toContain('Aucun');
     await expect(click(0)).rejects.toThrow('te concerne');
     expect(await prisma.report.count({ where: { guildId: moderator.member.guild.id } })).toBe(1);
+  });
+
+  it('dit au modérateur que l’auteur n’a pas pu être prévenu', async () => {
+    const { addMember, open, signal, click } = setup();
+    await open();
+    const zoe = addMember();
+    zoe.send.mockRejectedValue(new Error('Messages privés fermés'));
+    await signal(zoe.member, addMember().member.user);
+    expect(await click(1)).toMatch(/sans suite.*0 auteur prévenu en privé sur 1 : 1 est parti/);
+  });
+
+  it('nomme le membre signalé, que Discord n’affiche plus s’il est parti', async () => {
+    const { addMember, open, signal, text, manage } = setup();
+    await open();
+    const { member } = addMember();
+    await signal(addMember().member, member.user);
+    const named = `<@${member.id}> · **zoé**`;
+    expect(text()).toContain(named);
+    expect(await manage({ subcommand: 'list' })).toContain(named);
+  });
+
+  it('se choisit dans une liste, limitée aux signalements visibles', async () => {
+    const { guild, addMember, open, signal, moderator, manage } = setup();
+    await open();
+    await signal(addMember().member, addMember().member.user, 'Première\nligne');
+    await signal(addMember().member, addMember().member.user, 'Publicité');
+    const choices = async (search: string, member = moderator.member) => {
+      const respond = vi.fn((_list: { name: string; value: number }[]) => Promise.resolve());
+      await reports.autocomplete?.({
+        guildId: guild.id,
+        client: guild.client,
+        member,
+        options: { getFocused: () => search },
+        respond,
+      } as unknown as AutocompleteInteraction<'cached'>);
+      return respond.mock.calls[0]?.[0];
+    };
+    expect(await choices('')).toEqual([
+      { name: 'n°1 · zoé · Première ligne', value: 1 },
+      { name: 'n°2 · zoé · Publicité', value: 2 },
+    ]);
+    expect(await choices('publicite')).toHaveLength(1);
+    expect(await choices('2')).toEqual([expect.objectContaining({ value: 2 })]);
+    expect(await choices('', addMember({}, [ModerateMembers]).member)).toEqual([]);
+    await manage({ subcommand: 'resolve', number: 1 });
+    expect(await choices('')).toHaveLength(1);
+  });
+
+  it('dit à un membre comment ajouter un détail à son signalement', async () => {
+    const { addMember, open, signal, message, signalMessage } = setup();
+    await open();
+    const { member } = addMember();
+    const target = addMember().member;
+    await signal(member, target.user);
+    expect(await signal(member, target.user)).toMatch(/déjà signalé.*clic droit/);
+    const insult = message(target);
+    await signalMessage(member, insult);
+    await expect(signalMessage(member, insult)).rejects.toThrow('utilise `/report`');
   });
 
   it('se traite par son numéro quand son message a disparu', async () => {

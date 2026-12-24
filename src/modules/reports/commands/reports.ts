@@ -6,7 +6,6 @@ import {
   SlashCommandBuilder,
   TimestampStyles,
   time,
-  userMention,
   type ChatInputCommandInteraction,
   type GuildMember,
   type SlashCommandIntegerOption,
@@ -19,9 +18,10 @@ import { Colors } from '../../../lib/colors';
 import { noMaskedLinks, plural, truncate } from '../../../lib/format';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { permissionNames } from '../../../lib/permissions';
+import { numberChoices } from '../../../lib/search';
 import { channelSetting, roleSetting, settingsMessage } from '../../../lib/settings';
-import { canSeeReports, decideReport } from '../decision';
-import { REPORTS_MODULE, reportLabel } from '../report.message';
+import { answerDecision, canSeeReports } from '../decision';
+import { REPORTS_MODULE, describeMember, reportLabel } from '../report.message';
 import { getOpenReports } from '../report.service';
 import { reportsProblem } from '../submit';
 
@@ -32,8 +32,9 @@ const PAGE_SIZE = 8;
 const numberOption = (option: SlashCommandIntegerOption) =>
   option
     .setName('number')
-    .setDescription('Numéro du signalement, dans le titre de son message')
+    .setDescription('Le signalement, à choisir dans la liste ou par son numéro')
     .setRequired(true)
+    .setAutocomplete(true)
     .setMinValue(1)
     .setMaxValue(1_000_000);
 
@@ -44,10 +45,14 @@ async function listPage(member: GuildMember, page: number) {
     PAGE_SIZE,
     page,
   );
-  const lines = reports.map(({ entries, _count, ...report }) => {
+  const { client } = member;
+  const targets = await Promise.all(
+    reports.map(({ targetId }) => describeMember(client, targetId)),
+  );
+  const lines = reports.map(({ entries, _count, ...report }, index) => {
     const reason = entries[0]?.reason;
     return (
-      `**${reportLabel(report)}** · ${userMention(report.targetId)} · ${time(report.createdAt, TimestampStyles.RelativeTime)}\n` +
+      `**${reportLabel(report)}** · ${targets[index]} · ${time(report.createdAt, TimestampStyles.RelativeTime)}\n` +
       `👥 Signalé par ${plural(_count.entries, 'membre')}` +
       (reason ? `\n📝 ${truncate(noMaskedLinks(reason), 200)}` : '')
     );
@@ -199,11 +204,23 @@ export const reports: Command = {
       await interaction.editReply(await listPage(member, 0));
     } else if (subcommand === 'resolve' || subcommand === 'dismiss') {
       const number = options.getInteger('number', true);
-      const { answer, notify } = await decideReport(member, { number }, subcommand);
-      await interaction.editReply(answer);
-      await notify();
+      await answerDecision(interaction, { number }, subcommand);
     } else {
       await interaction.editReply(await settings(interaction));
     }
+  },
+
+  async autocomplete(interaction) {
+    const { client, guildId, member, options } = interaction;
+    const canSee = (channelId: string) => canSeeReports(member, channelId);
+    const { reports: open } = await getOpenReports(guildId, canSee, 100, 0);
+    const rows = open.map(({ number, targetId, entries: [first] }) => ({
+      number,
+      // Le cache seulement : Discord n'attend la liste que 3 secondes.
+      text: [client.users.cache.get(targetId)?.username ?? targetId, first?.reason]
+        .filter(Boolean)
+        .join(' · '),
+    }));
+    await interaction.respond(numberChoices(rows, options.getFocused()));
   },
 };

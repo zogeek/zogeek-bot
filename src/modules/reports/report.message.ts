@@ -10,6 +10,7 @@ import {
   time,
   userMention,
   type APIEmbed,
+  type Client,
   type Guild,
   type Message,
   type SendableChannels,
@@ -22,6 +23,7 @@ import { fetchChannel } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
 import { noMaskedLinks, plural, truncate } from '../../lib/format';
 import { LatestRunner } from '../../lib/latest-runner';
+import { nameOf } from '../logs/audit-entry';
 import { countWarnings } from '../moderation/warn.service';
 import { getDetails, movePost, type ReportDetails } from './report.service';
 
@@ -50,7 +52,7 @@ export function quoteMessage(message: Message<true>): APIEmbed {
     .toJSON();
 }
 
-const postLink = (guildId: string, channelId: string, messageId: string) =>
+export const postLink = (guildId: string, channelId: string, messageId: string) =>
   `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
 
 /** Titre « n°3 », avec un lien si le message du signalement est connu. */
@@ -59,9 +61,39 @@ export function reportLabel({ guildId, number, channelId, postId }: Report): str
   return postId ? hyperlink(label, postLink(guildId, channelId, postId)) : label;
 }
 
+/** Mention suivie du nom : Discord affiche souvent un membre parti comme un simple numéro. */
+export async function describeMember(client: Client, userId: string): Promise<string> {
+  try {
+    return `${userMention(userId)} · ${nameOf(await client.users.fetch(userId))}`;
+  } catch (error) {
+    logger.debug({ err: error, userId }, 'Nom du membre signalé introuvable');
+    return userMention(userId);
+  }
+}
+
+export interface TargetInfo {
+  /** Voir `describeMember`. */
+  target: string;
+  /** Avertissements comptés. */
+  warnings: number;
+}
+
+/** À lire avant une transaction : elle n'a pas à attendre Discord ni une seconde connexion. */
+export async function getTargetInfo(
+  client: Client,
+  guildId: string,
+  userId: string,
+): Promise<TargetInfo> {
+  const [target, warnings] = await Promise.all([
+    describeMember(client, userId),
+    countWarnings(guildId, userId),
+  ]);
+  return { target, warnings };
+}
+
 export function reportMessage(
   { report, entries, total, others }: ReportDetails,
-  warnings: number,
+  { target, warnings }: TargetInfo,
   quote?: APIEmbed,
 ) {
   const { id, guildId, number, targetId, sourceId, messageId, status, handledBy, handledAt } =
@@ -75,7 +107,7 @@ export function reportMessage(
   );
   if (total > entries.length) reasons.push(`… et ${plural(total - entries.length, 'autre')}`);
 
-  const lines = [`**Membre :** ${userMention(targetId)} (\`${targetId}\`)`];
+  const lines = [`**Membre :** ${target} (\`${targetId}\`)`];
   if (sourceId && messageId) {
     lines.push(
       `**Message :** <#${sourceId}> · ${hyperlink('Voir le message', postLink(guildId, sourceId, messageId))}`,
@@ -151,14 +183,14 @@ export async function refreshReport(
       const details = await getDetails(id);
       if (!details) return;
       const { report } = details;
-      const warnings = await countWarnings(report.guildId, report.targetId);
+      const info = await getTargetInfo(guild.client, report.guildId, report.targetId);
       const post = await fetchPost(guild, report);
       if (post) {
-        await post.edit(reportMessage(details, warnings, post.embeds[1]?.toJSON()));
+        await post.edit(reportMessage(details, info, post.embeds[1]?.toJSON()));
         return;
       }
       if (!repost) throw new Error('Message du signalement introuvable');
-      const sent = await repost.channel.send(reportMessage(details, warnings, repost.quote));
+      const sent = await repost.channel.send(reportMessage(details, info, repost.quote));
       await movePost(id, sent.channelId, sent.id);
     });
     return true;
