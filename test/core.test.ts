@@ -1,4 +1,10 @@
-import { MessageFlags, SlashCommandBuilder, type Interaction } from 'discord.js';
+import {
+  ApplicationCommandType,
+  ContextMenuCommandBuilder,
+  MessageFlags,
+  SlashCommandBuilder,
+  type Interaction,
+} from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { customId, parseCustomId } from '../src/core/custom-id';
@@ -11,7 +17,7 @@ import {
   updateGuildConfig,
 } from '../src/core/guild-settings';
 import { createInteractionHandler } from '../src/core/interactions';
-import { defineEvent, type BotModule, type Command } from '../src/core/module';
+import { defineEvent, type BotModule, type Command, type MessageAction } from '../src/core/module';
 import { BurstLimiter, RateLimiter } from '../src/core/rate-limiter';
 import { Registry } from '../src/core/registry';
 import { formatDuration } from '../src/lib/format';
@@ -33,7 +39,10 @@ const makeCommand = (execute: Command['execute'], extra: Partial<Command> = {}):
 });
 
 /** Imite juste assez une interaction Discord pour le répartiteur. */
-function fakeInteraction(kind: 'command' | 'button', overrides: Record<string, unknown> = {}) {
+function fakeInteraction(
+  kind: 'command' | 'button' | 'messageAction',
+  overrides: Record<string, unknown> = {},
+) {
   const fake = {
     commandName: 'demo',
     guildId: snowflake(),
@@ -46,6 +55,7 @@ function fakeInteraction(kind: 'command' | 'button', overrides: Record<string, u
     isRepliable: () => true,
     inCachedGuild: () => true,
     isChatInputCommand: () => kind === 'command',
+    isMessageContextMenuCommand: () => kind === 'messageAction',
     isButton: () => kind === 'button',
     isAnySelectMenu: () => false,
     isModalSubmit: () => false,
@@ -73,6 +83,33 @@ describe('Registry', () => {
 });
 
 describe('interactions', () => {
+  it('lance une action de message avec les mêmes vérifications qu’une commande', async () => {
+    const execute = vi.fn(() => Promise.resolve());
+    const action: MessageAction = {
+      data: new ContextMenuCommandBuilder().setName('demo').setType(ApplicationCommandType.Message),
+      description: 'Test',
+      cooldownSeconds: 60,
+      execute,
+    };
+    const { fake, interaction } = fakeInteraction('messageAction');
+    const run = createInteractionHandler(new Registry([makeModule({ messageActions: [action] })]));
+    await run(interaction);
+    expect(execute).toHaveBeenCalledOnce();
+    await run(interaction);
+    expect(execute).toHaveBeenCalledOnce();
+    expect(fake.reply).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.stringContaining('Doucement') as string }),
+    );
+
+    await setModuleEnabled(fake.guildId, 'demo', false);
+    const blocked = fakeInteraction('messageAction', { guildId: fake.guildId });
+    await run(blocked.interaction);
+    expect(execute).toHaveBeenCalledOnce();
+    expect(blocked.fake.reply).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.stringContaining('désactivé') as string }),
+    );
+  });
+
   it("montre le message d'une UserError en privé", async () => {
     const command = makeCommand(() => Promise.reject(new UserError('Pas assez')));
     const { fake, interaction } = fakeInteraction('command');

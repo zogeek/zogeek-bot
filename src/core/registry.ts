@@ -4,9 +4,10 @@ import {
   InteractionContextType,
   type Partials,
   type RESTPostAPIChatInputApplicationCommandsJSONBody,
+  type RESTPostAPIContextMenuApplicationCommandsJSONBody,
 } from 'discord.js';
 
-import type { BotModule, Command, Component, TaskDefinition } from './module';
+import type { BotModule, Command, Component, MessageAction, TaskDefinition } from './module';
 
 interface Registered<T> {
   module: BotModule;
@@ -14,11 +15,17 @@ interface Registered<T> {
 }
 
 const NAME_PATTERN = /^[a-z0-9-]+$/;
+/** Toutes les commandes sont réservées aux serveurs. */
+const GUILD_ONLY = {
+  contexts: [InteractionContextType.Guild],
+  integration_types: [ApplicationIntegrationType.GuildInstall],
+};
 
 /** Index de tout ce que déclarent les modules. Refuse de démarrer en cas de doublon. */
 export class Registry {
   readonly modules = new Map<string, BotModule>();
   readonly commands = new Map<string, Registered<Command>>();
+  readonly messageActions = new Map<string, Registered<MessageAction>>();
   readonly tasks = new Map<string, TaskDefinition>();
   private readonly components = new Map<string, Registered<Component>>();
 
@@ -29,6 +36,9 @@ export class Registry {
 
       for (const command of module.commands ?? []) {
         add(this.commands, 'Commande', command.data.name, { module, item: command });
+      }
+      for (const action of module.messageActions ?? []) {
+        add(this.messageActions, 'Action', action.data.name, { module, item: action });
       }
       for (const component of module.components ?? []) {
         assertName('composant', component.id);
@@ -46,12 +56,19 @@ export class Registry {
       Registered<Extract<Component, { kind: K }>> | undefined;
   }
 
-  /** Commandes au format attendu par l'API Discord. */
+  /** Commandes slash au format attendu par l'API Discord. */
   commandsPayload(): RESTPostAPIChatInputApplicationCommandsJSONBody[] {
     return [...this.commands.values()].map(({ item }) => ({
       ...item.data.toJSON(),
-      contexts: [InteractionContextType.Guild],
-      integration_types: [ApplicationIntegrationType.GuildInstall],
+      ...GUILD_ONLY,
+    }));
+  }
+
+  /** Actions du clic droit sur un message, à déployer avec les commandes slash. */
+  messageActionsPayload(): RESTPostAPIContextMenuApplicationCommandsJSONBody[] {
+    return [...this.messageActions.values()].map(({ item }) => ({
+      ...item.data.toJSON(),
+      ...GUILD_ONLY,
     }));
   }
 
