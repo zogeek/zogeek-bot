@@ -31,7 +31,7 @@ const joins = new BurstLimiter(3, MINUTE_MS);
 /** Rien ne s'affiche dans un salon vocal : expliquer un échec en privé, sans se répéter. */
 const explanations = new RateLimiter();
 
-async function explain(member: GuildMember, text: string): Promise<void> {
+export async function explain(member: GuildMember, text: string): Promise<void> {
   if (explanations.hit(`${member.guild.id}:${member.id}`, 5 * MINUTE_MS) > 0) return;
   await sendPrivate(member, `${text}\n**Serveur :** ${member.guild.name}`);
 }
