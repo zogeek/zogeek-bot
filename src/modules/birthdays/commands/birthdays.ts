@@ -10,7 +10,7 @@ import { getGuildSettings, updateGuildConfig } from '../../../core/guild-setting
 import type { Command } from '../../../core/module';
 import { assertCanSend, sendProblem } from '../../../lib/channels';
 import { truncate } from '../../../lib/format';
-import { assertAssignableRole } from '../../../lib/roles';
+import { assertMayDistribute } from '../../../lib/roles';
 import { channelSetting, roleSetting, settingsMessage } from '../../../lib/settings';
 import { variableList, variableWarning } from '../../../lib/template';
 import { VARIABLES, fillMessage } from '../celebrate';
@@ -37,7 +37,7 @@ async function run(
   }
   if (subcommand === 'role') {
     const role = options.getRole('role');
-    if (role) assertAssignableRole(member, role);
+    if (role) assertMayDistribute(member, role);
     await updateGuildConfig(guildId, { birthdayRole: role?.id ?? null });
     return role
       ? `✅ ${role} sera donné le jour de l'anniversaire, puis retiré à minuit.`

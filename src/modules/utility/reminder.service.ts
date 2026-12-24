@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto';
 import {
   ChannelType,
   DiscordAPIError,
+  MessageFlags,
   PermissionFlagsBits,
   type Channel,
   type GuildBasedChannel,
+  type PermissionsBitField,
 } from 'discord.js';
 import { z } from 'zod';
 
@@ -19,34 +21,42 @@ import { sendProblem } from '../../lib/channels';
 export const MAX_REMINDERS = 10;
 
 /**
- * Le membre pourrait-il écrire lui-même dans ce salon ? Sinon, un rappel permettrait de parler
- * à travers le bot après un bannissement, une exclusion ou la fermeture d'un ticket ou d'un fil.
+ * Permissions du membre dans ce salon, ou `null` s'il ne peut pas y écrire lui-même : un rappel
+ * permettrait sinon de parler à travers le bot après un bannissement, une exclusion ou la
+ * fermeture d'un ticket ou d'un fil.
  */
-async function canSpeak(channel: Channel, userId: string): Promise<boolean> {
-  if (channel.isDMBased()) return false;
+async function speakingRights(
+  channel: Channel,
+  userId: string,
+): Promise<Readonly<PermissionsBitField> | null> {
+  if (channel.isDMBased()) return null;
   const member = await channel.guild.members.fetch(userId);
   const send = channel.isThread()
     ? PermissionFlagsBits.SendMessagesInThreads
     : PermissionFlagsBits.SendMessages;
   const permissions = channel.permissionsFor(member);
-  if (member.isCommunicationDisabled()) return false;
-  if (!permissions?.has([PermissionFlagsBits.ViewChannel, send])) return false;
+  if (member.isCommunicationDisabled()) return null;
+  if (!permissions?.has([PermissionFlagsBits.ViewChannel, send])) return null;
+  // Écrire dans un salon vocal demande de pouvoir y entrer (voir `/voice kick`).
+  const isVoice =
+    channel.type === ChannelType.GuildVoice || channel.type === ChannelType.GuildStageVoice;
+  if (isVoice && !permissions.has(PermissionFlagsBits.Connect)) return null;
   // Les permissions d'un fil sont celles de son salon : elles ne disent pas s'il est fermé.
   if (channel.isThread() && !permissions.has(PermissionFlagsBits.ManageThreads)) {
-    if (channel.locked) return false;
+    if (channel.locked) return null;
     // Lève une erreur de Discord si le membre n'est plus dans le fil.
     if (channel.type === ChannelType.PrivateThread) {
       await channel.members.fetch({ member: userId, force: true });
     }
   }
-  return true;
+  return permissions;
 }
 
 /** Un rappel de ce salon arriverait-il en privé ? Le membre peut alors ouvrir ses messages à temps. */
 export async function goesPrivate(channel: GuildBasedChannel, userId: string): Promise<boolean> {
   if (sendProblem(channel)) return true;
   try {
-    return !(await canSpeak(channel, userId));
+    return (await speakingRights(channel, userId)) === null;
   } catch (error) {
     // Le rappel est déjà enregistré : une panne ne doit pas le faire croire perdu.
     return error instanceof DiscordAPIError;
@@ -63,8 +73,11 @@ export const reminderTask = defineTask({
     };
     try {
       const channel = await client.channels.fetch(channelId);
-      if (channel?.isSendable() && (await canSpeak(channel, userId))) {
-        await channel.send(message);
+      const rights = channel?.isSendable() ? await speakingRights(channel, userId) : null;
+      if (channel?.isSendable() && rights) {
+        // Discord n'affiche pas l'aperçu des liens d'un membre sans cette permission.
+        const plain = !rights.has(PermissionFlagsBits.EmbedLinks);
+        await channel.send({ ...message, ...(plain && { flags: MessageFlags.SuppressEmbeds }) });
         return;
       }
     } catch (error) {

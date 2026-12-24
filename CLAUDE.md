@@ -30,7 +30,7 @@ Ne pas le refaire dans les commandes :
 - **Action différée** (fin de giveaway, débannissement, rappel) : `defineTask` + `scheduleTask`, jamais `setTimeout`. `run` peut être rejoué après un crash et doit le supporter. Avant d'y lire les rôles ou les salons en mémoire, vérifier `guild.available` : ils peuvent manquer pendant une panne de Discord. Lever alors une erreur, le planificateur réessaiera.
 - **Réglages par serveur** : `getGuildSettings` et `updateGuildConfig`. Ne pas écrire dans `GuildConfig` autrement, le cache serait faux.
 
-- **Rôle distribué par le bot** : `assertAssignableRole` quand un membre le choisit, `assertDistributable` ou `roleProblem` au moment de le donner (`src/lib/roles.ts`).
+- **Rôle distribué par le bot** : `assertAssignableRole` quand un membre le choisit (`assertMayDistribute` si la commande est ouverte à qui gère le serveur : elle vérifie aussi « Gérer les rôles »), `assertDistributable` ou `roleProblem` au moment de le donner (`src/lib/roles.ts`).
 - **Rôle donné pour une durée** : `giveTempRole` (`src/modules/roles/temp-role.service.ts`), qui gère la fin, le départ du membre et le retrait à la main.
 - **Plusieurs rôles à un membre** : `roles.add(role)` un par un. Avec une liste, discord.js renvoie tous les rôles depuis son cache et annule un changement fait au même moment.
 - **Listes longues** : `paginate`, `pagedMessage` et `pageButton` (`src/lib/pagination.ts`). Déclarer le `pageButton` dans `components`, et trier avec un second critère unique pour qu'aucune ligne ne change de page.
@@ -72,7 +72,7 @@ Ne pas le refaire dans les commandes :
 - Modifier un solde, un inventaire ou de l'XP : `prisma.$transaction`, puis `lockUsers` avec **tous** les profils concernés en un seul appel, puis vérifier et écrire avec `tx`. Lire le solde avant le verrou permettrait de dépenser deux fois les mêmes coins.
 - Tout mouvement de coins gagnés, dépensés ou transférés crée une `Transaction` dans la même transaction.
 - Changement de schéma : ajouter un dossier dans `prisma/migrations/` et ne jamais modifier une migration existante. Prisma les applique par ordre alphabétique : `10_` passerait avant `1_`, continuer avec `9b_`, `9c_`... Demander avant toute commande qui modifie la base pointée par `.env` (`npm run db:migrate`, `prisma migrate`, `prisma db`).
-- Action Discord liée à une écriture (bannir, créer un salon, donner un rôle) : l'appeler en dernier dans la transaction, pour que rien ne soit enregistré si Discord refuse, avec `discordTransaction` au lieu de `prisma.$transaction` (voir `applySanction`). Une action de modération passe `{ moderation: true }`, pour ne pas attendre derrière celles des membres. Ne jamais en imbriquer deux.
+- Action Discord liée à une écriture (bannir, créer un salon, donner un rôle) : l'appeler en dernier dans la transaction, pour que rien ne soit enregistré si Discord refuse, avec `discordTransaction` au lieu de `prisma.$transaction` (voir `applySanction`). Une action de modération passe `{ moderation: true }`, pour ne pas attendre derrière celles des membres. Ne jamais en imbriquer deux, ni y verrouiller la ligne `GuildConfig` : l'équipe ne pourrait plus rien régler pendant une panne. Prendre `pg_advisory_xact_lock`.
 - Les fichiers de test tournent en parallèle sur la même base : ne jamais vider une table entière, filtrer sur un `guildId` unique.
 - Toute logique qui touche à des soldes ou à un verrou a un test d'accès simultanés (`race` dans `test/helpers.ts`).
 

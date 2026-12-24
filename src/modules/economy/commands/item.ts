@@ -4,7 +4,7 @@ import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { ItemCategory } from '../../../generated/prisma/client';
 import { Colors } from '../../../lib/colors';
-import { assertAssignableRole } from '../../../lib/roles';
+import { assertMayDistribute } from '../../../lib/roles';
 import { itemLabel, respondWithItems } from '../item-choices';
 import { describeItem } from './shop';
 import { getShop, saveItem, withdrawItem } from '../shop.service';
@@ -80,7 +80,7 @@ export const item: Command = {
     }
 
     const role = options.getRole('role');
-    if (role) assertAssignableRole(interaction.member, role);
+    if (role) assertMayDistribute(interaction.member, role);
     const name = options.getString('name', true).trim();
     if (!name) throw new UserError("Le nom de l'objet est vide. Écris au moins une lettre.");
     const saved = await saveItem(guildId, {

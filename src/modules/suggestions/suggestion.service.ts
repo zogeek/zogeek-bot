@@ -1,5 +1,4 @@
 import { UserError } from '../../core/errors';
-import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
 import { discordTransaction, prisma } from '../../database/client';
 import { SuggestionStatus, type Suggestion } from '../../generated/prisma/client';
@@ -19,14 +18,13 @@ export async function createSuggestion(
   publish: (suggestion: Suggestion) => Promise<{ id: string; delete: () => Promise<unknown> }>,
 ): Promise<Suggestion> {
   const { guildId } = data;
-  // Crée la ligne GuildConfig au besoin : elle sert de verrou ci-dessous.
-  await getGuildSettings(guildId);
   let message: Awaited<ReturnType<typeof publish>> | undefined;
   try {
     return await discordTransaction(async (tx) => {
       // Une création à la fois par serveur : numéros uniques.
-      await tx.$queryRaw`
-        SELECT "id" FROM "GuildConfig" WHERE "guildId" = ${guildId} FOR UPDATE`;
+      // Pas en bloquant GuildConfig : l'équipe ne pourrait plus rien régler en attendant Discord.
+      const lock = `suggestion:${guildId}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))`;
       const last = await tx.suggestion.aggregate({ where: { guildId }, _max: { number: true } });
       const suggestion = await tx.suggestion.create({
         data: { ...data, number: (last._max.number ?? 0) + 1 },
