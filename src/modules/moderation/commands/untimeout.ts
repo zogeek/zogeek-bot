@@ -2,7 +2,8 @@ import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
-import { assertCanSanction, auditReason, reasonLine, reasonOption } from '../checks';
+import { requireMember } from '../../../lib/members';
+import { assertCanSanction, auditReason, reasonLine } from '../checks';
 
 export const untimeout: Command = {
   data: new SlashCommandBuilder()
@@ -12,15 +13,20 @@ export const untimeout: Command = {
     .addUserOption((option) =>
       option.setName('user').setDescription('Le membre exclu').setRequired(true),
     )
-    .addStringOption(reasonOption),
+    .addStringOption((option) =>
+      option
+        .setName('reason')
+        .setDescription("Raison, notée dans le journal d'audit de Discord")
+        .setMaxLength(400),
+    ),
   botPermissions: [PermissionFlagsBits.ModerateMembers],
 
   async execute(interaction) {
-    const member = interaction.options.getMember('user');
+    const member = requireMember(interaction.options.getMember('user'));
     const reason = interaction.options.getString('reason');
-    if (!member) throw new UserError("Cet utilisateur n'est pas sur ce serveur.");
     assertCanSanction(interaction, member.id, member, 'moderatable');
-    if (!member.isCommunicationDisabled()) throw new UserError("Ce membre n'est pas exclu.");
+    if (!member.isCommunicationDisabled())
+      throw new UserError("Ce membre n'est pas exclu : il peut déjà écrire et parler.");
 
     await interaction.deferReply();
     await member.timeout(null, auditReason(interaction, reason));

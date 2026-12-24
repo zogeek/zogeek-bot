@@ -10,7 +10,10 @@ type Action = 'bannable' | 'kickable' | 'moderatable';
 
 /** Le journal d'audit de Discord limite la raison à 512 caractères, modérateur compris. */
 export const reasonOption = (option: SlashCommandStringOption) =>
-  option.setName('reason').setDescription('Raison de la sanction').setMaxLength(400);
+  option
+    .setName('reason')
+    .setDescription("Raison, visible par le membre et dans l'historique")
+    .setMaxLength(400);
 
 export const auditReason = (
   interaction: ChatInputCommandInteraction<'cached'>,
@@ -30,22 +33,27 @@ export function assertCanSanction(
   action?: Action,
 ): void {
   const { guild, user, member: moderator } = interaction;
-  if (targetId === user.id) throw new UserError('Tu ne peux pas te sanctionner toi-même !');
+  if (targetId === user.id)
+    throw new UserError('Tu ne peux pas te sanctionner toi-même. Choisis un autre membre.');
   if (targetId === interaction.client.user.id)
-    throw new UserError('Je ne peux pas me sanctionner !');
+    throw new UserError('Je ne peux pas me sanctionner moi-même. Choisis un autre membre.');
   if (targetId === guild.ownerId) {
-    throw new UserError('Tu ne peux pas sanctionner le propriétaire du serveur.');
+    throw new UserError(
+      'Personne ne peut sanctionner le propriétaire du serveur. Choisis un autre membre.',
+    );
   }
   if (!member) return;
   if (
     user.id !== guild.ownerId &&
     moderator.roles.highest.comparePositionTo(member.roles.highest) <= 0
   ) {
-    throw new UserError('Ce membre a un rôle égal ou supérieur au tien.');
+    throw new UserError(
+      "Ce membre a un rôle égal ou supérieur au tien. Demande à quelqu'un de plus haut placé.",
+    );
   }
   if (action && !member[action]) {
     throw new UserError(
-      'Je ne peux pas agir sur ce membre : mon rôle doit être au-dessus du sien.',
+      'Je ne peux pas agir sur ce membre : mon rôle est trop bas. Il faut le placer au-dessus du sien dans Paramètres du serveur > Rôles.',
     );
   }
 }

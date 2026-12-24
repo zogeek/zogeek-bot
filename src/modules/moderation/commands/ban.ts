@@ -13,7 +13,10 @@ export const ban: Command = {
     .setDescription('Bannit un utilisateur, définitivement ou pour une durée')
     .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
     .addUserOption((option) =>
-      option.setName('user').setDescription("L'utilisateur à bannir (ou son ID)").setRequired(true),
+      option
+        .setName('user')
+        .setDescription("Le membre à bannir, ou l'ID d'un utilisateur déjà parti")
+        .setRequired(true),
     )
     .addStringOption((option) =>
       option
