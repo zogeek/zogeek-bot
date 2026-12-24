@@ -14,6 +14,7 @@ import { customId } from '../../core/custom-id';
 import { prisma } from '../../database/client';
 import type { Giveaway } from '../../generated/prisma/client';
 import { Colors } from '../../lib/colors';
+import { plural } from '../../lib/format';
 import { LatestRunner } from '../../lib/latest-runner';
 import { countEntries } from './giveaway.service';
 
@@ -49,11 +50,13 @@ export function giveawayMessage(giveaway: Giveaway, count: number) {
   };
 }
 
-/** Annonce des gagnants. `reroll` : ils remplacent les premiers. */
+/** Annonce des gagnants. `reroll` : ils remplacent les premiers. `entries` : nombre de participants. */
 export function resultMessage(
-  { prize, winnerIds, hostId, guildId, channelId, messageId }: Giveaway,
-  { reroll = false } = {},
+  giveaway: Giveaway,
+  { reroll = false, entries }: { reroll?: boolean; entries?: number } = {},
 ) {
+  const { prize, winnerIds, winnerCount, hostId, guildId, channelId, messageId, requiredRole } =
+    giveaway;
   const several = winnerIds.length > 1;
   const lines =
     winnerIds.length > 0
@@ -63,7 +66,17 @@ export function resultMessage(
             : `🎉 Bravo ${mentions(winnerIds)} ! ${several ? 'Vous gagnez' : 'Tu gagnes'} **${prize}** !`,
           `🎁 Pour ${several ? 'recevoir vos lots, contactez' : 'recevoir ton lot, contacte'} ${userMention(hostId)}.`,
         ]
-      : [`😢 Personne ne gagne **${prize}** : aucun participant ne pouvait être tiré.`];
+      : [
+          `😢 Personne ne gagne **${prize}** : ` +
+            (entries === 0
+              ? "personne n'a participé."
+              : `les participants ont quitté le serveur${requiredRole ? " ou n'ont plus le rôle requis" : ''}.`),
+        ];
+  if (winnerIds.length > 0 && winnerIds.length < winnerCount) {
+    lines.push(
+      `ℹ️ ${plural(winnerIds.length, 'gagnant')} sur ${winnerCount} prévus : il n'y avait pas assez de participants à tirer.`,
+    );
+  }
   // Un lien plutôt qu'une réponse au message : répondre demande une permission de plus au bot.
   if (messageId) {
     lines.push(`🔗 [Revoir le giveaway](${messageLink(channelId, messageId, guildId)})`);

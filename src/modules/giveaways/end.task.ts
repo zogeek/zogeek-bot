@@ -8,7 +8,7 @@ import type { Giveaway } from '../../generated/prisma/client';
 import { wakeThread } from '../../lib/channels';
 import { isGone } from '../../lib/discord-errors';
 import { refreshGiveaway, resultMessage } from './giveaway.message';
-import { drawGiveaway, type IsEligible } from './giveaway.service';
+import { countEntries, drawGiveaway, type IsEligible } from './giveaway.service';
 
 /** Le gagnant doit encore être sur le serveur et avoir le rôle demandé. */
 export function eligibility(guild: Guild, giveaway: Giveaway): IsEligible {
@@ -61,5 +61,5 @@ async function announce(client: Client, giveaway: Giveaway): Promise<void> {
       if (!isGone(error)) throw error;
     });
   }
-  await channel.send(resultMessage(giveaway));
+  await channel.send(resultMessage(giveaway, { entries: await countEntries(giveaway.id) }));
 }

@@ -56,6 +56,23 @@ describe('messages envoyés à Discord', () => {
     expect(nobody.content).not.toContain('🔗');
   });
 
+  it('dit pourquoi un giveaway a moins de gagnants que prévu', () => {
+    const giveaway = {
+      prize: 'Nitro',
+      winnerIds: ['1'],
+      winnerCount: 3,
+      hostId: '2',
+      requiredRole: null,
+    } as unknown as Giveaway;
+    const read = (changes: Partial<Giveaway>, entries?: number) =>
+      resultMessage({ ...giveaway, ...changes }, { entries }).content;
+    expect(read({})).toContain('1 gagnant sur 3 prévus');
+    expect(read({ winnerCount: 1 })).not.toContain('prévu');
+    expect(read({ winnerIds: [] }, 0)).toContain("personne n'a participé");
+    expect(read({ winnerIds: [] }, 2)).toContain('ont quitté le serveur.');
+    expect(read({ winnerIds: [], requiredRole: '3' }, 2)).toContain('le rôle requis');
+  });
+
   it('construit un formulaire de ticket valide', async () => {
     const showModal = vi.fn((_modal: { toJSON(): { custom_id: string } }) => Promise.resolve());
     const open = ticketComponents.find((component) => component.id === 'open');
