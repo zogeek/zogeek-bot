@@ -1,3 +1,6 @@
+import type { Client, Guild } from 'discord.js';
+
+import { logger } from '../../core/logger';
 import { prisma } from '../../database/client';
 import type { Arrival, Prisma } from '../../generated/prisma/client';
 import { DAY_MS } from '../../lib/duration';
@@ -7,6 +10,8 @@ import { paginate, type Pages } from '../../lib/pagination';
 export const RECENT_DAYS = 7;
 /** Durée de conservation de l'arrivée d'un membre après son départ. */
 export const KEEP_DAYS = 180;
+/** Limite de Discord. */
+const MEMBERS_PER_REQUEST = 100;
 
 export interface NewArrival {
   userId: string;
@@ -50,6 +55,35 @@ export async function recordDeparture(guildId: string, userIds: string[]): Promi
     where: { guildId, userId: { in: userIds }, leftAt: null },
     data: { leftAt: new Date() },
   });
+}
+
+/** Discord n'annonce pas les départs qui ont eu lieu pendant un arrêt du bot : les retrouver. */
+async function recordMissedDepartures({ id: guildId, members }: Guild): Promise<void> {
+  const rows = await prisma.arrival.findMany({
+    where: { guildId, leftAt: null },
+    select: { userId: true },
+  });
+  const isUnknown = (userId: string) => !members.cache.has(userId);
+  const unknown = rows.map(({ userId }) => userId).filter(isUnknown);
+  for (let i = 0; i < unknown.length; i += MEMBERS_PER_REQUEST) {
+    const user = unknown.slice(i, i + MEMBERS_PER_REQUEST);
+    // Les membres trouvés entrent dans le cache : ils ne seront pas redemandés.
+    await members.fetch({ user });
+    // Relu ici : un membre a pu revenir pendant la demande.
+    const gone = user.filter(isUnknown);
+    if (gone.length > 0) await recordDeparture(guildId, gone);
+  }
+}
+
+export async function recordAllMissedDepartures({ guilds }: Client<true>): Promise<void> {
+  for (const guild of guilds.cache.values()) {
+    if (!guild.available) continue;
+    try {
+      await recordMissedDepartures(guild);
+    } catch (error) {
+      logger.warn({ err: error, guildId: guild.id }, 'Départs manqués non recherchés');
+    }
+  }
 }
 
 /** Un membre revenu par son propre lien ne s'est pas invité lui-même. */

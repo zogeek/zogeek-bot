@@ -211,20 +211,25 @@ export async function giveBackAfterRules(
 }
 
 /**
- * Un rôle retiré à la main n'est plus temporaire : redonné ensuite, il doit rester. Un membre
- * absent du cache est ignoré, car ses anciens rôles sont inconnus.
+ * Un rôle retiré à la main n'est plus temporaire : redonné ensuite, il doit rester. Les
+ * anciens rôles d'un membre absent du cache sont inconnus : un rôle temporaire qu'il n'a pas suffit.
  */
 export async function forgetRemovedRoles(
   before: GuildMember | PartialGuildMember,
   after: GuildMember,
 ): Promise<void> {
-  if (before.partial) return;
-  const removed = [...before.roles.cache.keys()].filter((id) => !after.roles.cache.has(id));
-  if (removed.length === 0) return;
   const { guild, id: userId } = after;
-  const rows = await prisma.tempRole.findMany({
-    where: { guildId: guild.id, userId, roleId: { in: removed } },
-  });
+  let roleId: Prisma.StringFilter;
+  if (before.partial) {
+    // Revenu sans avoir accepté les règles : ses rôles lui seront rendus ensuite.
+    if (after.pending) return;
+    roleId = { notIn: [...after.roles.cache.keys()] };
+  } else {
+    const removed = [...before.roles.cache.keys()].filter((id) => !after.roles.cache.has(id));
+    if (removed.length === 0) return;
+    roleId = { in: removed };
+  }
+  const rows = await prisma.tempRole.findMany({ where: { guildId: guild.id, userId, roleId } });
   for (const row of rows) {
     await discordTransaction(async (tx) => {
       if (!(await lockRole(tx, row))) return;

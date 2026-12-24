@@ -135,6 +135,15 @@ async function server({ publicLog = false } = {}) {
     ),
   );
   const present = new Map<string, GuildMember>();
+  /** Membres présents chez Discord, mais absents de la mémoire du bot. */
+  const uncached = new Map<string, GuildMember>();
+  const fetchMembers = vi.fn(({ user }: { user: string[] }) => {
+    for (const userId of user) {
+      const member = uncached.get(userId);
+      if (member) present.set(userId, member);
+    }
+    return Promise.resolve(new Collection([...present].filter(([id]) => user.includes(id))));
+  });
   const log = vi.fn((_message: Sent) => Promise.resolve({}));
   const channel = {
     id: logId,
@@ -150,6 +159,7 @@ async function server({ publicLog = false } = {}) {
     invites: { fetch: fetchInvites },
     members: {
       cache: present,
+      fetch: fetchMembers,
       me: { permissions: new PermissionsBitField(['ManageGuild', 'ManageChannels']) },
     },
     roles: { cache: new Map(), everyone: { id } },
@@ -190,7 +200,10 @@ async function server({ publicLog = false } = {}) {
     max,
     guild,
     uses,
+    present,
+    uncached,
     fetchInvites,
+    fetchMembers,
     log,
     tracker,
     newMember,
@@ -344,6 +357,57 @@ describe('suivi des arrivées', () => {
     await setModuleEnabled(id, 'invites', false);
     await leave(member);
     expect((await countInvited(id, zoe)).left).toBe(1);
+  });
+
+  describe('départs pendant un arrêt du bot', () => {
+    /** Le bot redémarre : sa mémoire est vide, et `gone` est parti sans qu'il le sache. */
+    const restart = async () => {
+      const context = await server();
+      const { id, guild, tracker, newMember, enter, present, uncached } = context;
+      await tracker.refresh(guild);
+      const [stayed, gone] = [newMember(), newMember()];
+      await enter(stayed, 'zoe');
+      await enter(gone, 'zoe');
+      present.clear();
+      uncached.set(stayed.id, stayed);
+      const client = { guilds: { cache: new Map([[id, guild]]) } } as unknown as Client<true>;
+      const runJobs = async () => {
+        for (const job of invitesModule.jobs ?? []) await job.run(client);
+      };
+      return { ...context, stayed, gone, runJobs };
+    };
+
+    it('ne compte plus un membre parti, et garde ceux qui sont restés', async () => {
+      const { id, zoe, runJobs, fetchMembers } = await restart();
+      await runJobs();
+      expect(await countInvited(id, zoe)).toEqual({ present: 1, recent: 0, left: 1 });
+      // Tout le monde est connu : rien à redemander à Discord.
+      fetchMembers.mockClear();
+      await runJobs();
+      expect(fetchMembers).not.toHaveBeenCalled();
+    });
+
+    it('ne marque personne pendant une panne de Discord', async () => {
+      const { id, zoe, guild, runJobs, fetchMembers } = await restart();
+      fetchMembers.mockRejectedValueOnce(new Error('panne'));
+      await runJobs();
+      expect((await countInvited(id, zoe)).present).toBe(2);
+      Object.assign(guild, { available: false });
+      await runJobs();
+      expect((await countInvited(id, zoe)).present).toBe(2);
+    });
+
+    it('garde un membre revenu pendant la vérification', async () => {
+      const { id, zoe, gone, present, runJobs, fetchMembers } = await restart();
+      const answer = fetchMembers.getMockImplementation();
+      fetchMembers.mockImplementationOnce(async (options) => {
+        const found = await answer?.(options);
+        present.set(gone.id, gone);
+        return found ?? new Collection();
+      });
+      await runJobs();
+      expect((await countInvited(id, zoe)).present).toBe(2);
+    });
   });
 
   it('oublie les invitations des serveurs non suivis, et relit celles des autres', async () => {

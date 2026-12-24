@@ -25,6 +25,7 @@ import {
   removeTempRole,
   tempRoleEndTask,
 } from '../src/modules/roles/temp-role.service';
+import { realGuild } from './discord';
 import { race, snowflake } from './helpers';
 
 const apiError = (code: RESTJSONErrorCodes) =>
@@ -297,6 +298,52 @@ describe('événements', () => {
     owned.add(role.id);
     await endTempRole(guild, userId, role.id, { now: later() });
     expect(owned.size).toBe(1);
+  });
+
+  it("oublie aussi la date si le membre n'était pas en mémoire, après un redémarrage", async () => {
+    const { guild, userId, role, owned, give, seen, member, emit, rows, tasks } = await server();
+    await give();
+    const unknown = seen(new Set(), { partial: true });
+    // Autre changement, par exemple un pseudo : il a toujours le rôle.
+    await emit('guildMemberUpdate', unknown, member);
+    expect(await rows()).toHaveLength(1);
+    // Revenu, mais il n'a pas accepté les règles : le rôle lui sera rendu après.
+    await emit('guildMemberUpdate', unknown, seen(new Set(), { pending: true }));
+    expect(await rows()).toHaveLength(1);
+
+    owned.clear();
+    await emit('guildMemberUpdate', unknown, member);
+    expect([...(await rows()), ...(await tasks())]).toEqual([]);
+    // Il achète ce rôle à la boutique : l'ancienne fin ne doit pas le lui reprendre.
+    owned.add(role.id);
+    await endTempRole(guild, userId, role.id, { now: later() });
+    expect(owned.has(role.id)).toBe(true);
+  });
+
+  it('reconnaît ce retrait avec un vrai client discord.js', async () => {
+    const { client, guild, receive } = realGuild(rolesModule.partials);
+    const [userId, roleId] = [snowflake(), snowflake()];
+    const data = {
+      guild_id: guild.id,
+      user: { id: userId, username: 'zoe', discriminator: '0' },
+      roles: [],
+      joined_at: new Date().toISOString(),
+      pending: false,
+    };
+    client.rest.get = vi.fn(() => Promise.resolve(data)) as typeof client.rest.get;
+    const key = { guildId: guild.id, userId, roleId };
+    await prisma.tempRole.create({ data: { ...key, expiresAt: inOneDay(), givenBy: 'modo' } });
+
+    const received: unknown[][] = [];
+    client.on('guildMemberUpdate', (...args) => received.push(args));
+    receive('GuildMemberUpdate', data);
+    expect(received).toHaveLength(1);
+    for (const listener of rolesModule.events ?? []) {
+      if (listener.event === 'guildMemberUpdate') {
+        await runListener(rolesModule, listener, received[0] ?? []);
+      }
+    }
+    expect(await prisma.tempRole.count({ where: key })).toBe(0);
   });
 
   it('garde la date si le rôle a été redonné entre-temps, ou si le membre est parti', async () => {
