@@ -1,4 +1,11 @@
-import { userMention, type Client, type Guild, type GuildMember } from 'discord.js';
+import {
+  EmbedBuilder,
+  roleMention,
+  userMention,
+  type Client,
+  type Guild,
+  type GuildMember,
+} from 'discord.js';
 import { z } from 'zod';
 
 import { getGuildSettings } from '../../core/guild-settings';
@@ -7,11 +14,14 @@ import { defineTask } from '../../core/module';
 import { scheduleTask } from '../../core/scheduler';
 import { discordTransaction } from '../../database/client';
 import { sendProblem } from '../../lib/channels';
+import { Colors } from '../../lib/colors';
 import { isForbidden, isGone } from '../../lib/discord-errors';
 import { cut } from '../../lib/format';
+import { describeMember } from '../../lib/members';
 import { roleProblem } from '../../lib/roles';
 import { fillVariables } from '../../lib/template';
 import { clearBlocked, reportBlocked } from '../logs/blocked';
+import { sendLog } from '../logs/log.service';
 import { claimDue, forgetBirthday, getDue, purgeForgotten } from './birthday.service';
 import { nextMidnight, today } from './calendar';
 
@@ -31,11 +41,28 @@ export function fillMessage(template: string | null, guild: Guild, userIds: stri
   return cut(fillVariables(template ?? DEFAULT_MESSAGE, values), 2000);
 }
 
+/** Retraits refusés par Discord et déjà signalés : l'équipe n'a pas besoin d'un message par essai. */
+const reported = new Set<string>();
+
+/** Personne n'a lancé de commande : sans ce message, le membre garderait le rôle en silence. */
+async function reportStuck(guild: Guild, userId: string, roleId: string): Promise<void> {
+  await sendLog(
+    guild,
+    new EmbedBuilder()
+      .setColor(Colors.danger)
+      .setTitle("⚠️ Rôle d'anniversaire non retiré")
+      .setDescription(
+        `**Cible :** ${await describeMember(guild.client, userId)}\n**Rôle :** ${roleMention(roleId)}\n` +
+          "La journée est finie, mais Discord refuse que je le retire. Vérifie que mon rôle est au-dessus et que j'ai la permission **Gérer les rôles**. Je réessaie pendant 4 heures au plus ; ensuite, retire-le à la main.",
+      ),
+  );
+}
+
 /** Retire le rôle d'anniversaire à la fin de la journée. */
 export const roleEndTask = defineTask({
   type: 'birthdays.role-end',
   schema: z.object({ userId: z.string(), roleId: z.string() }),
-  async run({ userId, roleId }, { client, guildId }) {
+  async run({ userId, roleId }, { client, guildId, attempt }) {
     if (!guildId) throw new Error("Rôle d'anniversaire sans serveur");
     let member: GuildMember;
     try {
@@ -47,7 +74,20 @@ export const roleEndTask = defineTask({
       if (isGone(error)) return;
       throw error;
     }
-    if (member.roles.cache.has(roleId)) await member.roles.remove(roleId, "Fin de l'anniversaire");
+    const key = `${guildId}:${userId}`;
+    try {
+      if (member.roles.cache.has(roleId)) {
+        await member.roles.remove(roleId, "Fin de l'anniversaire");
+      }
+    } catch (error) {
+      // Pas seulement au premier essai : il a pu tomber pendant une panne de Discord.
+      if (isForbidden(error) && (attempt === 1 || !reported.has(key))) {
+        reported.add(key);
+        await reportStuck(member.guild, userId, roleId);
+      }
+      throw error;
+    }
+    reported.delete(key);
   },
 });
 
