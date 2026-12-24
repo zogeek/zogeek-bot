@@ -1,6 +1,7 @@
 import { PermissionFlagsBits, type GuildMember, type Role } from 'discord.js';
 
 import { UserError } from '../core/errors';
+import { permissionNames } from './permissions';
 
 /** Un rôle distribué automatiquement ne doit donner aucun de ces pouvoirs. */
 export const SENSITIVE = [
@@ -40,6 +41,20 @@ export function assertDistributable(role: Role): void {
 export function assertAssignableRole(member: GuildMember, role: Role): void {
   assertDistributable(role);
   assertAbove(member, role);
+}
+
+/**
+ * Pour un réglage ouvert à qui gère le serveur, et qui fait donner un rôle par le bot. Sans la
+ * permission de gérer les rôles, il permettrait de se donner un rôle, par exemple avec un objet
+ * gratuit de la boutique.
+ */
+export function assertMayDistribute(member: GuildMember, role: Role): void {
+  if (!member.permissions.has(PermissionFlagsBits.ManageRoles)) {
+    throw new UserError(
+      `Il te faut la permission ${permissionNames(['ManageRoles'])} pour choisir un rôle que je donnerai. Demande à un administrateur.`,
+    );
+  }
+  assertAssignableRole(member, role);
 }
 
 /** Discord interdit de donner ou de retirer un rôle placé au niveau du sien ou plus haut. */

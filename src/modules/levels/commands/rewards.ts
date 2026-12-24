@@ -9,7 +9,7 @@ import {
 
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
-import { assertAssignableRole, roleProblem } from '../../../lib/roles';
+import { assertMayDistribute, roleProblem } from '../../../lib/roles';
 import { getRewards, removeReward, setReward } from '../reward.service';
 
 const levelOption = (option: SlashCommandIntegerOption) =>
@@ -52,7 +52,7 @@ export const rewards: Command = {
     if (subcommand === 'set') {
       const level = options.getInteger('level', true);
       const role = options.getRole('role', true);
-      assertAssignableRole(interaction.member, role);
+      assertMayDistribute(interaction.member, role);
       await setReward(guildId, level, role.id);
       content = `✅ ${role} sera donné à partir du niveau **${level}**.`;
     } else if (subcommand === 'remove') {

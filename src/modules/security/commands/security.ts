@@ -17,7 +17,7 @@ import { assertCanSend } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
 import { formatDuration, plural, truncate } from '../../../lib/format';
 import { missingPermissions } from '../../../lib/permissions';
-import { assertAssignableRole } from '../../../lib/roles';
+import { assertMayDistribute } from '../../../lib/roles';
 import { roleSetting, settingsMessage } from '../../../lib/settings';
 import {
   FILTERS,
@@ -172,7 +172,7 @@ export const security: Command = {
       }
       case 'verification': {
         const role = options.getRole('role', true);
-        assertAssignableRole(member, role);
+        assertMayDistribute(member, role);
         if (!me?.permissions.has(PermissionFlagsBits.ManageRoles)) {
           throw new UserError(missingPermissions(['ManageRoles'], 'serveur'));
         }

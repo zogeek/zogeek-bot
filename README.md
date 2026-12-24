@@ -51,7 +51,7 @@ Pour que l'équipe soit notifiée des nouveaux tickets, permettre à tout le mon
 1. `/config logs` pour le journal, `/welcome message` pour la bienvenue.
 2. `/tickets settings`, puis `/tickets panel` dans le salon d'aide.
 3. `/security filter` et `/security antiraid`. Rien n'est activé par défaut.
-4. `/item set` pour remplir la boutique, `/rewards set` pour les rôles de niveau.
+4. `/item set` pour remplir la boutique, `/rewards set` pour les rôles de niveau. Choisir un rôle que le bot donnera demande aussi la permission « Gérer les rôles ».
 5. `/voicehub set` pour les salons vocaux temporaires, `/suggestions settings` pour les suggestions.
 6. `/birthdays settings` pour les anniversaires, `/autosanction set` pour les sanctions automatiques.
 7. `/starboard settings` pour le tableau d'honneur, `/faqs create` pour les réponses enregistrées.
