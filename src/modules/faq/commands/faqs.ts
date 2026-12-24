@@ -4,6 +4,7 @@ import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { noMaskedLinks, truncate } from '../../../lib/format';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
+import { assertServerWide } from '../../../lib/permissions';
 import { deleteEntry, getEntry, listEntries, MAX_ENTRIES } from '../faq.service';
 import { EDITOR, FAQ_MODULE, faqForm } from '../form';
 import { proposeTopics, topicOption } from './faq';
@@ -56,6 +57,7 @@ export const faqs: Command = {
 
   async execute(interaction) {
     const { guildId, options, user } = interaction;
+    assertServerWide(interaction, 'ManageMessages');
     const subcommand = options.getSubcommand();
     if (subcommand === 'create') {
       await interaction.showModal(faqForm());

@@ -88,7 +88,7 @@ Les salons créés copient les permissions du salon à rejoindre : ne pas y inte
 
 ### Réponses enregistrées
 
-1. L'équipe prépare une réponse avec `/faqs create` : un nom et un texte de plusieurs lignes, jusqu'à 1800 caractères. Il faut la permission « Gérer les messages ».
+1. L'équipe prépare une réponse avec `/faqs create` : un nom et un texte de plusieurs lignes, jusqu'à 1800 caractères. Il faut la permission « Gérer les messages » sur tout le serveur.
 2. Chacun l'affiche avec `/faq topic:<nom>`. L'option `member` mentionne le membre à qui elle répond.
 
 `/faqs edit`, `delete` et `list` gèrent les réponses, 100 au plus par serveur. Les accents et les majuscules ne comptent pas dans les noms. Une réponse ne notifie jamais @everyone ni un rôle.

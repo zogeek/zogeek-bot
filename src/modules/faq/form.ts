@@ -59,13 +59,14 @@ async function submit(
   };
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   await keepDraft(interaction, text.content, async () => {
-    // Un formulaire n'hérite pas des permissions de la commande.
-    if (!interaction.memberPermissions.has(EDITOR)) {
+    const { channel, member } = interaction;
+    // Un formulaire n'hérite pas des permissions de la commande. Celles du serveur, pas du salon :
+    // les réponses valent partout.
+    if (!member.permissions.has(EDITOR)) {
       throw new UserError(
         'Il te faut la permission **Gérer les messages** pour préparer les réponses. Demande-la à un administrateur.',
       );
     }
-    const { channel, member } = interaction;
     if (channel) await assertAllowedText(member, channel, [text.name, text.content]);
     const { name } = await save(text);
     await interaction.editReply({

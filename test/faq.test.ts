@@ -96,7 +96,11 @@ describe('/faq et /faqs', () => {
     embeds?: { data: { description?: string } }[];
     allowedMentions?: unknown;
   }
-  function setup(guildId = snowflake()) {
+  const { ManageMessages } = PermissionFlagsBits;
+  /** `onServer` : permissions du membre hors de ce salon, où il gère toujours les messages. */
+  function setup(guildId = snowflake(), onServer: bigint = ManageMessages) {
+    const member = { permissions: new PermissionsBitField(onServer), guild: { members: {} } };
+    const memberPermissions = new PermissionsBitField(ManageMessages);
     const target = { id: snowflake(), toString: () => '<@42>' };
     const run = async (command: typeof faq, subcommand = '', topic = '', mention = false) => {
       const showModal = vi.fn((_modal: Modal) => Promise.resolve());
@@ -104,6 +108,8 @@ describe('/faq et /faqs', () => {
       await command.execute({
         guildId,
         user: { id: snowflake() },
+        member,
+        memberPermissions,
         options: {
           getSubcommand: () => subcommand,
           getString: () => topic,
@@ -114,21 +120,16 @@ describe('/faq et /faqs', () => {
       } as unknown as ChatInputCommandInteraction<'cached'>);
       return { modal: showModal.mock.calls[0]?.[0].toJSON(), reply: reply.mock.calls[0]?.[0] };
     };
-    const submit = async (
-      id: string,
-      text: Record<string, string>,
-      permission: bigint = PermissionFlagsBits.ManageMessages,
-    ) => {
+    const submit = async (id: string, text: Record<string, string>) => {
       const editReply = vi.fn((_message: Reply) => Promise.resolve());
       const { module, id: component, args } = parseCustomId(id);
       const form = registry.getComponent(module, 'modal', component);
-      const all = new PermissionsBitField(PermissionsBitField.All);
       await form?.item.execute(
         {
           guildId,
           channel: { id: snowflake() },
-          member: { permissions: all, guild: {} },
-          memberPermissions: new PermissionsBitField(permission),
+          member,
+          memberPermissions,
           fields: { getTextInputValue: (name: string) => text[name] ?? '' },
           deferReply: () => Promise.resolve(),
           editReply,
@@ -175,10 +176,19 @@ describe('/faq et /faqs', () => {
   });
 
   it('refuse un formulaire si la permission a été retirée entre-temps', async () => {
-    const { guildId, submit } = setup();
-    const answer = await submit('faq:create', { name: 'A', content: 'B' }, 0n);
+    const { guildId, submit } = setup(snowflake(), 0n);
+    const answer = await submit('faq:create', { name: 'A', content: 'B' });
     expect(answer?.content).toContain('Gérer les messages');
     expect(await count(guildId)).toBe(0);
+  });
+
+  it('refuse à qui gère les messages d’un seul salon de changer les réponses du serveur', async () => {
+    const { guildId, run } = setup(snowflake(), 0n);
+    await createEntry(guildId, { name: 'Règles', content: 'A' });
+    for (const subcommand of ['create', 'edit', 'delete']) {
+      await expect(run(faqs, subcommand, 'Règles')).rejects.toThrow('sur tout le serveur');
+    }
+    expect(await count(guildId)).toBe(1);
   });
 
   it('reste dans les limites de Discord avec les textes les plus longs', async () => {

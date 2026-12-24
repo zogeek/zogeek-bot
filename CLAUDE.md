@@ -36,6 +36,7 @@ Ne pas le refaire dans les commandes :
 - **Commande de réglage** : répondre avec `settingsMessage` (`src/lib/settings.ts`), qui montre ce qui vient de changer puis l'état complet. Une liste va dans `description` : un champ est limité à 1024 caractères. Afficher un salon ou un rôle enregistré avec `channelSetting` et `roleSetting`, qui signalent celui qui a été supprimé ou que le bot ne peut plus utiliser.
 - **Texte à variables** (`{membre}`) : `fillVariables`, et `variableWarning` au moment du réglage (`src/lib/template.ts`).
 - **Liste proposée pendant la frappe** : chercher avec `matches` (`src/lib/search.ts`), qui ignore les accents. Deux choix différents ne doivent pas avoir le même nom : ajouter une date, un prix ou une quantité.
+- **Commande qui agit sur tout le serveur** : si sa permission peut se donner dans un seul salon (« Gérer les messages », les rôles ou les salons), commencer par `assertServerWide` (`src/lib/permissions.ts`).
 - **Permission manquante, membre absent** : `missingPermissions` et `permissionNames` (noms français de Discord) dans `src/lib/permissions.ts`, `requireMember` dans `src/lib/members.ts`.
 - **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`. Pour un salon choisi il y a longtemps, `fetchChannel`, et `wakeThread` avant de modifier un message : c'est peut-être un fil archivé.
 - **Texte d'un membre publié par le bot** : `assertAllowedText` (`src/modules/security/blocked-text.ts`) avant de le publier. L'AutoMod de Discord ne filtre pas les messages d'un bot.
