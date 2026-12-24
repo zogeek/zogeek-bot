@@ -1,6 +1,6 @@
 import { UserError } from '../../core/errors';
 import { logger } from '../../core/logger';
-import { DISCORD_TRANSACTION, prisma } from '../../database/client';
+import { discordTransaction, prisma } from '../../database/client';
 import type { Prisma, TempVoice } from '../../generated/prisma/client';
 
 /** Une action à la fois par membre, sans bloquer les autres membres du serveur. */
@@ -24,7 +24,7 @@ export async function openVoice(options: {
   const { guildId, ownerId, hubId, channelExists, createChannel } = options;
   let channel: Awaited<ReturnType<typeof createChannel>> | undefined;
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await discordTransaction(async (tx) => {
       await lockOwner(tx, guildId, ownerId);
       // Attend aussi la fin d'une suppression en cours de ce salon (voir `releaseVoice`).
       await tx.$queryRaw`
@@ -39,7 +39,7 @@ export async function openVoice(options: {
 
       channel = await createChannel();
       return tx.tempVoice.create({ data: { channelId: channel.id, guildId, ownerId, hubId } });
-    }, DISCORD_TRANSACTION);
+    });
   } catch (error) {
     // Ne pas laisser un salon que la base ne connaît pas.
     await channel?.delete().catch((deleteError: unknown) => {
@@ -60,7 +60,7 @@ export async function releaseVoice(
 ): Promise<boolean> {
   // Sans requête : la plupart des départs laissent un salon encore occupé.
   if (!isEmpty()) return false;
-  return prisma.$transaction(async (tx) => {
+  return discordTransaction(async (tx) => {
     const rows = await tx.$queryRaw<unknown[]>`
       SELECT "channelId" FROM "TempVoice" WHERE "channelId" = ${channelId} FOR UPDATE`;
     // Quelqu'un a pu entrer pendant l'attente.
@@ -68,7 +68,7 @@ export async function releaseVoice(
     await tx.tempVoice.delete({ where: { channelId } });
     await remove();
     return true;
-  }, DISCORD_TRANSACTION);
+  });
 }
 
 export async function isTempVoice(channelId: string): Promise<boolean> {
@@ -97,7 +97,7 @@ export async function claimVoice(
   apply: () => Promise<unknown>,
 ): Promise<void> {
   const { guildId, channelId, userId, isPresent } = options;
-  await prisma.$transaction(async (tx) => {
+  await discordTransaction(async (tx) => {
     await lockOwner(tx, guildId, userId);
     const voice = await tx.tempVoice.findFirst({ where: { channelId, guildId } });
     if (!voice)
@@ -127,7 +127,7 @@ export async function claimVoice(
         "Quelqu'un d'autre vient de reprendre ce salon. Demande-lui de le régler.",
       );
     await apply();
-  }, DISCORD_TRANSACTION);
+  });
 }
 
 /** Le salon a été supprimé à la main. */

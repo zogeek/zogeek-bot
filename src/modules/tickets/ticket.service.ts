@@ -1,7 +1,7 @@
 import { UserError } from '../../core/errors';
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
-import { DISCORD_TRANSACTION, prisma } from '../../database/client';
+import { discordTransaction, prisma } from '../../database/client';
 import type { Ticket } from '../../generated/prisma/client';
 import { DAY_MS } from '../../lib/duration';
 
@@ -28,7 +28,7 @@ export async function openTicket(options: {
   let channel: Awaited<ReturnType<typeof createChannel>> | undefined;
 
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await discordTransaction(async (tx) => {
       // Une ouverture à la fois par serveur : numéros uniques et pas de double ticket.
       await tx.$queryRaw`
         SELECT "id" FROM "GuildConfig" WHERE "guildId" = ${guildId} FOR UPDATE`;
@@ -61,7 +61,7 @@ export async function openTicket(options: {
       return tx.ticket.create({
         data: { guildId, ownerId, subject, number, channelId: channel.id },
       });
-    }, DISCORD_TRANSACTION);
+    });
   } catch (error) {
     // Ne pas laisser un salon que la base ne connaît pas.
     await channel?.delete().catch((deleteError: unknown) => {
@@ -83,7 +83,7 @@ export async function closeTicket(
   closedBy: string,
   apply: () => Promise<unknown>,
 ): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+  await discordTransaction(async (tx) => {
     const { count } = await tx.ticket.updateMany({
       where: { id: ticket.id, closedAt: null },
       data: { closedAt: new Date(), closedBy },
@@ -91,18 +91,18 @@ export async function closeTicket(
     if (count === 0)
       throw new UserError("Ce ticket est déjà fermé. L'équipe peut le rouvrir ou le supprimer.");
     await apply();
-  }, DISCORD_TRANSACTION);
+  });
 }
 
 export async function reopenTicket(ticket: Ticket, apply: () => Promise<unknown>): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+  await discordTransaction(async (tx) => {
     const { count } = await tx.ticket.updateMany({
       where: { id: ticket.id, closedAt: { not: null } },
       data: { closedAt: null, closedBy: null },
     });
     if (count === 0) throw new UserError('Ce ticket est déjà ouvert. Tu peux y écrire.');
     await apply();
-  }, DISCORD_TRANSACTION);
+  });
 }
 
 export async function claimTicket(ticket: Ticket, userId: string): Promise<void> {

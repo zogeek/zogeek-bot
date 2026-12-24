@@ -108,9 +108,17 @@ describe('salons vocaux : accès simultanés', () => {
   });
 
   it('ne donne un salon abandonné qu’à un seul membre', async () => {
-    const { open, claim } = service();
+    const { guildId, open } = service();
     const { channelId } = await open(snowflake());
-    expect(await race(6, () => claim(channelId, snowflake()))).toBe(1);
+    // Comme avec la commande, celui qui reprend un salon s'y trouve.
+    const present = new Set<string>();
+    const claim = () => {
+      const userId = snowflake();
+      present.add(userId);
+      const isPresent = (id: string) => present.has(id);
+      return claimVoice({ guildId, channelId, userId, isPresent }, ok);
+    };
+    expect(await race(6, claim)).toBe(1);
   });
 
   it('ne laisse pas un membre reprendre deux salons à la fois', async () => {

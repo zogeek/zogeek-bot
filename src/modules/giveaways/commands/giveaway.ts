@@ -10,7 +10,7 @@ import {
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { cancelTask, scheduleTask } from '../../../core/scheduler';
-import { DISCORD_TRANSACTION, prisma } from '../../../database/client';
+import { discordTransaction, prisma } from '../../../database/client';
 import { assertCanSend } from '../../../lib/channels';
 import { isGone } from '../../../lib/discord-errors';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
@@ -94,7 +94,7 @@ export const giveaway: Command = {
       const endsAt = new Date(Date.now() + duration);
 
       // Si l'envoi échoue, ni le giveaway ni sa fin ne sont enregistrés.
-      await prisma.$transaction(async (tx) => {
+      await discordTransaction(async (tx) => {
         const created = await tx.giveaway.create({
           data: {
             guildId,
@@ -113,7 +113,7 @@ export const giveaway: Command = {
         );
         const message = await channel.send(giveawayMessage(created, 0));
         await tx.giveaway.update({ where: { id: created.id }, data: { messageId: message.id } });
-      }, DISCORD_TRANSACTION);
+      });
       await interaction.editReply(
         `✅ Giveaway lancé ! Fin ${time(endsAt, TimestampStyles.RelativeTime)}. Pour l'arrêter avant : \`/giveaway end\` ou \`/giveaway cancel\`.`,
       );
