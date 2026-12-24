@@ -118,6 +118,44 @@ describe('accueil', () => {
   });
 });
 
+describe('rôle automatique', () => {
+  it("attend que le membre ait accepté les règles du serveur, et ne le donne qu'une fois", async () => {
+    const guildId = snowflake();
+    const role = fakeRole();
+    await updateGuildConfig(guildId, { autoRole: role.id });
+    const add = vi.fn(() => Promise.resolve());
+    const member = (pending: boolean | null) => ({
+      pending,
+      user: { bot: false },
+      guild: {
+        id: guildId,
+        roles: { cache: new Map([[role.id, role]]) },
+        channels: { cache: new Map() },
+      },
+      roles: { add },
+    });
+    const emit = async (event: string, ...args: unknown[]) => {
+      for (const listener of welcomeModule.events ?? []) {
+        if (listener.event === event)
+          await (listener.execute as (...a: unknown[]) => unknown)(...args);
+      }
+    };
+
+    await emit('guildMemberAdd', member(true));
+    await emit('guildMemberUpdate', member(true), member(true));
+    expect(add).not.toHaveBeenCalled();
+    await emit('guildMemberUpdate', member(true), member(false));
+    expect(add).toHaveBeenCalledOnce();
+    // Autre changement, ou membre absent du cache : l'équipe a pu lui retirer ce rôle.
+    await emit('guildMemberUpdate', member(false), member(false));
+    await emit('guildMemberUpdate', member(null), member(false));
+    expect(add).toHaveBeenCalledOnce();
+    // Serveur sans règles à accepter : dès l'arrivée.
+    await emit('guildMemberAdd', member(false));
+    expect(add).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('départs', () => {
   // Après un redémarrage, le cache de discord.js ne contient presque aucun membre.
   it.each([welcomeModule, logsModule])(
