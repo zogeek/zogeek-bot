@@ -175,6 +175,40 @@ describe('sauvegardes', () => {
     expect(saved.map(({ id }) => id)).toEqual(['haut', 'txt', 'cat']);
   });
 
+  it("refuse de recréer un salon privé si le bot ne peut pas en remettre l'interdiction", async () => {
+    const { guild, channels, createRole, createChannel } = fakeGuild();
+    const { Connect, UseExternalEmojis } = PermissionFlagsBits;
+    const deny = (bit: bigint) => ({
+      cache: new Collection([
+        [
+          guild.id,
+          {
+            id: guild.id,
+            type: OverwriteType.Role,
+            allow: new PermissionsBitField(),
+            deny: new PermissionsBitField(bit),
+          },
+        ],
+      ]),
+    });
+    const text = channels.get('txt') as object;
+    const restore = async (bit: bigint) => {
+      channels.set('txt', { ...text, permissionOverwrites: deny(bit) });
+      await createBackup(guild, 'admin');
+      const [backup] = await getBackups(guild.id);
+      const snapshot = await getSnapshot(guild.id, backup?.id ?? '');
+      channels.delete('txt');
+      return restoreSnapshot(guild, snapshot);
+    };
+
+    // Le bot du test n'a que SendMessages.
+    await expect(restore(Connect)).rejects.toThrow('Connect');
+    expect(createRole).not.toHaveBeenCalled();
+    expect(createChannel).not.toHaveBeenCalled();
+    // Une interdiction qui ne protège aucun accès ne bloque pas la restauration.
+    expect(await restore(UseExternalEmojis)).toMatchObject({ channels: 1, failed: 0 });
+  });
+
   it('continue quand un élément échoue', async () => {
     const { guild, channels, createChannel } = fakeGuild();
     await createBackup(guild, 'admin');

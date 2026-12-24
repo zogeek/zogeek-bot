@@ -14,7 +14,7 @@ import { customId } from '../../../core/custom-id';
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { createBackup, deleteBackup, getBackups, getSnapshot } from '../backup.service';
-import { findMissing } from '../snapshot';
+import { assertCanRestoreAccess, findMissing } from '../snapshot';
 
 const backupOption = (option: SlashCommandStringOption) =>
   option
@@ -75,6 +75,7 @@ export const backup: Command = {
     if (roles.length + channels.length === 0) {
       throw new UserError('Rien à restaurer : tous les rôles et salons sont là.', '✅');
     }
+    assertCanRestoreAccess(guild, channels);
     const names = [...roles.map((role) => `@${role.name}`), ...channels.map((c) => `#${c.name}`)];
     const confirm = new ButtonBuilder()
       .setCustomId(customId('backups', 'restore', id))
