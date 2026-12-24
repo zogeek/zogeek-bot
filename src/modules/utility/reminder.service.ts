@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { DiscordAPIError, PermissionFlagsBits, type Channel } from 'discord.js';
+import { ChannelType, DiscordAPIError, PermissionFlagsBits, type Channel } from 'discord.js';
 import { z } from 'zod';
 
 import { UserError } from '../../core/errors';
@@ -13,7 +13,7 @@ export const MAX_REMINDERS = 10;
 
 /**
  * Le membre pourrait-il écrire lui-même dans ce salon ? Sinon, un rappel permettrait de parler
- * à travers le bot après un bannissement, une exclusion ou la fermeture d'un ticket.
+ * à travers le bot après un bannissement, une exclusion ou la fermeture d'un ticket ou d'un fil.
  */
 async function canSpeak(channel: Channel, userId: string): Promise<boolean> {
   if (channel.isDMBased()) return false;
@@ -21,10 +21,18 @@ async function canSpeak(channel: Channel, userId: string): Promise<boolean> {
   const send = channel.isThread()
     ? PermissionFlagsBits.SendMessagesInThreads
     : PermissionFlagsBits.SendMessages;
-  return (
-    !member.isCommunicationDisabled() &&
-    (channel.permissionsFor(member)?.has([PermissionFlagsBits.ViewChannel, send]) ?? false)
-  );
+  const permissions = channel.permissionsFor(member);
+  if (member.isCommunicationDisabled()) return false;
+  if (!permissions?.has([PermissionFlagsBits.ViewChannel, send])) return false;
+  // Les permissions d'un fil sont celles de son salon : elles ne disent pas s'il est fermé.
+  if (channel.isThread() && !permissions.has(PermissionFlagsBits.ManageThreads)) {
+    if (channel.locked) return false;
+    // Lève une erreur de Discord si le membre n'est plus dans le fil.
+    if (channel.type === ChannelType.PrivateThread) {
+      await channel.members.fetch({ member: userId, force: true });
+    }
+  }
+  return true;
 }
 
 export const reminderTask = defineTask({
