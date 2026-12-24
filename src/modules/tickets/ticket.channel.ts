@@ -93,20 +93,25 @@ export async function createTicketChannel(
   });
 }
 
-/** Montre ou cache le salon aux membres invités (le staff y accède par son rôle). */
+/**
+ * Montre ou cache le salon aux membres invités (le staff y accède par son rôle). Leur accès est
+ * retiré, pas interdit : une interdiction passerait avant le rôle d'un membre de l'équipe.
+ */
 export async function setParticipantsAccess(channel: TextChannel, visible: boolean): Promise<void> {
   const participants = [...channel.permissionOverwrites.cache.values()].filter(
-    ({ id, type, allow }) =>
+    ({ id, type, allow, deny }) =>
       type === OverwriteType.Member &&
       id !== channel.client.user.id &&
-      // Ne pas donner accès à un membre à qui l'équipe a interdit ce salon.
-      (!visible || allow.has(PermissionFlagsBits.SendMessages)),
+      // Ne pas donner accès à un membre à qui l'équipe a interdit ce salon, ni lever l'interdiction.
+      (visible
+        ? allow.has(PermissionFlagsBits.SendMessages)
+        : !deny.has(PermissionFlagsBits.ViewChannel)),
   );
   for (const { id } of participants) {
     // Sans `type`, discord.js cherche l'ID dans son cache et échoue si le membre n'y est pas.
     await channel.permissionOverwrites.edit(
       id,
-      { ViewChannel: visible },
+      { ViewChannel: visible ? true : null },
       { type: OverwriteType.Member },
     );
   }
