@@ -76,6 +76,8 @@ export interface BotModule {
   label: string;
   emoji: string;
   description: string;
+  /** Ce qui s'arrête ou continue une fois désactivé, si cela peut surprendre l'équipe. */
+  disabledNote?: string;
   /** Un module essentiel ne peut pas être désactivé sur un serveur. */
   core?: boolean;
   intents?: GatewayIntentBits[];

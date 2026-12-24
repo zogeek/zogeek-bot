@@ -12,6 +12,8 @@ export const securityModule: BotModule = {
   label: 'Sécurité',
   emoji: '🔐',
   description: 'Bloque le spam, les raids et les comptes trop récents',
+  disabledNote:
+    'Le bouton de vérification ne répond plus : les nouveaux membres pourraient rester bloqués. Les filtres déjà activés continuent, car Discord les applique lui-même : coupe-les dans Paramètres du serveur > AutoMod.',
   // GuildMembers : pour surveiller les arrivées.
   intents: [GatewayIntentBits.GuildMembers],
   commands: [security],

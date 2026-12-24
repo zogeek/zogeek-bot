@@ -8,6 +8,8 @@ export const announcementsModule: BotModule = {
   label: 'Annonces',
   emoji: '📣',
   description: "Publie les annonces de l'équipe à l'heure prévue, une fois ou régulièrement",
+  disabledNote:
+    "Les annonces ne partent plus. Une annonce unique dont l'heure passe s'arrête : il faudra lui redonner une date.",
   commands: [announce],
   components: [...announcementForms, announcementPages],
   tasks: [publishTask],

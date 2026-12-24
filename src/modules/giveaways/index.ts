@@ -13,6 +13,8 @@ export const giveawaysModule: BotModule = {
   label: 'Giveaways',
   emoji: '🎉',
   description: 'Participe à des tirages au sort en un clic',
+  disabledNote:
+    "Les giveaways en cours se terminent quand même à l'heure, mais on ne peut plus s'y inscrire ni s'en retirer.",
   commands: [giveaway],
   tasks: [endTask],
   components: [

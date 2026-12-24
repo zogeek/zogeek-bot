@@ -18,6 +18,8 @@ export const rolesModule: BotModule = {
   label: 'Rôles',
   emoji: '🎭',
   description: 'Choisis tes rôles avec des boutons, ou reçois-en un pour une durée',
+  disabledNote:
+    'Les boutons de rôles ne répondent plus. Les rôles temporaires seront quand même retirés à leur date de fin.',
   // GuildMembers : retours sur le serveur et rôles retirés à la main.
   intents: [GatewayIntentBits.GuildMembers],
   // Sinon discord.js tait le changement d'un membre absent du cache (après un redémarrage).
