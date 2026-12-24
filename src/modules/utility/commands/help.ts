@@ -35,6 +35,7 @@ export const SETUP_STEPS: [command: string, text: string][] = [
   ['welcome', 'accueille les nouveaux avec `/welcome message`'],
   ['tickets', "installe l'aide avec `/tickets settings`, puis `/tickets panel`"],
   ['security', 'bloque le spam avec `/security filter`'],
+  ['faqs', 'prépare tes réponses aux questions fréquentes avec `/faqs create`'],
   ['modules', 'coupe ce qui ne te sert pas avec `/modules disable`'],
 ];
 

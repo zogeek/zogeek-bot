@@ -3,12 +3,14 @@ import { adminModule } from './admin';
 import { backupsModule } from './backups';
 import { birthdaysModule } from './birthdays';
 import { economyModule } from './economy';
+import { faqModule } from './faq';
 import { giveawaysModule } from './giveaways';
 import { levelsModule } from './levels';
 import { moderationModule } from './moderation';
 import { logsModule } from './logs';
 import { rolesModule } from './roles';
 import { securityModule } from './security';
+import { starboardModule } from './starboard';
 import { suggestionsModule } from './suggestions';
 import { ticketsModule } from './tickets';
 import { utilityModule } from './utility';
@@ -22,6 +24,8 @@ export const modules: BotModule[] = [
   levelsModule,
   giveawaysModule,
   suggestionsModule,
+  starboardModule,
+  faqModule,
   ticketsModule,
   voiceModule,
   welcomeModule,
