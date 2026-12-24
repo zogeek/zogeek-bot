@@ -27,7 +27,7 @@ Ne pas le refaire dans les commandes :
 - **Module désactivé** : commandes, composants et événements sont filtrés par serveur. Les tâches programmées s'exécutent quand même (un bannissement temporaire doit se terminer) ; un événement qui les accompagne déclare `evenIfDisabled`.
 - **Anti-spam et permissions du bot** : champs `cooldownSeconds` et `botPermissions` de la commande. Les boutons, menus et formulaires sont limités ensemble à 5 par membre toutes les 10 secondes.
 - **Boutons, menus, formulaires durables** : les déclarer dans `components` avec `customId(module, id, ...args)`. Pour un composant temporaire géré par un collecteur, prendre un customId qui ne commence pas par `<module>:`.
-- **Action différée** (fin de giveaway, débannissement, rappel) : `defineTask` + `scheduleTask`, jamais `setTimeout`. `run` peut être rejoué après un crash et doit le supporter.
+- **Action différée** (fin de giveaway, débannissement, rappel) : `defineTask` + `scheduleTask`, jamais `setTimeout`. `run` peut être rejoué après un crash et doit le supporter. Avant d'y lire les rôles ou les salons en mémoire, vérifier `guild.available` : ils peuvent manquer pendant une panne de Discord. Lever alors une erreur, le planificateur réessaiera.
 - **Réglages par serveur** : `getGuildSettings` et `updateGuildConfig`. Ne pas écrire dans `GuildConfig` autrement, le cache serait faux.
 
 - **Rôle distribué par le bot** : `assertAssignableRole` quand un membre le choisit, `assertDistributable` ou `roleProblem` au moment de le donner (`src/lib/roles.ts`).
