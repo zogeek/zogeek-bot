@@ -294,6 +294,20 @@ model LevelReward {
   @@id([guildId, level])
 }
 
+// Rôle donné pour une durée avec /temprole. Sans ligne ici, un rôle est gardé pour toujours.
+model TempRole {
+  guildId   String
+  userId    String
+  roleId    String
+  givenBy   String
+  expiresAt DateTime
+
+  createdAt DateTime @default(now())
+
+  @@id([guildId, userId, roleId])
+  @@index([guildId, expiresAt])
+}
+
 model Ticket {
   id        String    @id @default(cuid())
   guildId   String
