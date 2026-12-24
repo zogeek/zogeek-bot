@@ -218,7 +218,9 @@ describe('réponses de modération', () => {
       );
       const editReply = vi.fn((_text: string) => Promise.resolve());
       await clear.execute({
+        guildId: snowflake(),
         channel: {
+          id: snowflake(),
           messages: { fetch: () => Promise.resolve(messages) },
           bulkDelete: () => Promise.resolve({ size: deletable }),
         },
@@ -250,12 +252,73 @@ describe('réponses de modération', () => {
     );
     const bulkDelete = vi.fn((list: { id: string }[]) => Promise.resolve({ size: list.length }));
     await clear.execute({
-      channel: { messages: { fetch: () => Promise.resolve(messages) }, bulkDelete },
+      guildId: snowflake(),
+      channel: {
+        id: snowflake(),
+        messages: { fetch: () => Promise.resolve(messages) },
+        bulkDelete,
+      },
       options: { getInteger: () => 10, getUser: () => null },
       deferReply: () => Promise.resolve(),
       editReply: () => Promise.resolve(),
     } as unknown as ChatInputCommandInteraction<'cached'>);
     expect(bulkDelete.mock.calls[0]?.[0].map(({ id }) => id)).toEqual(['2']);
+  });
+});
+
+describe('/clear dans un salon avec un message collant', () => {
+  const setup = async (members: number) => {
+    const [guildId, channelId, sticky] = [snowflake(), snowflake(), snowflake()];
+    await prisma.stickyMessage.create({
+      data: { guildId, channelId, content: 'Règles', createdBy: snowflake(), messageId: sticky },
+    });
+    const posts = Array.from({ length: members }, snowflake);
+    // Du plus récent au plus ancien, comme Discord : le message collant est en bas du salon.
+    const all = [sticky, ...posts].map((id) => ({ id, pinned: false, author: { id: 'a' } }));
+    const run = async (count: number) => {
+      const bulkDelete = vi.fn((list: { id: string }[]) => Promise.resolve({ size: list.length }));
+      const editReply = vi.fn((_text: string) => Promise.resolve());
+      await clear.execute({
+        guildId,
+        channel: {
+          id: channelId,
+          messages: {
+            fetch: ({ limit }: { limit: number }) =>
+              limit > 100
+                ? Promise.reject(new Error('limite de Discord'))
+                : Promise.resolve(new Map(all.slice(0, limit).map((item) => [item.id, item]))),
+          },
+          bulkDelete,
+        },
+        options: { getInteger: () => count, getUser: () => null },
+        deferReply: () => Promise.resolve(),
+        editReply,
+      } as unknown as ChatInputCommandInteraction<'cached'>);
+      return {
+        deleted: bulkDelete.mock.calls[0]?.[0].map(({ id }) => id),
+        reply: editReply.mock.calls[0]?.[0],
+      };
+    };
+    return { guildId, sticky, posts, run };
+  };
+
+  it('le garde et supprime le nombre de messages demandé', async () => {
+    const { posts, run } = await setup(3);
+    const { deleted, reply } = await run(1);
+    expect(deleted).toEqual(posts.slice(0, 1));
+    expect(reply).toContain('message collant');
+    expect((await run(100)).deleted).toEqual(posts);
+  });
+
+  it("dit comment le retirer s'il ne reste que lui", async () => {
+    const { run } = await setup(0);
+    await expect(run(5)).rejects.toThrow('/sticky remove');
+  });
+
+  it('le traite comme un autre si le module est désactivé : il ne reviendra pas', async () => {
+    const { guildId, sticky, run } = await setup(1);
+    await setModuleEnabled(guildId, 'sticky', false);
+    expect((await run(1)).deleted).toEqual([sticky]);
   });
 });
 
