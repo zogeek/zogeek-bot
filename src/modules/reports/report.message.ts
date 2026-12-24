@@ -2,9 +2,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  DiscordAPIError,
   EmbedBuilder,
-  RESTJSONErrorCodes,
   TimestampStyles,
   hyperlink,
   time,
@@ -21,6 +19,7 @@ import { logger } from '../../core/logger';
 import { ReportStatus, type Report } from '../../generated/prisma/client';
 import { fetchChannel } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
+import { isGone } from '../../lib/discord-errors';
 import { noMaskedLinks, plural, truncate } from '../../lib/format';
 import { LatestRunner } from '../../lib/latest-runner';
 import { nameOf } from '../logs/audit-entry';
@@ -150,10 +149,7 @@ export function reportMessage(
   };
 }
 
-const isMissing = (error: unknown) =>
-  error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.UnknownMessage;
-
-/** Message publié, ou `null` si l'équipe l'a supprimé avec ou sans son salon. */
+/** Message publié, ou `null` s'il a été supprimé, ou si le bot n'a plus accès à son salon. */
 async function fetchPost(guild: Guild, { channelId, postId }: Report): Promise<Message | null> {
   const channel = await fetchChannel(guild, channelId);
   if (!postId || !channel?.isTextBased()) return null;
@@ -161,7 +157,7 @@ async function fetchPost(guild: Guild, { channelId, postId }: Report): Promise<M
     // Sans le cache : il garderait un message supprimé pendant une coupure.
     return await channel.messages.fetch({ message: postId, force: true });
   } catch (error) {
-    if (isMissing(error)) return null;
+    if (isGone(error)) return null;
     throw error;
   }
 }
@@ -170,7 +166,7 @@ const refreshes = new LatestRunner();
 
 /**
  * Remet le message d'un signalement à jour depuis la base, une fois à la fois.
- * `repost` : le publier de nouveau s'il a été supprimé, pour qu'un nouvel auteur soit lu.
+ * `repost` : le publier de nouveau s'il est introuvable, pour qu'un nouvel auteur soit lu.
  * Renvoie `false` si le message n'est pas à jour.
  */
 export async function refreshReport(
