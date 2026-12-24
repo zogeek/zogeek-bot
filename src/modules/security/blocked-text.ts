@@ -62,15 +62,34 @@ function concerns(rule: AutoModerationRule, member: GuildMember, channel: GuildB
   );
 }
 
+/** Attend `work`, mais refuse la commande au bout de `ms`. */
+async function before<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new UserError('Discord met trop de temps à vérifier ton texte. Réessaie dans un instant.'),
+      );
+    }, ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Refuse un texte de membre que l'AutoMod du serveur bloquerait dans ce salon. À appeler avant de
  * le publier au nom du bot : Discord ne filtre pas les messages d'un bot. Seuls les mots
  * interdits et les invitations sont vérifiés, Discord garde pour lui ses listes d'insultes.
+ * `maxWaitMs` : pour une commande qui n'a pas encore répondu, et expirerait après 3 secondes.
  */
 export async function assertAllowedText(
   member: GuildMember,
   channel: GuildBasedChannel,
   texts: string[],
+  { maxWaitMs }: { maxWaitMs?: number } = {},
 ): Promise<void> {
   const { guild } = member;
   // Comme Discord, qui ne filtre pas ceux qui gèrent le serveur.
@@ -79,8 +98,10 @@ export async function assertAllowedText(
   if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild)) return;
   let rules: AutoModerationRule[];
   try {
-    rules = [...(await guild.autoModerationRules.fetch()).values()];
+    const reading = guild.autoModerationRules.fetch();
+    rules = [...(await (maxWaitMs ? before(maxWaitMs, reading) : reading)).values()];
   } catch (error) {
+    if (error instanceof UserError) throw error;
     // Une panne ne doit pas couper les commandes des membres.
     logger.warn({ err: error, guildId: guild.id }, 'Règles AutoMod non lues');
     return;

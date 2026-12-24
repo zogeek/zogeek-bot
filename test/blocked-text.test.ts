@@ -60,6 +60,19 @@ function setup(rules: ReturnType<typeof makeRule>[], { canRead = true, manager =
   return { guild, member, channel, fetch, check };
 }
 
+describe('commande qui ne peut pas répondre avant la lecture des règles', () => {
+  it('refuse clairement si Discord est trop lent, au lieu de laisser expirer la commande', async () => {
+    const { member, channel, fetch } = setup([makeRule({ keywordFilter: ['chat'] })]);
+    const check = () =>
+      assertAllowedText(member, channel as unknown as GuildBasedChannel, ['bonjour'], {
+        maxWaitMs: 20,
+      });
+    await expect(check()).resolves.toBeUndefined();
+    fetch.mockReturnValueOnce(new Promise(() => {}));
+    await expect(check()).rejects.toThrow('trop de temps');
+  });
+});
+
 describe('mots interdits par AutoMod', () => {
   it.each([
     ['chat', 'Un CHAT noir', true],
