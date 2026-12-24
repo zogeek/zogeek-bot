@@ -231,6 +231,45 @@ describe('rappels', () => {
   });
 });
 
+describe('rappel dans un salon', () => {
+  const { ViewChannel, SendMessages } = PermissionFlagsBits;
+  async function deliver(permissions: bigint[], timedOut = false) {
+    const [sendChannel, sendPrivate] = [vi.fn(), vi.fn()];
+    const member = { isCommunicationDisabled: () => timedOut };
+    const channel = {
+      isSendable: () => true,
+      isDMBased: () => false,
+      isThread: () => false,
+      guild: { members: { fetch: () => Promise.resolve(member) } },
+      permissionsFor: () => new PermissionsBitField(permissions),
+      send: sendChannel,
+    };
+    await reminderTask.run(
+      { userId: '1', channelId: '2', text: 'x' },
+      {
+        client: {
+          channels: { fetch: () => Promise.resolve(channel) },
+          users: { send: sendPrivate },
+        } as unknown as Client<true>,
+        guildId: null,
+        attempt: 1,
+      },
+    );
+    return { inChannel: sendChannel.mock.calls.length, inPrivate: sendPrivate.mock.calls.length };
+  }
+
+  it("n'y écrit que si le membre pourrait le faire lui-même", async () => {
+    const [publicly, privately] = [
+      { inChannel: 1, inPrivate: 0 },
+      { inChannel: 0, inPrivate: 1 },
+    ];
+    expect(await deliver([ViewChannel, SendMessages])).toEqual(publicly);
+    expect(await deliver([ViewChannel])).toEqual(privately);
+    expect(await deliver([SendMessages])).toEqual(privately);
+    expect(await deliver([ViewChannel, SendMessages], true)).toEqual(privately);
+  });
+});
+
 describe('assertCanSend', () => {
   const channel = (thread: boolean, permission: bigint) =>
     ({
