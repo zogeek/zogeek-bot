@@ -212,7 +212,7 @@ describe('réponses de modération', () => {
   });
 
   it('/clear explique pourquoi des messages restent', async () => {
-    const run = async (deletable: number) => {
+    const run = async (deletable: number, user: { id: string; username: string } | null = null) => {
       const messages = new Map(
         [1, 2, 3].map((id) => [id, { id, pinned: false, author: { id: 'a' } }]),
       );
@@ -222,7 +222,7 @@ describe('réponses de modération', () => {
           messages: { fetch: () => Promise.resolve(messages) },
           bulkDelete: () => Promise.resolve({ size: deletable }),
         },
-        options: { getInteger: () => 3, getUser: () => null },
+        options: { getInteger: () => 3, getUser: () => user },
         deferReply: () => Promise.resolve(),
         editReply,
       } as unknown as ChatInputCommandInteraction<'cached'>);
@@ -230,7 +230,10 @@ describe('réponses de modération', () => {
     };
     expect(await run(3)).not.toContain('14 jours');
     expect(await run(1)).toMatch(/^🧹 1 message supprimé\.[^]*2 messages ont plus de 14 jours/);
-    expect(await run(0)).toContain('Rien à supprimer');
+    expect(await run(0)).toMatch(/Rien de supprimé : 3 messages ont plus de 14 jours/);
+    // Le salon n'est pas vide : c'est ce membre qui n'y a rien écrit.
+    const absent = await run(0, { id: 'b', username: '_lou_' });
+    expect(absent).toContain('aucun message de **\\_lou\\_** parmi les 100 derniers');
   });
 
   it("/clear laisse le premier message d'un fil, que Discord refuse de supprimer", async () => {
