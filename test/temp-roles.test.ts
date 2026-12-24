@@ -306,7 +306,11 @@ describe('événements', () => {
 
 describe('/temprole', () => {
   type World = Awaited<ReturnType<typeof server>>;
-  function command(world: World, subcommand: string, { duration = '7j', rank = 1 } = {}) {
+  function command(
+    world: World,
+    subcommand: string,
+    { duration = '7j', rank = 1, filter = false } = {},
+  ) {
     const reply = vi.fn((_message: { content?: string; embeds?: EmbedBuilder[] }) =>
       Promise.resolve(),
     );
@@ -324,7 +328,7 @@ describe('/temprole', () => {
       },
       options: {
         getSubcommand: () => subcommand,
-        getUser: () => (subcommand === 'list' ? null : target),
+        getUser: () => (subcommand === 'list' && !filter ? null : target),
         getMember: () => world.member,
         getRole: () => world.role,
         getString: (name: string) => (name === 'duration' ? duration : 'Concours'),
@@ -359,7 +363,24 @@ describe('/temprole', () => {
 
     await command(world, 'remove').run();
     expect(world.owned.size).toBe(0);
+    // Il attendait une date de fin : il apprend qu'elle ne tient plus.
+    expect(world.dm.mock.lastCall?.[0]).toMatch(/t'a retiré le rôle \*\*VIP\*\* avant/);
+    expect(world.titles().at(-1)).toBe('➖ Rôle temporaire retiré avant la fin');
+    const none = command(world, 'list', { filter: true });
+    await none.run();
+    expect(none.reply.mock.calls[0]?.[0].embeds?.[0]?.data.description).toContain(
+      `<@${world.userId}> n'a aucun rôle temporaire.`,
+    );
     await expect(command(world, 'remove').run()).rejects.toThrow('/temprole list');
+  });
+
+  it("n'écrit pas à un membre qui n'avait déjà plus le rôle, mais le note au journal", async () => {
+    const world = await server();
+    await world.give();
+    world.leave();
+    await command(world, 'remove').run();
+    expect(world.dm).not.toHaveBeenCalled();
+    expect(world.titles()).toEqual(['➖ Rôle temporaire retiré avant la fin']);
   });
 
   it('refuse un rôle trop haut ou sensible, et une durée hors limites', async () => {
