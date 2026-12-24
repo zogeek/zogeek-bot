@@ -10,7 +10,7 @@ export const logsModule: BotModule = {
   name: LOGS_MODULE,
   label: 'Journal',
   emoji: '📜',
-  description: 'Journal du serveur dans un salon (`/config logs`)',
+  description: 'Note dans un salon les sanctions, les départs et les messages supprimés',
   // GuildModeration : journal d'audit. MessageContent : texte des messages supprimés.
   intents: [
     GatewayIntentBits.GuildMembers,

@@ -4,10 +4,15 @@ import {
   channelMention,
   roleMention,
   userMention,
+  TimestampStyles,
+  time,
+  type AuditLogChange,
   type GuildAuditLogsEntry,
 } from 'discord.js';
 
 import { Colors } from '../../lib/colors';
+import { plural } from '../../lib/format';
+import { permissionChanges } from '../../lib/permissions';
 
 /** Actions du journal d'audit de Discord recopiées dans le salon. */
 const ACTIONS: Partial<Record<AuditLogEvent, { label: string; color: number }>> = {
@@ -43,6 +48,55 @@ const IGNORED_FROM_BOT = new Set<AuditLogEvent>([
 ]);
 const MAX_CHANGES = 5;
 
+/** Noms des changements les plus courants. Les autres gardent leur nom technique. */
+const CHANGES: Record<string, string> = {
+  name: 'Nom',
+  nick: 'Pseudo',
+  topic: 'Sujet',
+  type: 'Type',
+  color: 'Couleur',
+  colors: 'Couleurs',
+  hoist: 'Affiché à part',
+  mentionable: 'Mentionnable',
+  position: 'Position',
+  nsfw: "Limite d'âge",
+  bitrate: 'Débit audio',
+  user_limit: 'Nombre de places',
+  rate_limit_per_user: 'Mode lent (secondes)',
+  permissions: 'Permissions',
+  allow: 'Permissions accordées',
+  deny: 'Permissions refusées',
+  permission_overwrites: 'Permissions du salon',
+  communication_disabled_until: "Exclusion jusqu'au",
+  mute: 'Micro coupé par le serveur',
+  deaf: 'Casque coupé par le serveur',
+  owner_id: 'Propriétaire',
+  icon_hash: 'Icône',
+  avatar_hash: 'Avatar',
+  $add: 'Rôles ajoutés',
+  $remove: 'Rôles retirés',
+};
+const PERMISSIONS = new Set(['permissions', 'allow', 'deny']);
+const isBits = (value: unknown): value is string | undefined =>
+  value === undefined || (typeof value === 'string' && /^\d+$/.test(value));
+
+function describeChange({ key, old, new: current }: AuditLogChange): string {
+  const label = CHANGES[key] ?? key;
+  if (key === '$add' || key === '$remove') return `• ${label} : ${show(current)}`;
+  if (PERMISSIONS.has(key) && isBits(old) && isBits(current)) {
+    return `• ${label} : ${permissionChanges(old ?? '0', current ?? '0')}`;
+  }
+  if (key === 'communication_disabled_until') return `• ${label} : ${showDate(current)}`;
+  return `• ${label} : ${show(old)} → ${show(current)}`;
+}
+
+function showDate(value: unknown): string {
+  const date = typeof value === 'string' ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? time(date, TimestampStyles.ShortDateTime)
+    : 'exclusion levée';
+}
+
 export function describeEntry(entry: GuildAuditLogsEntry, botId: string): EmbedBuilder | null {
   const action = ACTIONS[entry.action];
   if (!action) return null;
@@ -52,10 +106,12 @@ export function describeEntry(entry: GuildAuditLogsEntry, botId: string): EmbedB
   if (entry.executorId) lines.push(`**Par :** ${userMention(entry.executorId)}`);
   if (entry.reason) lines.push(`**Raison :** ${entry.reason}`);
   for (const change of entry.changes.slice(0, MAX_CHANGES)) {
-    lines.push(`• ${change.key} : ${show(change.old)} → ${show(change.new)}`);
+    lines.push(describeChange(change));
   }
   if (entry.changes.length > MAX_CHANGES) {
-    lines.push(`• ... et ${entry.changes.length - MAX_CHANGES} autres changements`);
+    lines.push(
+      `• … et ${plural(entry.changes.length - MAX_CHANGES, 'autre changement', 'autres changements')}`,
+    );
   }
   return new EmbedBuilder()
     .setColor(action.color)
@@ -78,6 +134,7 @@ function describeTarget(entry: GuildAuditLogsEntry): string {
 }
 
 function show(value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'oui' : 'non';
   if (value === undefined || value === null || value === '') return '*rien*';
   if (Array.isArray(value)) {
     return value
