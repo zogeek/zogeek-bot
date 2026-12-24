@@ -35,6 +35,7 @@ export const SETUP_STEPS: [command: string, text: string][] = [
   ['welcome', 'accueille les nouveaux avec `/welcome message`'],
   ['tickets', "installe l'aide avec `/tickets settings`, puis `/tickets panel`"],
   ['security', 'bloque le spam avec `/security filter`'],
+  ['reports', 'reçois les signalements des membres avec `/reports settings`'],
   ['faqs', 'prépare tes réponses aux questions fréquentes avec `/faqs create`'],
   ['announce', 'programme une annonce avec `/announce create`'],
   ['modules', 'coupe ce qui ne te sert pas avec `/modules disable`'],
@@ -106,7 +107,11 @@ function moduleEmbed({ module, commands }: VisibleModule): EmbedBuilder {
     commands
       .filter(({ data }) => Boolean(data.default_member_permissions) === team)
       .flatMap(describeCommand);
-  const [everyone, team] = [lines(false), lines(true)];
+  const actions = (module.messageActions ?? []).map(
+    ({ data, description }) =>
+      `**${data.name_localizations?.fr ?? data.name}** · ${description} (clic droit ou appui long sur un message, puis Applications)`,
+  );
+  const [everyone, team] = [[...lines(false), ...actions], lines(true)];
   const parts = [module.description];
   if (everyone.length > 0) parts.push(everyone.join('\n'));
   if (team.length > 0) parts.push(`**🔒 Pour l'équipe**\n${team.join('\n')}`);

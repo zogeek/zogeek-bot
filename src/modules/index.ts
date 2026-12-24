@@ -9,6 +9,7 @@ import { giveawaysModule } from './giveaways';
 import { levelsModule } from './levels';
 import { moderationModule } from './moderation';
 import { logsModule } from './logs';
+import { reportsModule } from './reports';
 import { rolesModule } from './roles';
 import { securityModule } from './security';
 import { starboardModule } from './starboard';
@@ -33,6 +34,7 @@ export const modules: BotModule[] = [
   birthdaysModule,
   announcementsModule,
   rolesModule,
+  reportsModule,
   moderationModule,
   securityModule,
   logsModule,

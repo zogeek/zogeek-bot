@@ -7,7 +7,7 @@ Bot Discord modulaire destiné à remplacer les bots du serveur (modération, ti
 - `npm run check` : types, ESLint et formatage. `npm run format` corrige le formatage.
 - `npm test` : tests Vitest sur un vrai PostgreSQL (`docker compose up -d` d'abord). Un seul fichier : `npx vitest run test/economy.test.ts`.
 - `npm run dev` : lance le bot. **Se connecte à Discord avec le vrai token.**
-- `npm run deploy` : enregistre les commandes slash sur `GUILD_ID`. À relancer quand le `data` d'une commande change, pas quand seul `execute` change.
+- `npm run deploy` : enregistre les commandes slash et les actions du clic droit sur `GUILD_ID`. À relancer quand le `data` d'une commande change, pas quand seul `execute` change.
 - `compose.prod.yaml` et `Dockerfile` : production. **Lance le bot avec le vrai token.**
 - `npx prisma generate` : à lancer après une modification du schéma.
 
@@ -27,6 +27,7 @@ Ne pas le refaire dans les commandes :
 - **Module désactivé** : commandes, composants et événements sont filtrés par serveur. Les tâches programmées s'exécutent quand même (un bannissement temporaire doit se terminer) ; un événement qui les accompagne déclare `evenIfDisabled`.
 - **Anti-spam et permissions du bot** : champs `cooldownSeconds` et `botPermissions` de la commande. Les boutons, menus et formulaires sont limités ensemble à 5 par membre toutes les 10 secondes.
 - **Boutons, menus, formulaires durables** : les déclarer dans `components` avec `customId(module, id, ...args)`. Pour un composant temporaire géré par un collecteur, prendre un customId qui ne commence pas par `<module>:`.
+- **Clic droit sur un message** : `messageActions` d'un `BotModule` (`MessageAction`, 5 au plus par bot), avec les mêmes vérifications qu'une commande. Nom en anglais, traduit par `setNameLocalization('fr', ...)`.
 - **Action différée** (fin de giveaway, débannissement, rappel) : `defineTask` + `scheduleTask`, jamais `setTimeout`. `run` peut être rejoué après un crash et doit le supporter. Avant d'y lire les rôles ou les salons en mémoire, vérifier `guild.available` : ils peuvent manquer pendant une panne de Discord. Lever alors une erreur, le planificateur réessaiera.
 - **Réglages par serveur** : `getGuildSettings` et `updateGuildConfig`. Ne pas écrire dans `GuildConfig` autrement, le cache serait faux.
 

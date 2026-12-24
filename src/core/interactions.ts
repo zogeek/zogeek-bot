@@ -5,6 +5,7 @@ import {
   type AutocompleteInteraction,
   type ChatInputCommandInteraction,
   type Interaction,
+  type MessageContextMenuCommandInteraction,
   type RepliableInteraction,
 } from 'discord.js';
 
@@ -14,7 +15,7 @@ import { parseCustomId } from './custom-id';
 import { UserError } from './errors';
 import { isModuleEnabled } from './guild-settings';
 import { logger } from './logger';
-import type { BotModule } from './module';
+import type { BotModule, Command } from './module';
 import { BurstLimiter, RateLimiter } from './rate-limiter';
 import type { Registry } from './registry';
 
@@ -22,6 +23,10 @@ const DEFAULT_COOLDOWN_SECONDS = 2;
 /** Boutons, menus et formulaires : assez pour choisir cinq rôles à la suite. */
 const COMPONENT_BURST = 5;
 const COMPONENT_WINDOW_MS = 10_000;
+
+interface Runnable<I> extends Pick<Command, 'cooldownSeconds' | 'botPermissions'> {
+  execute(interaction: I): Promise<void>;
+}
 
 export type InteractionHandler = (interaction: Interaction) => Promise<void>;
 
@@ -56,7 +61,13 @@ async function dispatch(
   }
 
   if (interaction.isChatInputCommand()) {
-    await runCommand(registry, rateLimiter, interaction);
+    const entry = registry.commands.get(interaction.commandName);
+    await runCommand(entry, rateLimiter, interaction);
+    return;
+  }
+  if (interaction.isMessageContextMenuCommand()) {
+    const entry = registry.messageActions.get(interaction.commandName);
+    await runCommand(entry, rateLimiter, interaction);
     return;
   }
 
@@ -92,12 +103,14 @@ async function dispatch(
   }
 }
 
-async function runCommand(
-  registry: Registry,
+/** Commande slash ou action du clic droit : mêmes vérifications. */
+async function runCommand<
+  I extends ChatInputCommandInteraction<'cached'> | MessageContextMenuCommandInteraction<'cached'>,
+>(
+  entry: { module: BotModule; item: Runnable<I> } | undefined,
   rateLimiter: RateLimiter,
-  interaction: ChatInputCommandInteraction<'cached'>,
+  interaction: I,
 ): Promise<void> {
-  const entry = registry.commands.get(interaction.commandName);
   if (!entry) {
     throw new UserError("Cette commande n'existe plus. Regarde `/help` pour voir les autres.");
   }
@@ -163,11 +176,12 @@ async function replyWithError(interaction: RepliableInteraction, error: unknown)
         reference,
         guildId: interaction.guildId,
         userId: interaction.user.id,
-        action: interaction.isChatInputCommand()
-          ? interaction.commandName
-          : 'customId' in interaction
-            ? interaction.customId
-            : undefined,
+        action:
+          'commandName' in interaction
+            ? interaction.commandName
+            : 'customId' in interaction
+              ? interaction.customId
+              : undefined,
       },
       'Erreur pendant une interaction',
     );

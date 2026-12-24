@@ -8,7 +8,9 @@ import { modules } from './modules';
 /** Sans option : serveur GUILD_ID, instantané. Avec --global : tous les serveurs. */
 async function main(): Promise<void> {
   const global = process.argv.includes('--global');
-  const body = new Registry(modules).commandsPayload();
+  const registry = new Registry(modules);
+  // Discord remplace toute la liste : ce qui manque ici disparaît du serveur.
+  const body = [...registry.commandsPayload(), ...registry.messageActionsPayload()];
   const rest = new REST().setToken(env.DISCORD_TOKEN);
 
   if (global) {

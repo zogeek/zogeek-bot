@@ -5,7 +5,9 @@ import type {
   ChatInputCommandInteraction,
   Client,
   ClientEvents,
+  ContextMenuCommandBuilder,
   GatewayIntentBits,
+  MessageContextMenuCommandInteraction,
   ModalSubmitInteraction,
   Partials,
   PermissionResolvable,
@@ -24,6 +26,16 @@ export interface Command {
   botPermissions?: PermissionResolvable[];
   execute(interaction: ChatInputCommandInteraction<'cached'>): Promise<void>;
   autocomplete?(interaction: AutocompleteInteraction<'cached'>): Promise<void>;
+}
+
+/** Action proposée par un clic droit sur un message, dans « Applications ». 5 au plus par bot. */
+export interface MessageAction {
+  data: ContextMenuCommandBuilder;
+  /** Pour `/help` : Discord n'accepte pas de description ici. */
+  description: string;
+  cooldownSeconds?: number;
+  botPermissions?: PermissionResolvable[];
+  execute(interaction: MessageContextMenuCommandInteraction<'cached'>): Promise<void>;
 }
 
 /**
@@ -83,6 +95,7 @@ export interface BotModule {
   intents?: GatewayIntentBits[];
   partials?: Partials[];
   commands?: Command[];
+  messageActions?: MessageAction[];
   components?: Component[];
   events?: EventListener[];
   tasks?: TaskDefinition[];
