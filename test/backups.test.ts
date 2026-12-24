@@ -252,6 +252,38 @@ describe('sauvegardes', () => {
     expect(await restore(UseExternalEmojis)).toMatchObject({ channels: 1, failed: 0 });
   });
 
+  it('recrée un salon où « Gérer les rôles » est réglé, sans cette permission', async () => {
+    const { ManageRoles, SendMessages, Administrator } = PermissionFlagsBits;
+    const restore = async (own: bigint) => {
+      const { guild, channels, createChannel } = fakeGuild();
+      const text = channels.get('txt') as object;
+      const allow = new PermissionsBitField([ManageRoles, SendMessages]);
+      channels.set('txt', {
+        ...text,
+        permissionOverwrites: {
+          cache: new Collection([
+            [
+              'modo',
+              { id: 'modo', type: OverwriteType.Role, allow, deny: new PermissionsBitField() },
+            ],
+          ]),
+        },
+      });
+      Object.assign(guild.members.me ?? {}, { permissions: new PermissionsBitField(own) });
+      await createBackup(guild, 'admin');
+      const [backup] = await getBackups(guild.id);
+      channels.delete('txt');
+      await restoreSnapshot(guild, await getSnapshot(guild.id, backup?.id ?? ''));
+      const options = createChannel.mock.calls[0]?.[0] as unknown as {
+        permissionOverwrites: { allow: bigint }[];
+      };
+      return options.permissionOverwrites[0]?.allow;
+    };
+    // Discord réserve ce réglage aux administrateurs et refuserait tout le salon.
+    expect(await restore(ManageRoles | SendMessages)).toBe(SendMessages);
+    expect(await restore(Administrator)).toBe(ManageRoles | SendMessages);
+  });
+
   /** Rôles du haut vers le bas : le bot, Admin (supprimé), Modo, Membre. */
   async function restoreAdmin(botPosition: number, setup?: (guild: Guild) => void) {
     const fake = fakeGuild();
@@ -284,7 +316,7 @@ describe('sauvegardes', () => {
       'membre',
       'modo',
       'new-Admin',
-      'bot',
+      // Ni le rôle du bot ni ceux au-dessus : Discord refuserait toute la demande.
     ]);
     expect(editRole).toHaveBeenCalledExactlyOnceWith(
       'new-Admin',
@@ -300,8 +332,6 @@ describe('sauvegardes', () => {
       low.guild.id,
       'membre',
       'new-Admin',
-      'bot',
-      'modo',
     ]);
     expect(low.editRole).not.toHaveBeenCalled();
     expect(low.result).toMatchObject({ roles: 1, failed: 0, limited: ['Admin'] });

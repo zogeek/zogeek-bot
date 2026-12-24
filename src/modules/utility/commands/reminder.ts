@@ -49,6 +49,8 @@ export const reminder: Command = {
     const { channel, guildId, channelId, member, options, user } = interaction;
     const subcommand = options.getSubcommand();
     let content: string;
+    // Lire les règles AutoMod peut être long : le rappel serait créé, mais annoncé en échec.
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     if (subcommand === 'create') {
       const delay = readDuration(options.getString('in', true), MINUTE_MS, 365 * DAY_MS);
@@ -72,10 +74,10 @@ export const reminder: Command = {
         .setDescription(
           lines.join('\n') || 'Aucun rappel en attente. Crées-en un avec `/reminder create`.',
         );
-      await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+      await interaction.editReply({ embeds: [embed] });
       return;
     }
-    await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+    await interaction.editReply({ content });
   },
 
   async autocomplete(interaction) {

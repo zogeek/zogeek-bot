@@ -25,13 +25,18 @@ const fakeMessage = (id: number, content: string) => ({
 });
 
 /** Ticket fermé de `count` messages, avec un journal où le bot peut écrire ou non. */
-async function setup(count: number, canSend = true, publicLog = false) {
+async function setup(
+  count: number,
+  canSend = true,
+  publicLog = false,
+  text = (n: number) => `message ${n}`,
+) {
   const [guildId, channelId, logId] = [snowflake(), snowflake(), snowflake()];
   await updateGuildConfig(guildId, { logsChannel: logId });
   await prisma.ticket.create({
     data: { guildId, channelId, number: 1, ownerId: '1', subject: 'aide', closedAt: new Date() },
   });
-  const all = Array.from({ length: count }, (_, i) => fakeMessage(i + 1, `message ${i + 1}`));
+  const all = Array.from({ length: count }, (_, i) => fakeMessage(i + 1, text(i + 1)));
   // Comme Discord : du plus récent au plus ancien.
   const fetch = vi.fn(({ limit, before }: { limit: number; before?: string }) => {
     const older = all.filter(({ id }) => !before || Number(id) < Number(before));
@@ -104,6 +109,21 @@ describe('archive des tickets', () => {
     expect(text).toContain('seuls les 2000 derniers');
     expect(text).not.toContain('message 100\n');
     expect(text).toContain('message 101\n');
+  });
+
+  it("garde les derniers messages quand l'archive dépasse la taille acceptée par Discord", async () => {
+    const long = (n: number) => `message ${n} ${'€'.repeat(1990)}`;
+    const { channel, send, remove } = await setup(2000, true, false, long);
+    await remove();
+    const file = send.mock.calls[0]?.[0].files[0]?.attachment as Buffer;
+    expect(file.length).toBeLessThan(10 * 1024 * 1024);
+    const text = file.toString('utf8');
+    const kept = text.match(/membre : message/g)?.length ?? 0;
+    expect(kept).toBeGreaterThan(1000);
+    expect(text).toContain(`seuls les ${kept} derniers`);
+    expect(text).toContain('message 2000 ');
+    expect(text).not.toContain('message 1 ');
+    expect(channel.delete).toHaveBeenCalledOnce();
   });
 
   it("garde le salon si l'archive ne peut pas être envoyée", async () => {

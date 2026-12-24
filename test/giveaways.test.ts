@@ -95,6 +95,7 @@ describe('giveaways', () => {
       guilds: {
         fetch: () =>
           Promise.resolve({
+            available: true,
             roles: { cache: new Map([['role', {}]]) },
             members: {
               fetch: (id: string) =>
@@ -122,6 +123,33 @@ describe('giveaways', () => {
     await run();
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[1]?.[0].content).toContain(`<@${winner}>`);
+  });
+
+  it('attend le retour du serveur pour tirer, au lieu de conclure que personne ne gagne', async () => {
+    const giveaway = await createGiveaway(1, 'role');
+    const [winner] = await join(giveaway.id, 1);
+    // Bot démarré pendant une panne : Discord ne donne que l'ID du serveur, sans ses rôles.
+    const guild = {
+      available: false,
+      roles: { cache: new Map<string, unknown>() },
+      members: {
+        fetch: () => Promise.resolve({ roles: { cache: { has: () => true } } }),
+      },
+    };
+    const client = {
+      guilds: { fetch: () => Promise.resolve(guild) },
+      channels: { fetch: () => Promise.resolve(null) },
+    } as unknown as Client<true>;
+    const run = () =>
+      endTask.run({ giveawayId: giveaway.id }, { client, guildId: giveaway.guildId, attempt: 1 });
+    const saved = () => prisma.giveaway.findUniqueOrThrow({ where: { id: giveaway.id } });
+
+    await expect(run()).rejects.toThrow('indisponible');
+    expect(await saved()).toMatchObject({ drawnAt: null, announcedAt: null });
+    guild.available = true;
+    guild.roles.cache.set('role', {});
+    await run();
+    expect((await saved()).winnerIds).toEqual([winner]);
   });
 
   it('ignore un giveaway annulé', async () => {
@@ -263,7 +291,10 @@ describe('giveaway dans un fil archivé', () => {
     const [winner] = await join(giveaway.id, 1);
     const { channel, lastText } = fakeChannel(true);
     const client = {
-      guilds: { fetch: () => Promise.resolve({ members: { fetch: () => Promise.resolve({}) } }) },
+      guilds: {
+        fetch: () =>
+          Promise.resolve({ available: true, members: { fetch: () => Promise.resolve({}) } }),
+      },
       channels: { fetch: () => Promise.resolve(channel) },
     } as unknown as Client<true>;
     await endTask.run(

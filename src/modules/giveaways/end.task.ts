@@ -34,6 +34,8 @@ export const endTask = defineTask({
     if (!giveaway || giveaway.announcedAt) return;
     try {
       const guild = await client.guilds.fetch(giveaway.guildId);
+      // Pendant une panne, ses rôles peuvent manquer : le rôle demandé semblerait supprimé.
+      if (!guild.available) throw new Error('Serveur Discord indisponible');
       await announce(client, await drawGiveaway(giveaway, eligibility(guild, giveaway)));
     } catch (error) {
       if (!isGone(error)) throw error;

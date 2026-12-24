@@ -159,4 +159,29 @@ describe('mots interdits par AutoMod', () => {
     await run('une idée géniale');
     expect(reply).toHaveBeenCalledOnce();
   });
+
+  it('/reminder create répond à Discord avant de lire les règles, qui peuvent tarder', async () => {
+    const { guild, member, channel, fetch } = setup([]);
+    const deferReply = vi.fn(() => Promise.resolve());
+    const editReply = vi.fn((_message: unknown) => Promise.resolve());
+    await reminder.execute({
+      guild,
+      guildId: guild.id,
+      member,
+      user: { id: member.id },
+      channel,
+      channelId: channel.id,
+      options: {
+        getSubcommand: () => 'create',
+        getString: (name: string) => (name === 'in' ? '1h' : 'boire'),
+      },
+      reply: () => Promise.reject(new Error('Interaction expirée')),
+      deferReply,
+      editReply,
+    } as unknown as ChatInputCommandInteraction<'cached'>);
+    expect(deferReply.mock.invocationCallOrder[0]).toBeLessThan(
+      fetch.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(JSON.stringify(editReply.mock.lastCall)).toContain("C'est noté");
+  });
 });
