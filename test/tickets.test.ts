@@ -1,9 +1,15 @@
-import { OverwriteType, PermissionFlagsBits, type GuildMember } from 'discord.js';
+import {
+  OverwriteType,
+  PermissionFlagsBits,
+  type ChatInputCommandInteraction,
+  type GuildMember,
+} from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { getGuildSettings } from '../src/core/guild-settings';
 import { prisma } from '../src/database/client';
+import { ticket as ticketCommand } from '../src/modules/tickets/commands/ticket';
 import { createTicketChannel, setParticipantsAccess } from '../src/modules/tickets/ticket.channel';
 import {
   MAX_TICKETS_PER_DAY,
@@ -164,5 +170,52 @@ describe('tickets', () => {
     const routes = put.mock.calls.map(([route]) => route);
     expect(routes).toHaveLength(1);
     expect(routes[0]).toContain(ownerId);
+  });
+
+  it("ne rend pas l'accès à un membre de l'équipe à qui ce ticket est interdit", async () => {
+    const { guild, channel } = realGuild();
+    const { ViewChannel, SendMessages } = PermissionFlagsBits;
+    const add = (manager: unknown, data: unknown) =>
+      (manager as { _add(data: unknown): { id: string } })._add(data);
+    const support = snowflake();
+    add(guild.roles, { id: support, name: 'Support', permissions: '0', position: 1, colors: {} });
+    const setAccess = (id: string, type: OverwriteType, allow: bigint, deny: bigint) =>
+      add(channel.permissionOverwrites, { id, type, allow: String(allow), deny: String(deny) });
+    setAccess(support, OverwriteType.Role, ViewChannel, 0n);
+    const join = (roles: string[]) => {
+      const user = { id: snowflake(), username: 'membre', discriminator: '0' };
+      return add(guild.members, { user, roles }) as GuildMember;
+    };
+    const [blocked, helper, guest] = [join([support]), join([support]), join([])];
+    setAccess(blocked.id, OverwriteType.Member, 0n, ViewChannel);
+    setAccess(helper.id, OverwriteType.Member, ViewChannel | SendMessages, 0n);
+    setAccess(guest.id, OverwriteType.Member, ViewChannel | SendMessages, 0n);
+    await prisma.ticket.create({
+      data: {
+        guildId: guild.id,
+        channelId: channel.id,
+        number: 1,
+        ownerId: snowflake(),
+        subject: 'aide',
+      },
+    });
+    const removeOverwrite = vi.spyOn(channel.permissionOverwrites, 'delete');
+    removeOverwrite.mockResolvedValue(channel);
+    const remove = (target: GuildMember) =>
+      ticketCommand.execute({
+        channel,
+        guildId: guild.id,
+        client: guild.client,
+        member: { permissions: { has: () => true } },
+        options: { getSubcommand: () => 'remove', getMember: () => target },
+        deferReply: () => Promise.resolve(),
+        editReply: () => Promise.resolve(),
+      } as unknown as ChatInputCommandInteraction<'cached'>);
+
+    await expect(remove(blocked)).rejects.toThrow("n'a déjà pas accès");
+    await expect(remove(helper)).rejects.toThrow('par son rôle');
+    expect(removeOverwrite).not.toHaveBeenCalled();
+    await remove(guest);
+    expect(removeOverwrite).toHaveBeenCalledOnce();
   });
 });

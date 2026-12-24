@@ -1,5 +1,6 @@
 import {
   ChannelType,
+  Collection,
   PermissionFlagsBits,
   PermissionsBitField,
   type ButtonInteraction,
@@ -39,7 +40,7 @@ function setup(subcommand = '') {
   };
   const target = {
     id: snowflake(),
-    roles: { highest: {} },
+    roles: { highest: {}, cache: new Collection<string, { sees: boolean }>() },
     moderatable: true,
     isCommunicationDisabled: () => true,
     timeout: record('discord'),
@@ -65,6 +66,8 @@ function setup(subcommand = '') {
       type: ChannelType.GuildText,
       isThread: () => false,
       guild: { members: { me: null } },
+      permissionsFor: ({ sees }: { sees?: boolean }) =>
+        new PermissionsBitField(sees ? 'ViewChannel' : []),
       send: record('discord'),
       setRateLimitPerUser: record('discord'),
       permissionOverwrites: {
@@ -102,7 +105,9 @@ describe('réponse sous 3 secondes', () => {
   ])('%s répond avant d’appeler Discord', async (_name, command, subcommand) => {
     const { calls, interaction, guildId, channelId } = setup(subcommand);
     interaction.options.getString = () => 'texte';
-    interaction.channel.permissionOverwrites.cache.set(interaction.options.getMember().id, {});
+    interaction.channel.permissionOverwrites.cache.set(interaction.options.getMember().id, {
+      deny: new PermissionsBitField(),
+    });
     if (command === unlock) {
       interaction.channel.permissionOverwrites.cache.set(guildId, {
         allow: new PermissionsBitField(),
@@ -225,11 +230,12 @@ describe('/slowmode', () => {
 
 describe('/ticket remove', () => {
   it.each([
-    ["n'a pas été ajouté", new PermissionsBitField()],
-    ['par son rôle', new PermissionsBitField('ManageChannels')],
-  ])('explique qu’un membre %s', async (text, permissions) => {
+    ["n'a pas été ajouté", false],
+    ['par son rôle', true],
+  ])('explique qu’un membre %s', async (text, sees) => {
     const { calls, interaction, guildId, channelId } = setup('remove');
-    const target = { ...interaction.options.getMember(), permissions };
+    const target = interaction.options.getMember();
+    target.roles.cache.set('role', { sees });
     await prisma.ticket.create({
       data: { guildId, channelId, number: 1, ownerId: snowflake(), subject: 'aide' },
     });
