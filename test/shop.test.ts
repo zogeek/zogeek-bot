@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
 import { prisma } from '../src/database/client';
-import { ItemCategory } from '../src/generated/prisma/client';
+import { ItemCategory, TransactionType } from '../src/generated/prisma/client';
 import { shop, shopPages } from '../src/modules/economy/commands/shop';
 import { slotsPayout } from '../src/modules/economy/commands/slots';
-import { getRichest } from '../src/modules/economy/economy.service';
+import { getRichest, moveCoins } from '../src/modules/economy/economy.service';
 import { commitCrime, rob, settleBet } from '../src/modules/economy/game.service';
 import { getItemQuantity } from '../src/modules/economy/item.service';
 import {
@@ -92,6 +92,28 @@ describe('boutique', () => {
     ).rejects.toThrow('refus');
     expect(await getItemQuantity(userId, guildId, item.id)).toBe(1);
     expect(await race(5, () => useItem(userId, guildId, item.id, () => Promise.resolve()))).toBe(1);
+  });
+
+  it('ne bloque pas les coins du membre pendant que Discord donne le rôle', async () => {
+    const guildId = snowflake();
+    const { userId } = await createUser(guildId, { coins: 100 });
+    const item = await saveItem(guildId, { ...input, roleId: snowflake() });
+    await buyItem(userId, guildId, item.id, 1);
+
+    let answer = () => {};
+    const discord = new Promise<void>((resolve) => (answer = resolve));
+    const asked = vi.fn(() => discord);
+    const using = useItem(userId, guildId, item.id, asked);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    const spent = moveCoins(userId, guildId, -10, TransactionType.ADMIN).then(() => 'fait');
+    // Discord n'attend une réponse que 3 secondes : au-delà, l'achat semblerait raté.
+    const late = new Promise((resolve) => setTimeout(resolve, 2000, 'bloqué'));
+    const outcome = await Promise.race([spent, late]);
+    answer();
+    await Promise.all([using, spent]);
+    expect(outcome).toBe('fait');
+    expect((await findUser(guildId, userId)).coins).toBe(60);
+    expect(await getItemQuantity(userId, guildId, item.id)).toBe(0);
   });
 });
 

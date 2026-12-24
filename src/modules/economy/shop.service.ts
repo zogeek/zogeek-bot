@@ -1,6 +1,6 @@
 import { UserError } from '../../core/errors';
 import { discordTransaction, prisma } from '../../database/client';
-import { lockUsers } from '../../database/users';
+import { getOrCreateUser, lockUsers } from '../../database/users';
 import { TransactionType, type Item, type ItemCategory } from '../../generated/prisma/client';
 import { MAX_AMOUNT, assertBalance } from './economy.service';
 import { give, take } from './item.service';
@@ -117,15 +117,22 @@ export async function sellItem(
   });
 }
 
-/** Consomme un objet. Si `apply` échoue, l'objet est gardé. */
+/**
+ * Consomme un objet. Si `apply` échoue, l'objet est gardé. Sans `lockUsers` : Discord peut être
+ * lent, et les autres commandes du membre attendraient, coins dépensés, au-delà des 3 secondes
+ * accordées pour répondre. La ligne de l'inventaire, modifiée d'un coup, suffit.
+ */
 export async function useItem(
   userId: string,
   guildId: string,
   itemId: string,
   apply: (roleId: string) => Promise<unknown>,
 ): Promise<Item> {
+  const user = await getOrCreateUser(userId, guildId);
   return discordTransaction(async (tx) => {
-    const [user] = await lockUsers(tx, guildId, [userId]);
+    // Un à la fois par membre : deux objets différents peuvent donner le même rôle.
+    const lock = `use:${guildId}:${userId}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))`;
     const item = await tx.item.findFirst({ where: { id: itemId, guildId } });
     if (!item?.roleId)
       throw new UserError(
