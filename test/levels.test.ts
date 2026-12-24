@@ -1,4 +1,10 @@
-import type { ChatInputCommandInteraction, EmbedBuilder, Message } from 'discord.js';
+import {
+  PermissionFlagsBits,
+  type ChatInputCommandInteraction,
+  type EmbedBuilder,
+  type GuildMember,
+  type Message,
+} from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { updateGuildConfig } from '../src/core/guild-settings';
@@ -13,7 +19,8 @@ import {
   xpForLevel,
 } from '../src/modules/levels/level.service';
 import { createXpListener } from '../src/modules/levels/message-xp';
-import { setReward } from '../src/modules/levels/reward.service';
+import { giveRewards, setReward } from '../src/modules/levels/reward.service';
+import { realGuild } from './discord';
 import { createUser, findUser, race, snowflake } from './helpers';
 
 /** Imite juste assez un message Discord pour le gain d'XP. */
@@ -127,8 +134,8 @@ describe('récompenses de niveau', () => {
     };
     const guild = { id: guildId, channels: { cache: new Map() }, roles };
     const owned = new Map<string, unknown>();
-    const add = (list: { id: string }[]) => {
-      for (const role of list) owned.set(role.id, role);
+    const add = (role: { id: string }) => {
+      owned.set(role.id, role);
       return Promise.resolve();
     };
     const { fake, send, message } = fakeMessage({
@@ -147,6 +154,38 @@ describe('récompenses de niveau', () => {
     expect(sent[1]).not.toContain('Tu reçois');
     expect(send).toHaveBeenLastCalledWith(
       expect.objectContaining({ allowedMentions: { users: [fake.author.id] } }),
+    );
+  });
+
+  // Envoyer toute la liste rendrait un rôle retiré au même moment, ou effacerait un rôle muet.
+  it('ajoute chaque rôle sans réécrire la liste des rôles du membre', async () => {
+    const { client, guild, put } = realGuild();
+    const patch = vi.fn(() => Promise.resolve({}));
+    client.rest.patch = patch;
+    const add = (manager: unknown, data: unknown) =>
+      (manager as { _add(data: unknown): unknown })._add(data);
+    const [botRole, first, second] = [snowflake(), snowflake(), snowflake()];
+    for (const [id, position, permissions] of [
+      [botRole, 9, PermissionFlagsBits.ManageRoles],
+      [first, 1, 0n],
+      [second, 2, 0n],
+    ] as const) {
+      const permission = String(permissions);
+      add(guild.roles, { id, name: id, position, permissions: permission, colors: {} });
+    }
+    add(guild.members, { user: { id: client.user?.id }, roles: [botRole] });
+    const userId = snowflake();
+    const member = add(guild.members, { user: { id: userId }, roles: [] }) as GuildMember;
+    await setReward(guild.id, 1, first);
+    await setReward(guild.id, 2, second);
+
+    // Un refus ne doit pas priver le membre de l'autre rôle.
+    put.mockRejectedValueOnce(new Error('Discord'));
+    const given = await giveRewards(member, 2);
+    expect(given).toHaveLength(1);
+    expect(patch).not.toHaveBeenCalled();
+    expect(put.mock.calls.map(([route]) => route).sort()).toEqual(
+      [first, second].map((id) => `/guilds/${guild.id}/members/${userId}/roles/${id}`).sort(),
     );
   });
 
