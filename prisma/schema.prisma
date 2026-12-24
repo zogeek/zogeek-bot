@@ -185,6 +185,9 @@ model GuildConfig {
   // Signalements (sans salon : fermés)
   reportsChannel     String?
   reportsRole        String? // Rôle notifié à chaque nouveau signalement
+
+  // Suivi des invitations
+  inviteTracking     Boolean @default(false)
   
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -492,6 +495,21 @@ model Birthday {
 
   @@id([guildId, userId])
   @@index([guildId, month, day])
+}
+
+// Dernière arrivée d'un membre, et l'invitation utilisée (voir `/invitetracker`)
+model Arrival {
+  guildId   String
+  userId    String
+  inviterId String?   // Vide : invitation inconnue, lien personnalisé du serveur ou lien d'un bot
+  code      String?   // Vide : invitation inconnue
+  recent    Boolean   @default(false) // Compte créé peu avant : ne compte pas pour l'inviteur
+  joinedAt  DateTime
+  leftAt    DateTime? // Vide : toujours présent
+
+  @@id([guildId, userId])
+  @@index([guildId, inviterId, joinedAt])
+  @@index([leftAt])
 }
 
 // Annonce programmée par l'équipe, une fois ou répétée
