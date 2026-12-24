@@ -14,14 +14,17 @@ export async function lockChannel(
   current: WriteAccess,
   apply: () => Promise<unknown>,
 ): Promise<void> {
-  await discordTransaction(async (tx) => {
-    await tx.channelLock.upsert({
-      where: { channelId },
-      create: { channelId, guildId, ...current },
-      update: current,
-    });
-    await apply();
-  });
+  await discordTransaction(
+    async (tx) => {
+      await tx.channelLock.upsert({
+        where: { channelId },
+        create: { channelId, guildId, ...current },
+        update: current,
+      });
+      await apply();
+    },
+    { moderation: true },
+  );
 }
 
 /**
@@ -33,15 +36,18 @@ export async function unlockChannel(
   isClosed: () => boolean,
   apply: (access: WriteAccess) => Promise<unknown>,
 ): Promise<void> {
-  await discordTransaction(async (tx) => {
-    // Lire et effacer d'un coup : deux /unlock simultanés ne rendent pas deux fois le même état.
-    const [saved] = await tx.$queryRaw<WriteAccess[]>`
+  await discordTransaction(
+    async (tx) => {
+      // Lire et effacer d'un coup : deux /unlock simultanés ne rendent pas deux fois le même état.
+      const [saved] = await tx.$queryRaw<WriteAccess[]>`
       DELETE FROM "ChannelLock" WHERE "channelId" = ${channelId}
       RETURNING "sendMessages", "sendMessagesInThreads"`;
-    if (!saved && !isClosed())
-      throw new UserError("Ce salon n'est pas verrouillé. Verrouille-le avec `/lock`.");
-    await apply(saved ?? { sendMessages: null, sendMessagesInThreads: null });
-  });
+      if (!saved && !isClosed())
+        throw new UserError("Ce salon n'est pas verrouillé. Verrouille-le avec `/lock`.");
+      await apply(saved ?? { sendMessages: null, sendMessagesInThreads: null });
+    },
+    { moderation: true },
+  );
 }
 
 /** Le salon a été supprimé. */
