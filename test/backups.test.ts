@@ -313,6 +313,62 @@ describe('sauvegardes', () => {
     expect(refused.result).toMatchObject({ roles: 1, failed: 0, limited: ['Admin'] });
   });
 
+  it("n'ouvre pas les salons recréés à un rôle impossible à remettre à sa place", async () => {
+    const { SendMessages, ViewChannel } = PermissionFlagsBits;
+    const access = (id: string, allow: bigint, deny = 0n) => ({
+      id,
+      type: OverwriteType.Role,
+      allow: String(allow),
+      deny: String(deny),
+    });
+    /** Salon privé recréé en même temps que le rôle Admin, qui y avait accès. */
+    const restore = async (botPosition: number) => {
+      const { guild, roles, channels, createChannel } = fakeGuild();
+      roles.set('admin', role('admin', 'Admin', 3));
+      roles.set('bot', role('bot', 'Bot', 4, true));
+      await createBackup(guild, 'admin');
+      const [backup] = await getBackups(guild.id);
+      const snapshot = await getSnapshot(guild.id, backup?.id ?? '');
+      const saved = snapshot.channels.find(({ id }) => id === 'txt');
+      if (!saved) throw new Error('Salon non sauvegardé');
+      saved.overwrites = [
+        access(guild.id, 0n, ViewChannel),
+        access('admin', ViewChannel, SendMessages),
+        access('modo', ViewChannel),
+      ];
+      // Sans permission sensible : son accès au salon est son seul pouvoir.
+      for (const saved of snapshot.roles) saved.permissions = String(SendMessages);
+      roles.delete('admin');
+      channels.delete('txt');
+      roles.set('bot', role('bot', 'Bot', botPosition, true));
+      Object.assign(guild.members.me ?? {}, {
+        permissions: new PermissionsBitField([SendMessages, ViewChannel]),
+        roles: { highest: roles.get('bot') },
+      });
+      const { limited } = await restoreSnapshot(guild, snapshot);
+      const options = createChannel.mock.calls[0]?.[0] as unknown as {
+        permissionOverwrites: { id: string; allow: bigint; deny: bigint }[];
+      };
+      return { limited, overwrites: options.permissionOverwrites };
+    };
+
+    const placed = await restore(4);
+    expect(placed.limited).toEqual([]);
+    expect(placed.overwrites).toContainEqual(
+      expect.objectContaining({ id: 'new-Admin', allow: ViewChannel }),
+    );
+
+    // Admin arrive sous Modo, qui pourrait se le donner et lire le salon.
+    const low = await restore(1.5);
+    expect(low.limited).toEqual(['Admin']);
+    expect(low.overwrites).toContainEqual(
+      expect.objectContaining({ id: 'new-Admin', allow: 0n, deny: SendMessages }),
+    );
+    expect(low.overwrites).toContainEqual(
+      expect.objectContaining({ id: 'modo', allow: ViewChannel }),
+    );
+  });
+
   it('continue quand un élément échoue', async () => {
     const { guild, channels, createChannel } = fakeGuild();
     await createBackup(guild, 'admin');

@@ -41,7 +41,7 @@ export const backupsModule: BotModule = {
                 ? `\n⚠️ ${plural(result.failed, 'élément manque', 'éléments manquent')} encore. Vérifie mes permissions, puis relance \`/backup restore\`.`
                 : '') +
               (result.limited.length > 0
-                ? `\n⚠️ Recréé sans permissions sensibles, car je n'ai pas pu remettre à leur place : ${truncate(result.limited.map((name) => `@${name}`).join(', '), 1000)}. Dans Paramètres du serveur > Rôles, remonte-les d'abord, puis rends-leur leurs permissions.`
+                ? `\n⚠️ Recréé sans permissions sensibles ni accès aux salons recréés, car je n'ai pas pu remettre à leur place : ${truncate(result.limited.map((name) => `@${name}`).join(', '), 1000)}. Dans Paramètres du serveur > Rôles, remonte-les d'abord, puis rends-leur leurs permissions et leurs salons.`
                 : ''),
           );
         } finally {
