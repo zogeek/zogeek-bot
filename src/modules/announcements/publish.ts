@@ -83,7 +83,7 @@ async function skip(
 }
 
 /** Un membre de l'équipe parti de lui-même n'est pas banni : ses annonces continuent. */
-async function isBanned(guild: Guild, userId: string): Promise<boolean> {
+export async function isBanned(guild: Guild, userId: string): Promise<boolean> {
   if (guild.members.cache.has(userId)) return false;
   try {
     await guild.bans.fetch({ user: userId, force: true });

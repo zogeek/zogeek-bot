@@ -20,6 +20,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 🔢 Compteurs         | `/counter`                                                                                                                                                                            |
 | 🎂 Anniversaires     | `/birthday` `/birthdays`                                                                                                                                                              |
 | 📣 Annonces          | `/announce`                                                                                                                                                                           |
+| 📺 YouTube           | `/youtube`                                                                                                                                                                            |
 | 📍 Messages collants | `/sticky`                                                                                                                                                                             |
 | 🎭 Rôles             | `/roles` `/temprole`                                                                                                                                                                  |
 | 🚩 Signalements      | `/report` `/reports`, et un clic droit sur un message                                                                                                                                 |
@@ -66,6 +67,7 @@ Pour que l'équipe soit notifiée des nouveaux tickets, permettre à tout le mon
 11. `/counter create` pour afficher le nombre de membres dans la liste des salons.
 12. `/sticky set` pour garder un rappel en bas d'un salon.
 13. `/applications settings`, puis `/applications create`, pour recruter.
+14. `/youtube add` pour annoncer les nouvelles vidéos d'une chaîne YouTube.
 
 ### Salons vocaux temporaires
 
@@ -132,6 +134,26 @@ Exemple, tous les vendredis à 18 h : `/announce create channel:#annonces time:1
 - Avec plus d'une heure de retard (bot arrêté, panne de Discord), l'annonce n'est pas publiée et le journal le signale. Une annonce répétée attend la date suivante. Une annonce unique est gardée, arrêtée.
 - Si le module est désactivé à l'heure prévue, la publication est passée de la même façon, sans message au journal.
 - 25 annonces au plus par serveur. Une annonce unique est effacée de la base une fois publiée.
+
+### Vidéos YouTube
+
+Exemple : `/youtube add account:https://www.youtube.com/@nom channel:#videos`. Il faut la permission « Gérer le serveur ». Aucune clé ni aucun compte YouTube n'est nécessaire.
+
+| Commande          | Effet                                                                                  |
+| ----------------- | -------------------------------------------------------------------------------------- |
+| `/youtube add`    | Suit une chaîne et annonce ses prochaines vidéos. Celles déjà en ligne ne le sont pas  |
+| `/youtube edit`   | Change le salon, le rôle, le texte ou les Shorts. `silent:True` retire le rôle notifié |
+| `/youtube remove` | Arrête de suivre une chaîne                                                            |
+| `/youtube list`   | Affiche les chaînes suivies et ce qui les bloque                                       |
+
+- Le bot lit les vidéos toutes les 10 minutes. Il en annonce 3 au plus par chaîne à chaque passage ; les suivantes attendent le prochain.
+- L'option `message` change le texte : `{chaine}`, `{titre}` et `{lien}` y sont remplacés. Sans `{lien}`, le lien est ajouté à la fin.
+- L'option `role` notifie un rôle, ou @everyone. Comme pour les annonces, il faut avoir soi-même le droit de le mentionner et d'écrire dans le salon, et le bot aussi.
+- Les Shorts sont annoncés, sauf avec `shorts:False`. YouTube donne aussi les directs et les premières dans la même liste, parfois avant leur début.
+- Après un arrêt du bot ou un salon fermé, les vidéos sorties depuis moins de 24 h sont encore annoncées. Les plus anciennes ne le sont pas.
+- Le journal signale une fois un salon où le bot ne peut plus écrire, et une chaîne que YouTube ne donne plus depuis 24 h.
+- Si le dernier membre qui a réglé une chaîne est banni, ses vidéos ne sont plus annoncées avant une nouvelle modification.
+- 10 chaînes au plus par serveur.
 
 ### Messages collants
 
@@ -321,6 +343,8 @@ Le bot lit les messages. Le texte d'un message supprimé et l'archive d'un ticke
 Le texte d'une suggestion, son auteur et les votes de chaque membre sont enregistrés jusqu'à `/suggestions delete`. Le bot n'affiche que le total des votes.
 
 Le texte d'un message collant et le dernier membre qui l'a réglé sont enregistrés jusqu'à `/sticky remove`, ou jusqu'à la suppression du salon.
+
+Pour une chaîne YouTube suivie, la base garde ses réglages et le dernier membre qui les a changés, jusqu'à `/youtube remove`. YouTube reçoit l'adresse du serveur qui héberge le bot et la chaîne demandée, rien sur les membres.
 
 Un message recopié sur le tableau d'honneur est visible dans ce salon jusqu'à sa suppression. La base ne garde que des identifiants, pas son texte.
 

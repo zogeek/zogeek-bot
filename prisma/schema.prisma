@@ -645,6 +645,26 @@ model Application {
   @@index([formId, userId])
 }
 
+// Chaîne YouTube dont les nouvelles vidéos sont annoncées, voir /youtube
+model YoutubeFollow {
+  id        String   @id @default(cuid())
+  guildId   String
+  youtubeId String   // Identifiant de la chaîne : « UC… »
+  title     String   // Nom de la chaîne, relu à chaque passage
+  channelId String
+  roleId    String?  // Rôle notifié ; celui du serveur pour @everyone
+  template  String?  // Texte de l'annonce, vide pour celui par défaut
+  shorts    Boolean  @default(true)
+  seen      String[] // Dernières vidéos déjà annoncées, ou en ligne au moment de l'ajout
+  createdBy String   // Dernier membre qui l'a réglée : s'il est banni, les annonces s'arrêtent
+
+  checkedAt DateTime @default(now()) // Dernière réponse de YouTube
+  createdAt DateTime @default(now())
+
+  @@unique([guildId, youtubeId])
+  @@index([youtubeId])
+}
+
 // Copie des rôles et des salons d'un serveur
 model Backup {
   id        String   @id @default(cuid())

@@ -22,6 +22,7 @@ import { ticketsModule } from './tickets';
 import { utilityModule } from './utility';
 import { voiceModule } from './voice';
 import { welcomeModule } from './welcome';
+import { youtubeModule } from './youtube';
 
 /** Seul endroit où un module s'enregistre. L'ordre est celui de /help. */
 export const modules: BotModule[] = [
@@ -39,6 +40,7 @@ export const modules: BotModule[] = [
   countersModule,
   birthdaysModule,
   announcementsModule,
+  youtubeModule,
   stickyModule,
   rolesModule,
   reportsModule,
