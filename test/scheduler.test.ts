@@ -107,6 +107,40 @@ describe('Scheduler', () => {
     expect(finished).toBe(true);
   });
 
+  it('ne retient pas les autres tâches derrière une tâche lente', async () => {
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    const run = vi.fn(({ value }: { value: number }) => (value === 1 ? slow : Promise.resolve()));
+    const { task, create, find } = setup(run);
+    await scheduleTask(task, { key: 'lente', runAt: PAST, payload: { value: 1 } });
+    // Seul l'intervalle est simulé : la base garde ses vrais délais.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const scheduler = create();
+    scheduler.start();
+    const tick = async () => {
+      vi.advanceTimersByTime(5_000);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    };
+    try {
+      await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+      await scheduleTask(task, { key: 'suivante', runAt: PAST, payload: { value: 2 } });
+      // Deux passages, pour vérifier aussi que la tâche lente n'est pas relancée, même
+      // si sa réservation est dépassée.
+      await prisma.scheduledTask.updateMany({
+        where: { type: task.type, key: 'lente' },
+        data: { lockedUntil: PAST },
+      });
+      await tick();
+      await tick();
+      expect(run.mock.calls.map(([{ value }]) => value)).toEqual([1, 2]);
+    } finally {
+      release();
+      await scheduler.stop();
+      vi.useRealTimers();
+    }
+    expect(await find()).toMatchObject({ key: 'lente' });
+  });
+
   it('résiste à une panne de deux heures', async () => {
     const outageEnd = later(2 * 3_600_000);
     let now = new Date();
