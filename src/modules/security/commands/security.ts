@@ -6,7 +6,6 @@ import {
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
-  roleMention,
 } from 'discord.js';
 
 import { customId } from '../../../core/custom-id';
@@ -18,7 +17,7 @@ import { Colors } from '../../../lib/colors';
 import { formatDuration, plural } from '../../../lib/format';
 import { missingPermissions } from '../../../lib/permissions';
 import { assertAssignableRole } from '../../../lib/roles';
-import { settingsMessage } from '../../../lib/settings';
+import { roleSetting, settingsMessage } from '../../../lib/settings';
 import {
   FILTERS,
   activeFilters,
@@ -224,7 +223,7 @@ export const security: Command = {
           },
           {
             name: '✅ Rôle vérifié',
-            value: config.verifiedRole ? roleMention(config.verifiedRole) : 'Aucun',
+            value: roleSetting(guild, config.verifiedRole, 'Aucun', { given: true }),
             inline: true,
           },
         ],

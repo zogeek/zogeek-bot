@@ -9,7 +9,7 @@ import {
 
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
-import { assertAssignableRole } from '../../../lib/roles';
+import { assertAssignableRole, roleProblem } from '../../../lib/roles';
 import { getRewards, removeReward, setReward } from '../reward.service';
 
 const levelOption = (option: SlashCommandIntegerOption) =>
@@ -46,7 +46,7 @@ export const rewards: Command = {
   botPermissions: [PermissionFlagsBits.ManageRoles],
 
   async execute(interaction) {
-    const { guildId, options } = interaction;
+    const { guild, guildId, options } = interaction;
     const subcommand = options.getSubcommand();
     let content: string | undefined;
     if (subcommand === 'set') {
@@ -61,15 +61,25 @@ export const rewards: Command = {
       content = `✅ Récompense du niveau **${level}** supprimée. Les membres gardent leur rôle.`;
     }
 
-    const lines = (await getRewards(guildId)).map(
-      ({ level, roleId }) => `Niveau **${level}** · ${roleMention(roleId)}`,
-    );
+    const problems: string[] = [];
+    const lines = (await getRewards(guildId)).map(({ level, roleId }) => {
+      const role = guild.roles.cache.get(roleId);
+      if (!role) return `Niveau **${level}** · ⚠️ rôle supprimé, choisis-en un autre`;
+      const problem = roleProblem(role);
+      if (problem) problems.push(problem);
+      return `Niveau **${level}** · ${roleMention(roleId)}${problem ? ' ⚠️' : ''}`;
+    });
     const embed = new EmbedBuilder()
       .setColor(Colors.primary)
       .setTitle('🎁 Récompenses de niveau')
       .setDescription(
         lines.join('\n') || 'Aucune pour le moment. Ajoute la première avec `/rewards set`.',
       );
+    // Trois suffisent pour commencer, et tiennent dans un champ.
+    if (problems.length > 0) {
+      embed.addFields({ name: '⚠️ Rôles non donnés', value: problems.slice(0, 3).join('\n') });
+    }
+
     await interaction.reply({
       content,
       embeds: [embed],

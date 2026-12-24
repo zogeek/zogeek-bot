@@ -7,8 +7,6 @@ import {
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
-  channelMention,
-  roleMention,
 } from 'discord.js';
 
 import { customId } from '../../../core/custom-id';
@@ -17,7 +15,7 @@ import { getGuildSettings, updateGuildConfig } from '../../../core/guild-setting
 import type { Command } from '../../../core/module';
 import { assertCanSend } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
-import { settingsMessage } from '../../../lib/settings';
+import { channelSetting, roleSetting, settingsMessage } from '../../../lib/settings';
 
 export const tickets: Command = {
   data: new SlashCommandBuilder()
@@ -58,7 +56,7 @@ export const tickets: Command = {
   botPermissions: [PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles],
 
   async execute(interaction) {
-    const { guildId, options, channel } = interaction;
+    const { guild, guildId, options, channel } = interaction;
     if (options.getSubcommand() === 'panel') {
       if (!channel) throw new UserError('Lance cette commande dans un salon de texte.');
       assertCanSend(channel, [PermissionFlagsBits.EmbedLinks]);
@@ -104,13 +102,13 @@ export const tickets: Command = {
         [
           {
             name: '👥 Équipe',
-            value: config.ticketRole
-              ? roleMention(config.ticketRole)
-              : 'Les membres qui gèrent les salons',
+            value: roleSetting(guild, config.ticketRole, 'Les membres qui gèrent les salons', {
+              given: false,
+            }),
           },
           {
             name: '📁 Catégorie des nouveaux tickets',
-            value: config.ticketCategory ? channelMention(config.ticketCategory) : 'Aucune',
+            value: channelSetting(guild, config.ticketCategory, 'Aucune'),
           },
         ],
         {

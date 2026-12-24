@@ -1,22 +1,14 @@
-import {
-  ChannelType,
-  MessageFlags,
-  PermissionFlagsBits,
-  SlashCommandBuilder,
-  channelMention,
-  roleMention,
-} from 'discord.js';
+import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
-import { assertCanSend } from '../../../lib/channels';
+import { assertCanSend, sendProblem } from '../../../lib/channels';
 import { truncate } from '../../../lib/format';
 import { assertAssignableRole } from '../../../lib/roles';
-import { settingsMessage } from '../../../lib/settings';
-import { DEFAULT_WELCOME, fillTemplate } from '../welcome.service';
-
-const VARIABLES = '{membre}, {pseudo}, {serveur}, {nombre}';
+import { channelSetting, roleSetting, settingsMessage } from '../../../lib/settings';
+import { variableList, variableWarning } from '../../../lib/template';
+import { DEFAULT_WELCOME, VARIABLES, fillTemplate } from '../welcome.service';
 
 export const welcome: Command = {
   data: new SlashCommandBuilder()
@@ -37,7 +29,7 @@ export const welcome: Command = {
         .addStringOption((option) =>
           option
             .setName('text')
-            .setDescription(`Texte à envoyer. Variables : ${VARIABLES}`)
+            .setDescription(`Texte à envoyer. Variables : ${variableList(VARIABLES)}`)
             .setMaxLength(1500),
         ),
     )
@@ -70,8 +62,9 @@ export const welcome: Command = {
     ),
 
   async execute(interaction) {
-    const { guildId, options, member } = interaction;
+    const { guild, guildId, options, member } = interaction;
     const subcommand = options.getSubcommand();
+    let warning = '';
 
     if (subcommand === 'message') {
       const channel = options.getChannel('channel', true, [ChannelType.GuildText]);
@@ -82,6 +75,7 @@ export const welcome: Command = {
         welcomeChannel: channel.id,
         welcomeMessage: text ?? config.welcomeMessage ?? DEFAULT_WELCOME,
       });
+      warning = variableWarning(text, VARIABLES);
     } else if (subcommand === 'goodbye') {
       const text = options.getString('text');
       const { config } = await getGuildSettings(guildId);
@@ -89,6 +83,7 @@ export const welcome: Command = {
         throw new UserError("Il manque un salon. Choisis-le d'abord avec `/welcome message`.");
       }
       await updateGuildConfig(guildId, { goodbyeMessage: text });
+      warning = variableWarning(text, VARIABLES);
     } else if (subcommand === 'role') {
       const role = options.getRole('role');
       if (role) assertAssignableRole(member, role);
@@ -110,22 +105,26 @@ export const welcome: Command = {
         [
           {
             name: '📣 Salon',
-            value: config.welcomeChannel
-              ? channelMention(config.welcomeChannel)
-              : 'Aucun. Choisis-le avec `/welcome message`.',
+            value: channelSetting(
+              guild,
+              config.welcomeChannel,
+              'Aucun. Choisis-le avec `/welcome message`.',
+              sendProblem,
+            ),
             inline: true,
           },
           {
             name: '🎭 Rôle automatique',
-            value: config.autoRole ? roleMention(config.autoRole) : 'Aucun',
+            value: roleSetting(guild, config.autoRole, 'Aucun', { given: true }),
             inline: true,
           },
           { name: '📥 Message de bienvenue', value: preview(config.welcomeMessage) },
           { name: '📤 Message de départ', value: preview(config.goodbyeMessage) },
         ],
         {
-          done: subcommand === 'view' ? undefined : '✅ Accueil enregistré. Voici un aperçu.',
-          footer: `Variables des messages : ${VARIABLES}`,
+          done:
+            subcommand === 'view' ? undefined : `✅ Accueil enregistré. Voici un aperçu.${warning}`,
+          footer: `Variables des messages : ${variableList(VARIABLES)}`,
         },
       ),
       flags: MessageFlags.Ephemeral,

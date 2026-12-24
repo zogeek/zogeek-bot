@@ -24,22 +24,26 @@ export function categoryWithRoom(
     : undefined;
 }
 
-/** Refuse un salon où le bot ne pourrait pas envoyer ses messages. */
-export function assertCanSend(
+/** Raison pour laquelle le bot ne peut pas envoyer ses messages dans ce salon, ou `null`. */
+export function sendProblem(
   channel: GuildBasedChannel,
   extra: PermissionResolvable[] = [],
-): void {
+): string | null {
   const me = channel.guild.members.me;
   const send = channel.isThread()
     ? PermissionFlagsBits.SendMessagesInThreads
     : PermissionFlagsBits.SendMessages;
   const needed = [PermissionFlagsBits.ViewChannel, send, ...extra];
-  if (!me) return;
+  if (!me) return null;
   const permissions = channel.permissionsFor(me);
-  if (permissions.has(needed)) return;
-  throw new UserError(
-    `Je ne peux pas écrire dans ${channel}. ${missingPermissions(permissions.missing(needed))}`,
-  );
+  if (permissions.has(needed)) return null;
+  return `Je ne peux pas écrire dans ${channel}. ${missingPermissions(permissions.missing(needed))}`;
+}
+
+/** Refuse un salon où le bot ne pourrait pas envoyer ses messages. */
+export function assertCanSend(channel: GuildBasedChannel, extra?: PermissionResolvable[]): void {
+  const problem = sendProblem(channel, extra);
+  if (problem) throw new UserError(problem);
 }
 
 /**
