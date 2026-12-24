@@ -91,7 +91,12 @@ export async function setParticipantsAccess(channel: TextChannel, visible: boole
     ({ id, type }) => type === OverwriteType.Member && id !== channel.client.user.id,
   );
   for (const { id } of participants) {
-    await channel.permissionOverwrites.edit(id, { ViewChannel: visible });
+    // Sans `type`, discord.js cherche l'ID dans son cache et échoue si le membre n'y est pas.
+    await channel.permissionOverwrites.edit(
+      id,
+      { ViewChannel: visible },
+      { type: OverwriteType.Member },
+    );
   }
 }
 
