@@ -37,7 +37,10 @@ export const roleEndTask = defineTask({
     if (!guildId) throw new Error("Rôle d'anniversaire sans serveur");
     let member: GuildMember;
     try {
-      member = await (await client.guilds.fetch(guildId)).members.fetch(userId);
+      const guild = await client.guilds.fetch(guildId);
+      // Pendant une panne, ses rôles peuvent manquer : celui-ci semblerait déjà retiré.
+      if (!guild.available) throw new Error('Serveur Discord indisponible');
+      member = await guild.members.fetch(userId);
     } catch (error) {
       if (isGone(error)) return;
       throw error;

@@ -233,17 +233,23 @@ describe('annonce des anniversaires', () => {
 });
 
 describe('fin du rôle d’anniversaire', () => {
-  const run = (fetch: () => Promise<unknown>) =>
+  const run = (fetch: () => Promise<unknown>, available = true) =>
     roleEndTask.run(
       { userId: snowflake(), roleId: 'role' },
       {
         client: {
-          guilds: { fetch: () => Promise.resolve({ members: { fetch } }) },
+          guilds: { fetch: () => Promise.resolve({ available, members: { fetch } }) },
         } as unknown as Client<true>,
         guildId: snowflake(),
         attempt: 1,
       },
     );
+
+  // Ses rôles manquent alors en mémoire : celui du jour semblerait déjà retiré, et resterait.
+  it('attend le retour du serveur pendant une panne de Discord', async () => {
+    const member = { roles: { cache: new Set(), remove: vi.fn() } };
+    await expect(run(() => Promise.resolve(member), false)).rejects.toThrow('indisponible');
+  });
 
   it('retire le rôle, accepte un membre parti et signale une panne', async () => {
     const remove = vi.fn(() => Promise.resolve());
