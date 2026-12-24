@@ -563,6 +563,20 @@ enum CounterType {
   ROLE
 }
 
+// Message que le bot garde en bas d'un salon, voir /sticky
+model StickyMessage {
+  channelId String   @id // Un seul par salon
+  guildId   String
+  content   String
+  messageId String   // Dernière publication, à supprimer quand il redescend
+  createdBy String   // Dernier membre qui l'a réglé
+  version   Int      @default(1) // Augmente à chaque modification du texte
+
+  createdAt DateTime @default(now())
+
+  @@index([guildId, createdAt])
+}
+
 // Copie des rôles et des salons d'un serveur
 model Backup {
   id        String   @id @default(cuid())
