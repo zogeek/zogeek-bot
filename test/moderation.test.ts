@@ -104,6 +104,14 @@ describe('sanctions', () => {
     expect((await getSanctions(guildId, userId)).total).toBe(1);
   });
 
+  it('enregistre la sanction même si Discord met plus de 10 secondes à répondre', async () => {
+    const temporary = newBan(later());
+    const { guildId, userId } = temporary;
+    await applySanction(temporary, () => new Promise((resolve) => setTimeout(resolve, 11_000)));
+    expect(await findTask(guildId, userId)).not.toBeNull();
+    expect((await getSanctions(guildId, userId)).total).toBe(1);
+  }, 20_000);
+
   it('garde une seule tâche pour des bannissements simultanés', async () => {
     const temporary = newBan(later());
     const { guildId, userId } = temporary;

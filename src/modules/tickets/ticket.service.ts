@@ -1,7 +1,7 @@
 import { UserError } from '../../core/errors';
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
-import { prisma } from '../../database/client';
+import { DISCORD_TRANSACTION, prisma } from '../../database/client';
 import type { Ticket } from '../../generated/prisma/client';
 
 /** Ouvre un ticket. Un membre ne peut en avoir qu'un ouvert à la fois. */
@@ -38,7 +38,7 @@ export async function openTicket(options: {
       return tx.ticket.create({
         data: { guildId, ownerId, subject, number, channelId: channel.id },
       });
-    });
+    }, DISCORD_TRANSACTION);
   } catch (error) {
     // Ne pas laisser un salon que la base ne connaît pas.
     await channel?.delete().catch((deleteError: unknown) => {
@@ -67,7 +67,7 @@ export async function closeTicket(
     });
     if (count === 0) throw new UserError('Ce ticket est déjà fermé.');
     await apply();
-  });
+  }, DISCORD_TRANSACTION);
 }
 
 export async function reopenTicket(ticket: Ticket, apply: () => Promise<unknown>): Promise<void> {
@@ -78,7 +78,7 @@ export async function reopenTicket(ticket: Ticket, apply: () => Promise<unknown>
     });
     if (count === 0) throw new UserError('Ce ticket est déjà ouvert.');
     await apply();
-  });
+  }, DISCORD_TRANSACTION);
 }
 
 export async function claimTicket(ticket: Ticket, userId: string): Promise<void> {

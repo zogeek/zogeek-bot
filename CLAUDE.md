@@ -51,7 +51,7 @@ Ne pas le refaire dans les commandes :
 - Modifier un solde, un inventaire ou de l'XP : `prisma.$transaction`, puis `lockUsers` avec **tous** les profils concernés en un seul appel, puis vérifier et écrire avec `tx`. Lire le solde avant le verrou permettrait de dépenser deux fois les mêmes coins.
 - Tout mouvement de coins gagnés, dépensés ou transférés crée une `Transaction` dans la même transaction.
 - Changement de schéma : ajouter un dossier dans `prisma/migrations/` et ne jamais modifier une migration existante. Demander avant toute commande qui modifie la base pointée par `.env` (`npm run db:migrate`, `prisma migrate`, `prisma db`).
-- Action Discord liée à une écriture (bannir, créer un salon, donner un rôle) : l'appeler en dernier dans la transaction, pour que rien ne soit enregistré si Discord refuse (voir `applySanction`).
+- Action Discord liée à une écriture (bannir, créer un salon, donner un rôle) : l'appeler en dernier dans la transaction, pour que rien ne soit enregistré si Discord refuse, et passer `DISCORD_TRANSACTION` à `$transaction` (voir `applySanction`).
 - Les fichiers de test tournent en parallèle sur la même base : ne jamais vider une table entière, filtrer sur un `guildId` unique.
 - Toute logique qui touche à des soldes ou à un verrou a un test d'accès simultanés (`race` dans `test/helpers.ts`).
 

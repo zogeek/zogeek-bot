@@ -1,5 +1,5 @@
 import { UserError } from '../../core/errors';
-import { prisma } from '../../database/client';
+import { DISCORD_TRANSACTION, prisma } from '../../database/client';
 import { lockUsers } from '../../database/users';
 import { TransactionType, type Item, type ItemCategory } from '../../generated/prisma/client';
 import { MAX_AMOUNT, assertBalance } from './economy.service';
@@ -116,5 +116,5 @@ export async function useItem(
     await take(tx, user.id, itemId, 1);
     await apply(item.roleId);
     return item;
-  });
+  }, DISCORD_TRANSACTION);
 }

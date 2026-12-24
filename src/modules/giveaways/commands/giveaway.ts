@@ -8,7 +8,7 @@ import {
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { cancelTask, scheduleTask } from '../../../core/scheduler';
-import { prisma } from '../../../database/client';
+import { DISCORD_TRANSACTION, prisma } from '../../../database/client';
 import { assertCanSend } from '../../../lib/channels';
 import { isGone } from '../../../lib/discord-errors';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
@@ -104,7 +104,7 @@ export const giveaway: Command = {
         );
         const message = await channel.send(giveawayMessage(created, 0));
         await tx.giveaway.update({ where: { id: created.id }, data: { messageId: message.id } });
-      });
+      }, DISCORD_TRANSACTION);
       await interaction.editReply('✅ Giveaway lancé !');
       return;
     }
