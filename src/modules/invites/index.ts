@@ -22,7 +22,12 @@ export const invitesModule: BotModule = {
   commands: [invites, invitetracker],
   components: [topPages, invitedPages],
   events: [
-    defineEvent({ event: 'guildMemberAdd', execute: (member) => inviteTracker.join(member) }),
+    defineEvent({
+      event: 'guildMemberAdd',
+      // Rien n'est noté pendant ce temps, mais le relevé des invitations devient faux.
+      evenIfDisabled: true,
+      execute: (member) => inviteTracker.join(member),
+    }),
     defineEvent({
       event: 'guildMemberRemove',
       // Sinon un membre parti pendant ce temps compterait toujours.

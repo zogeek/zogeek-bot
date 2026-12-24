@@ -1,6 +1,7 @@
 import {
   DiscordAPIError,
   RESTJSONErrorCodes,
+  ReactionType,
   Routes,
   type APIUser,
   type Guild,
@@ -47,12 +48,17 @@ async function canCopy(source: GuildBasedChannel, board: GuildBasedChannel): Pro
  * le total gardé en mémoire est faux après un redémarrage ou une coupure.
  */
 async function countStars(channel: GuildBasedChannel, messageId: string, authorId: string) {
-  const users = (await channel.client.rest.get(
-    Routes.channelMessageReaction(channel.id, messageId, encodeURIComponent(STAR)),
-    { query: new URLSearchParams({ limit: String(MAX_STARS) }) },
-  )) as APIUser[];
-  if (users.length >= MAX_STARS) return MAX_STARS;
-  return users.filter(({ id, bot }) => !bot && id !== authorId).length;
+  const voters = new Set<string>();
+  // Discord range les super réactions à part. Un membre peut avoir mis les deux.
+  for (const type of [ReactionType.Normal, ReactionType.Super]) {
+    const users = (await channel.client.rest.get(
+      Routes.channelMessageReaction(channel.id, messageId, encodeURIComponent(STAR)),
+      { query: new URLSearchParams({ limit: String(MAX_STARS), type: String(type) }) },
+    )) as APIUser[];
+    if (users.length >= MAX_STARS) return MAX_STARS;
+    for (const { id, bot } of users) if (!bot && id !== authorId) voters.add(id);
+  }
+  return Math.min(voters.size, MAX_STARS);
 }
 
 /** Oublie le message et supprime sa copie, si elle existe encore. */

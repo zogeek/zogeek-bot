@@ -54,6 +54,7 @@ Ne pas le refaire dans les commandes :
 - **Invitation utilisée par un membre** : Discord ne la donne pas. `inviteTracker` (`src/modules/invites/tracker.ts`) la déduit et l'enregistre dans `Arrival` ; `code` vide veut dire inconnue. Ne pas relire les invitations ailleurs pour la deviner.
 - **Annonce programmée** : `createdBy` est le dernier membre qui l'a réglée. Toute modification le met à jour : s'il est banni, l'annonce s'arrête.
 - **Module désactivé** : `disabledNote` dans le `BotModule` dit à l'équipe ce qui continue ou se bloque quand elle le coupe avec `/modules disable`.
+- **Message d'un membre recopié ailleurs** : `messageText` et `messageFiles` (`src/lib/message-content.ts`), jamais `message.content` seul : il est vide pour un message transféré, un sondage ou un sticker.
 - **Long texte écrit par un membre** : `keepDraft` (`src/lib/draft.ts`) lui rend son texte en cas de refus.
 - **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules. Avant d'y recopier le contenu d'un salon, vérifier `wouldExpose` (`auditWouldExpose` pour une action d'audit) : le journal peut être visible par tous.
 

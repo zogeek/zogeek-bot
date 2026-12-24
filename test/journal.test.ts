@@ -51,6 +51,9 @@ async function logged(source: string[], journal: string[], type = ChannelType.Gu
     content: 'texte-prive',
     author: { bot: false, toString: () => '<@1>' },
     channel: deletedFrom,
+    messageSnapshots: new Collection(),
+    stickers: new Collection(),
+    poll: null,
     attachments: new Collection([['1', { name: 'piece-jointe.png' }]]),
   } as unknown as Message<true>;
   const listener = logsModule.events?.find(({ event }) => event === 'messageDelete');

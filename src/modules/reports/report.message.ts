@@ -23,6 +23,7 @@ import { isGone } from '../../lib/discord-errors';
 import { noMaskedLinks, plural, quoteNextLines, truncate } from '../../lib/format';
 import { LatestRunner } from '../../lib/latest-runner';
 import { describeMember } from '../../lib/members';
+import { messageFiles, messageText } from '../../lib/message-content';
 import { countWarnings } from '../moderation/warn.service';
 import { getDetails, movePost, type ReportDetails } from './report.service';
 
@@ -36,8 +37,10 @@ const STATUS: Record<ReportStatus, { label: string; color: number }> = {
 
 /** Copie du message signalé : son auteur peut le modifier ou le supprimer ensuite. */
 export function quoteMessage(message: Message<true>): APIEmbed {
-  const files = message.attachments.map((file) => `📎 ${file.name}`).join('\n');
-  const text = [truncate(noMaskedLinks(message.content), 1500), truncate(files, 400)]
+  const files = messageFiles(message)
+    .map((file) => `📎 ${file.name}`)
+    .join('\n');
+  const text = [truncate(noMaskedLinks(messageText(message)), 1500), truncate(files, 400)]
     .filter(Boolean)
     .join('\n\n');
   return new EmbedBuilder()

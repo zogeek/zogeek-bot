@@ -2,6 +2,7 @@ import { EmbedBuilder, hyperlink, type Attachment, type Message } from 'discord.
 
 import { Colors } from '../../lib/colors';
 import { noMaskedLinks, truncate } from '../../lib/format';
+import { messageFiles, messageText } from '../../lib/message-content';
 
 /** Personnes lues au plus pour un message. Au-delà, le total exact n'apporte rien. */
 export const MAX_STARS = 100;
@@ -11,12 +12,13 @@ const isSpoiler = (file: Attachment) => file.spoiler || file.name.startsWith('SP
 
 /** Copie d'un message, avec ses étoiles et un lien vers l'original. */
 export function starMessage(message: Message<true>, stars: number) {
-  const { attachments, author, channel, content, createdAt, member, url } = message;
+  const { author, channel, createdAt, member, url } = message;
+  const attachments = messageFiles(message);
   const image = attachments.find(
     (file) => !isSpoiler(file) && file.contentType?.startsWith('image/') === true,
   );
   const files = attachments.filter((file) => file !== image).map((file) => `📎 ${file.name}`);
-  const text = truncate(noMaskedLinks(content), 3000);
+  const text = truncate(noMaskedLinks(messageText(message)), 3000);
   const embed = new EmbedBuilder()
     .setColor(Colors.gold)
     .setAuthor({
