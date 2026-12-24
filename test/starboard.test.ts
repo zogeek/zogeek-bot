@@ -64,18 +64,22 @@ async function setup(stars = 2) {
 
   /** Messages des membres : absents du cache de discord.js, comme après un redémarrage. */
   const messages = new Map<string, Record<string, unknown>>();
-  const reactions = new Map<string, { id: string; bot?: boolean }[]>();
+  const reactions = new Map<string, { id: string; bot?: boolean; burst?: boolean }[]>();
   /** Copies visibles sur le tableau. */
   const copies = new Map<string, Sent>();
 
   const author = { id: snowflake(), username: 'zoé', discriminator: '0', avatar: null };
-  const get = vi.fn(async (route: string) => {
+  const get = vi.fn(async (route: string, options?: { query?: URLSearchParams }) => {
     await new Promise((resolve) => setTimeout(resolve, 2));
     const [, messageId = '', kind] =
       /^\/channels\/\d+\/messages\/(\d+)(\/reactions)?/.exec(route) ?? [];
     const message = messages.get(messageId);
     if (!message) throw unknownMessage();
-    return kind ? [...(reactions.get(messageId) ?? [])] : message;
+    // Comme Discord : les super réactions sont dans une liste à part.
+    const burst = options?.query?.get('type') === '1';
+    return kind
+      ? (reactions.get(messageId) ?? []).filter((user) => Boolean(user.burst) === burst)
+      : message;
   });
   const post = vi.fn((route: string, options?: { body?: unknown }) => {
     const id = snowflake();
@@ -136,7 +140,10 @@ async function setup(stars = 2) {
     user_id: userId,
     emoji: { id: null, name },
   });
-  const star = (id: string, user: { id: string; bot?: boolean } = { id: snowflake() }): Event => {
+  const star = (
+    id: string,
+    user: { id: string; bot?: boolean; burst?: boolean } = { id: snowflake() },
+  ): Event => {
     reactions.get(id)?.push(user);
     return ['MessageReactionAdd', reaction(id, user.id)];
   };
@@ -213,6 +220,17 @@ describe("tableau d'honneur : étoiles", () => {
     expect(get).not.toHaveBeenCalled();
     await play(star(id));
     expect(copies.size).toBe(1);
+  });
+
+  it('compte les super réactions, et une seule fois chaque membre', async () => {
+    const { play, write, star, author, shown } = await setup(2);
+    const id = write();
+    const both = snowflake();
+    await play(star(id, { id: both }), star(id, { id: both, burst: true }));
+    await play(star(id, { ...author, burst: true }));
+    expect(shown()).toEqual([]);
+    await play(star(id, { id: snowflake(), burst: true }));
+    expect(shown()[0]?.content).toContain('**2**');
   });
 
   it('garde la copie sous le seuil et la retire à zéro', async () => {
