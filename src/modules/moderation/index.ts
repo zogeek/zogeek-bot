@@ -22,6 +22,7 @@ export const moderationModule: BotModule = {
   label: 'Modération',
   emoji: '🛡️',
   description: 'Sanctionne, relis les historiques et garde les salons propres',
+  disabledNote: 'Les bannissements temporaires se terminent quand même à la date prévue.',
   // GuildModeration : pour voir les débannissements faits à la main.
   intents: [GatewayIntentBits.GuildModeration],
   commands: [

@@ -19,7 +19,7 @@ import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { assertServerWide, permissionNames } from '../../../lib/permissions';
 import { assertAbove, assertAssignableRole } from '../../../lib/roles';
 import { auditReason, reasonLine } from '../../moderation/checks';
-import { announceStart } from '../temp-role.message';
+import { announceRemoval, announceStart } from '../temp-role.message';
 import { giveTempRole, listTempRoles, removeTempRole } from '../temp-role.service';
 
 const PAGE_SIZE = 10;
@@ -32,15 +32,16 @@ async function listPage(guildId: string, viewerId: string, userId: string | null
     const end =
       expiresAt > now
         ? `fin ${time(expiresAt, TimestampStyles.RelativeTime)}`
-        : `⚠️ terminé ${time(expiresAt, TimestampStyles.RelativeTime)}, mais pas encore retiré`;
+        : `⚠️ terminé ${time(expiresAt, TimestampStyles.RelativeTime)}, mais pas encore retiré. Essaie \`/temprole remove\``;
     return `${userMention(owner)} · ${roleMention(roleId)}\n${end}, donné par ${userMention(givenBy)}`;
   });
+  const empty = userId
+    ? `${userMention(userId)} n'a aucun rôle temporaire.`
+    : 'Aucun rôle temporaire en cours.';
   const embed = new EmbedBuilder()
     .setColor(Colors.primary)
     .setTitle('⏳ Rôles temporaires')
-    .setDescription(
-      lines.join('\n\n') || 'Aucun rôle temporaire en cours. Donnes-en un avec `/temprole add`.',
-    );
+    .setDescription(lines.join('\n\n') || `${empty} Donnes-en un avec \`/temprole add\`.`);
   return pagedMessage(
     embed,
     pages,
@@ -133,11 +134,12 @@ export const temprole: Command = {
       const target = options.getUser('user', true);
       assertAbove(moderator, role);
       await interaction.deferReply();
-      await removeTempRole(guild, target.id, role, auditReason(interaction, null));
+      const member = await removeTempRole(guild, target.id, role, auditReason(interaction, null));
       await interaction.editReply({
         content: `➖ ${target} n'a plus le rôle temporaire ${role}.`,
         allowedMentions: { parse: [] },
       });
+      await announceRemoval(guild, role, { userId: target.id, member, removedBy: user.id });
       return;
     }
 

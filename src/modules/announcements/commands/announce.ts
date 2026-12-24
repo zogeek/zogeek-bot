@@ -70,6 +70,7 @@ const repeatOption = (option: SlashCommandStringOption) =>
 function describe(guild: Guild, row: Announcement): string {
   const { channelId, roleId, nextRunAt, repeat, problem, createdBy, content } = row;
   const channel = guild.channels.cache.get(channelId);
+  const closed = channel ? sendProblem(channel) : null;
   const silent = channel && mentionProblem(channel, roleId);
   const when = nextRunAt
     ? `🗓️ ${time(nextRunAt, TimestampStyles.LongDateTime)} (${time(nextRunAt, TimestampStyles.RelativeTime)})`
@@ -77,10 +78,12 @@ function describe(guild: Guild, row: Announcement): string {
   return [
     when,
     `🔁 ${REPEATS[repeat]}`,
-    `📍 ${channelSetting(guild, channelId, '', sendProblem)}`,
+    `📍 ${channelSetting(guild, channelId, '', () => closed && 'Je ne peux pas y écrire.')}`,
     roleId && `🔔 ${mentionText(guild.id, roleId)}`,
     silent && `⚠️ ${silent}`,
-    problem && `⚠️ Dernière publication manquée : ${problem}`,
+    // Un salon fermé est expliqué une seule fois, sous la liste.
+    problem &&
+      `⚠️ Dernière publication manquée${problem === closed ? '.' : ` : ${truncate(problem, 300)}`}`,
     `👤 ${userMention(createdBy)}`,
     `> ${noMaskedLinks(truncate(content.replace(/\s+/g, ' '), 150))}`,
   ]
@@ -97,6 +100,12 @@ async function listPage(guild: Guild, viewerId: string, page: number) {
       rows.map((row) => describe(guild, row)).join('\n\n') ||
         'Aucune pour le moment. Prépares-en une avec `/announce create`.',
     );
+  const channels = new Set(rows.map(({ channelId }) => guild.channels.cache.get(channelId)));
+  const problems = [...channels].map((channel) => channel && sendProblem(channel)).filter(Boolean);
+  // Trois suffisent pour commencer, et tiennent dans un champ.
+  if (problems.length > 0) {
+    embed.addFields({ name: '⚠️ Salons fermés', value: problems.slice(0, 3).join('\n') });
+  }
   return pagedMessage(
     embed,
     pages,

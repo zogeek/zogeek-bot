@@ -16,6 +16,7 @@ import { eligibility, endTask } from '../src/modules/giveaways/end.task';
 import {
   countEntries,
   drawGiveaway,
+  getGiveaway,
   rerollGiveaway,
   toggleEntry,
 } from '../src/modules/giveaways/giveaway.service';
@@ -249,6 +250,13 @@ describe('clic au moment de la fin', () => {
       [giveaway.id],
     );
   };
+
+  it('ne parle pas de liste à un membre qui clique sur un giveaway annulé', async () => {
+    const gone = { id: snowflake(), guildId: snowflake() };
+    await expect(click(gone, () => Promise.resolve())).rejects.toThrow('annulé');
+    // La commande, elle, a une liste : si elle est vide, la suite est de lancer un giveaway.
+    await expect(getGiveaway(gone.guildId, gone.id)).rejects.toThrow('/giveaway create');
+  });
 
   it("n'inscrit et ne retire plus personne après la fin ou le tirage", async () => {
     const ended = await createGiveaway();

@@ -27,6 +27,7 @@ import {
   createReminder,
   deleteReminder,
   getReminders,
+  goesPrivate,
   reminderTask,
 } from '../src/modules/utility/reminder.service';
 import { welcomeModule } from '../src/modules/welcome';
@@ -321,6 +322,30 @@ describe('rappel dans un salon', () => {
     );
     return { inChannel: sendChannel.mock.calls.length, inPrivate: sendPrivate.mock.calls.length };
   }
+
+  it('annonce dès la création qu’il arrivera en privé', async () => {
+    const channel = (own: bigint[], bots: bigint[], extra: object = {}) =>
+      ({
+        isDMBased: () => false,
+        isThread: () => false,
+        guild: {
+          members: {
+            me: 'bot',
+            fetch: () => Promise.resolve({ isCommunicationDisabled: () => false }),
+          },
+        },
+        permissionsFor: (who: unknown) => new PermissionsBitField(who === 'bot' ? bots : own),
+        toString: () => '#salon',
+        ...extra,
+      }) as unknown as GuildBasedChannel;
+    const all = [ViewChannel, SendMessages];
+    expect(await goesPrivate(channel(all, all), '1')).toBe(false);
+    expect(await goesPrivate(channel([ViewChannel], all), '1')).toBe(true);
+    expect(await goesPrivate(channel(all, [ViewChannel]), '1')).toBe(true);
+    // Le rappel est déjà enregistré : une panne ne doit pas faire échouer la commande.
+    const guild = { members: { me: null, fetch: () => Promise.reject(new Error('réseau')) } };
+    expect(await goesPrivate(channel(all, all, { guild }), '1')).toBe(false);
+  });
 
   it("n'y écrit que si le membre pourrait le faire lui-même", async () => {
     const [publicly, privately] = [

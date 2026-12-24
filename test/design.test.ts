@@ -21,11 +21,12 @@ import type { Command } from '../src/core/module';
 import { Registry } from '../src/core/registry';
 import { prisma } from '../src/database/client';
 import { SanctionType, TransactionType } from '../src/generated/prisma/client';
-import { plural, rankLabel, truncate } from '../src/lib/format';
+import { formatCoins, plural, rankLabel, truncate } from '../src/lib/format';
 import { requireMember } from '../src/lib/members';
 import { pageButton, pagedMessage, paginate } from '../src/lib/pagination';
 import { missingPermissions, permissionChanges, permissionNames } from '../src/lib/permissions';
 import { modules } from '../src/modules';
+import { modulesCommand } from '../src/modules/admin/commands/modules';
 import { history } from '../src/modules/economy/commands/history';
 import { inventory } from '../src/modules/economy/commands/inventory';
 import { richest } from '../src/modules/economy/commands/richest';
@@ -97,6 +98,7 @@ describe('aides de texte', () => {
       '1 rôle',
       '2 rôles',
     ]);
+    expect([0, 1, 2, -1].map(formatCoins)).toEqual(['0 coin', '1 coin', '2 coins', '-1 coin']);
     expect(plural(3, 'mot interdit', 'mots interdits')).toBe('3 mots interdits');
     expect(truncate('abcdef', 6)).toBe('abcdef');
     expect(truncate('abcdefg', 6)).toBe('abcde…');
@@ -117,6 +119,25 @@ describe('aides de texte', () => {
   it("dit quoi faire quand un membre n'est pas sur le serveur", () => {
     expect(requireMember('membre')).toBe('membre');
     expect(() => requireMember(null)).toThrow(UserError);
+  });
+});
+
+describe('/modules disable', () => {
+  it('dit ce qui continue ou se bloque, dans la limite de Discord', async () => {
+    const disable = async (name: string) => {
+      const reply = vi.fn((_message: { content: string }) => Promise.resolve());
+      await modulesCommand.execute({
+        guildId: snowflake(),
+        client: { registry },
+        options: { getSubcommand: () => 'disable', getString: () => name },
+        reply,
+      } as unknown as ChatInputCommandInteraction<'cached'>);
+      return reply.mock.calls[0]?.[0].content ?? '';
+    };
+    expect(await disable('security')).toContain('AutoMod');
+    expect(await disable('roles')).toContain('quand même retirés');
+    expect(await disable('levels')).not.toContain('ℹ️');
+    for (const { disabledNote = '' } of modules) expect(disabledNote.length).toBeLessThan(500);
   });
 });
 

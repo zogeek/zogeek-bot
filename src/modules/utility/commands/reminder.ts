@@ -6,7 +6,7 @@ import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
 import { formatDelay, truncate } from '../../../lib/format';
 import { matches } from '../../../lib/search';
 import { assertAllowedText } from '../../security/blocked-text';
-import { createReminder, deleteReminder, getReminders } from '../reminder.service';
+import { createReminder, deleteReminder, getReminders, goesPrivate } from '../reminder.service';
 
 export const reminder: Command = {
   data: new SlashCommandBuilder()
@@ -59,6 +59,10 @@ export const reminder: Command = {
       if (channel) await assertAllowedText(member, channel, [text]);
       await createReminder({ guildId, channelId, userId: user.id, text, runAt });
       content = `✅ C'est noté, je te le rappelle ${time(runAt, TimestampStyles.RelativeTime)}. Pour changer d'avis : \`/reminder delete\`.`;
+      if (channel && (await goesPrivate(channel, user.id))) {
+        content +=
+          '\nℹ️ Il arrivera en message privé, car toi ou moi ne pouvons pas écrire dans ce salon. Garde tes messages privés ouverts.';
+      }
     } else if (subcommand === 'delete') {
       await deleteReminder(guildId, user.id, options.getString('reminder', true));
       content = '✅ Rappel supprimé.';

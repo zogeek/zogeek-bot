@@ -11,6 +11,7 @@ export const ticketsModule: BotModule = {
   label: 'Tickets',
   emoji: '🎫',
   description: "Demande de l'aide à l'équipe dans un salon privé",
+  disabledNote: 'Les boutons des tickets déjà ouverts ne répondent plus. Leurs salons restent.',
   // Sans MessageContent, l'archive d'un ticket serait vide.
   intents: [GatewayIntentBits.MessageContent],
   commands: [ticket, tickets],

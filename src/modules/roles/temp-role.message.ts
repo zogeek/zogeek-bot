@@ -63,6 +63,29 @@ export async function announceEnd(member: GuildMember, roleId: string): Promise<
   );
 }
 
+/** Le membre avait reçu une date de fin : lui dire qu'elle ne tient plus. `member` : null s'il est parti. */
+export async function announceRemoval(
+  guild: Guild,
+  role: Role,
+  details: { userId: string; member: GuildMember | null; removedBy: string },
+): Promise<void> {
+  const { userId, member, removedBy } = details;
+  await sendLog(
+    guild,
+    new EmbedBuilder()
+      .setColor(Colors.danger)
+      .setTitle('➖ Rôle temporaire retiré avant la fin')
+      .setDescription(
+        `**Cible :** ${userMention(userId)}\n**Rôle :** ${role}\n**Par :** ${userMention(removedBy)}`,
+      ),
+  );
+  if (!member) return;
+  await sendPrivate(
+    member,
+    `➖ L'équipe de **${escapeMarkdown(guild.name)}** t'a retiré le rôle ${roleName(role)} avant sa date de fin.`,
+  );
+}
+
 /** Personne n'a lancé de commande : sans ce message, le membre garderait le rôle en silence. */
 export async function reportStuck(guild: Guild, userId: string, roleId: string): Promise<void> {
   await sendLog(

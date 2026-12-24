@@ -28,6 +28,7 @@ import {
   staffRoles,
   unlockedOverwrites,
 } from '../voice.permissions';
+import { explain } from '../voice.channel';
 import { claimVoice, getOwnedVoice } from '../voice.service';
 
 type Interaction = ChatInputCommandInteraction<'cached'>;
@@ -102,7 +103,7 @@ async function allow(
     );
   }
   await giveAccess(channel, target.id);
-  return `✅ ${target} peut entrer dans ${channel}.`;
+  return `✅ ${target} peut entrer dans ${channel}. Préviens ce membre : je ne lui écris pas.`;
 }
 
 async function kick(interaction: Interaction, channel: VoiceChannel): Promise<string> {
@@ -119,6 +120,11 @@ async function kick(interaction: Interaction, channel: VoiceChannel): Promise<st
   );
   if (target.voice.channelId === channel.id) {
     await target.voice.disconnect(`Exclu du salon par ${interaction.user.tag}`);
+    // La réponse n'est visible que du propriétaire : lui croirait à une coupure de Discord.
+    await explain(
+      target,
+      `👢 ${interaction.user} t'a sorti de son salon vocal. Pour y revenir, demande-lui de t'inviter avec \`/voice allow\`.`,
+    );
   }
   return `👢 ${target} ne peut plus entrer dans ${channel}. Pour revenir en arrière : \`/voice allow\`.`;
 }

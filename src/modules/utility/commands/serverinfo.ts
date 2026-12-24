@@ -4,6 +4,7 @@ import {
   GuildFeature,
   SlashCommandBuilder,
   TimestampStyles,
+  escapeMarkdown,
   time,
   type Guild,
 } from 'discord.js';
@@ -44,15 +45,15 @@ export const serverinfo: Command = {
     const guild = await interaction.guild.fetch();
     const owner = await guild.fetchOwner();
     const bots = await countBots(guild);
-    const countChannels = (type: ChannelType) =>
-      guild.channels.cache.filter((channel) => channel.type === type).size;
+    const countChannels = (...types: ChannelType[]) =>
+      guild.channels.cache.filter(({ type }) => types.includes(type)).size;
     const features = FEATURES.filter(([feature]) => guild.features.includes(feature)).map(
       ([, label]) => label,
     );
 
     const embed = new EmbedBuilder()
       .setColor(Colors.primary)
-      .setTitle(`📊 Informations sur ${guild.name}`)
+      .setTitle(`📊 Informations sur ${escapeMarkdown(guild.name)}`)
       .setThumbnail(guild.iconURL({ size: 1024 }))
       .setImage(guild.bannerURL({ size: 1024 }))
       .addFields(
@@ -76,8 +77,9 @@ export const serverinfo: Command = {
         {
           name: '📢 Salons',
           value: [
-            `**Textuels :** ${countChannels(ChannelType.GuildText)}`,
-            `**Vocaux :** ${countChannels(ChannelType.GuildVoice)}`,
+            `**Textuels :** ${countChannels(ChannelType.GuildText, ChannelType.GuildAnnouncement)}`,
+            `**Forums :** ${countChannels(ChannelType.GuildForum, ChannelType.GuildMedia)}`,
+            `**Vocaux :** ${countChannels(ChannelType.GuildVoice, ChannelType.GuildStageVoice)}`,
             `**Catégories :** ${countChannels(ChannelType.GuildCategory)}`,
           ].join('\n'),
           inline: true,

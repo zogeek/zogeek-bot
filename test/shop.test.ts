@@ -31,6 +31,13 @@ const input = {
 };
 
 describe('boutique', () => {
+  it('dit où regarder à un membre qui n’a rien à vendre ni à utiliser', async () => {
+    const [userId, guildId] = [snowflake(), snowflake()];
+    await expect(sellItem(userId, guildId, 'épée', 1)).rejects.toThrow('/inventory');
+    const use = useItem(userId, guildId, 'épée', () => Promise.resolve());
+    await expect(use).rejects.toThrow('/shop');
+  });
+
   it("n'achète pas à crédit et ne vend pas deux fois le même objet", async () => {
     const guildId = snowflake();
     const { userId, id } = await createUser(guildId, { coins: 100 });

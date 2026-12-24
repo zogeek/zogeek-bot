@@ -481,6 +481,7 @@ describe('/voice', () => {
     await target.move(channel.id);
     await run('kick');
     expect(target.state.channelId).toBeNull();
+    expect(target.member.send.mock.lastCall?.[0]).toContain('/voice allow');
     expect(channel.permissionOverwrites.edit).toHaveBeenCalledWith(
       target.member.id,
       { Connect: false },
@@ -496,6 +497,7 @@ describe('/voice', () => {
     await target.move(other);
     await run('kick');
     expect(target.state.channelId).toBe(other);
+    expect(target.member.send).not.toHaveBeenCalled();
   });
 
   it('allow refuse un membre qui n’a pas accès au salon de création', async () => {

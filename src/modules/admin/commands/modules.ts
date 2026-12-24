@@ -71,7 +71,7 @@ export const modulesCommand: Command = {
     await interaction.reply({
       content: enabled
         ? `✅ Module **${module.label}** activé. Découvre ses commandes avec \`/help\`.`
-        : `✅ Module **${module.label}** désactivé. Ses réglages sont gardés : \`/modules enable\` le remet en route.`,
+        : `✅ Module **${module.label}** désactivé. Ses réglages sont gardés : \`/modules enable\` le remet en route.${module.disabledNote ? `\nℹ️ ${module.disabledNote}` : ''}`,
       flags: MessageFlags.Ephemeral,
     });
   },

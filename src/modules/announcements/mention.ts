@@ -8,6 +8,7 @@ import {
 } from 'discord.js';
 
 import { UserError } from '../../core/errors';
+import type { Announcement } from '../../generated/prisma/client';
 import { assertCanSend } from '../../lib/channels';
 import { permissionNames } from '../../lib/permissions';
 
@@ -26,6 +27,31 @@ export function announcementMessage(guildId: string, roleId: string | null, cont
     content: roleId ? `${mentionText(guildId, roleId)}\n${content}` : content,
     allowedMentions,
   };
+}
+
+/**
+ * Prévient d'une mention écrite dans le texte : elle s'affiche, mais ne notifie personne. Dans un
+ * formulaire, Discord ne propose rien : « @VIP » y reste souvent du texte simple.
+ */
+export function silentMentions(
+  guild: Guild,
+  { content, roleId }: Pick<Announcement, 'content' | 'roleId'>,
+): string {
+  // Tout le monde est déjà notifié.
+  if (roleId === guild.id) return '';
+  // Déjà notifié, au-dessus du texte : le citer aussi n'est pas un oubli.
+  const chosen = roleId ? guild.roles.cache.get(roleId) : undefined;
+  const text = chosen
+    ? content.replaceAll(roleMention(chosen.id), '').replaceAll(`@${chosen.name}`, '')
+    : content;
+  const cited =
+    /@everyone|@here|<@[!&]?\d+>/.test(text) ||
+    guild.roles.cache.some(({ name }) => text.includes(`@${name}`));
+  if (!cited) return '';
+  return (
+    '\n⚠️ Une mention écrite dans le texte ne notifie personne. ' +
+    "Pour notifier un rôle, supprime l'annonce et recrée-la avec l'option `role`."
+  );
 }
 
 /** Discord n'envoie aucune notification dans ce cas, sans le signaler. */

@@ -81,15 +81,18 @@ export async function giveTempRole(
   );
 }
 
-/** Retire un rôle temporaire avant la fin. Le membre peut avoir quitté le serveur. */
+/**
+ * Retire un rôle temporaire avant la fin. Renvoie le membre à qui il a été retiré, ou `null` s'il
+ * a quitté le serveur ou ne l'avait déjà plus.
+ */
 export async function removeTempRole(
   guild: Guild,
   userId: string,
   role: Role,
   reason: string,
-): Promise<void> {
+): Promise<GuildMember | null> {
   const key = { guildId: guild.id, userId, roleId: role.id };
-  await discordTransaction(
+  return discordTransaction(
     async (tx) => {
       if (!(await lockRole(tx, key))) {
         throw new UserError(
@@ -99,13 +102,14 @@ export async function removeTempRole(
       await forget(tx, key);
       await cancelTask(tempRoleEndTask, taskKey(key), tx);
       const member = await freshMember(guild, userId);
-      if (!member?.roles.cache.has(role.id)) return;
+      if (!member?.roles.cache.has(role.id)) return null;
       if (!role.editable) {
         throw new UserError(
           `Je ne peux pas retirer ${role} : mon rôle est trop bas. Il faut le placer au-dessus dans Paramètres du serveur > Rôles.`,
         );
       }
       await member.roles.remove(role, reason);
+      return member;
     },
     { moderation: true },
   );
