@@ -2,6 +2,7 @@ import { EmbedBuilder, type Message } from 'discord.js';
 
 import { Colors } from '../../lib/colors';
 import { cut, noMaskedLinks } from '../../lib/format';
+import { mentionAndName } from '../../lib/members';
 import { messageFiles, messageText } from '../../lib/message-content';
 
 /** Limite de Discord pour un champ d'embed. */
@@ -16,7 +17,9 @@ export function describeDeletedMessage(message: Message<true>, hidden = false): 
   const embed = new EmbedBuilder()
     .setColor(Colors.warning)
     .setTitle('🗑️ Message supprimé')
-    .setDescription(`Message de ${message.author} dans ${message.channel}\n\n${text}`.trim());
+    .setDescription(
+      `Message de ${mentionAndName(message.author)} dans ${message.channel}\n\n${text}`.trim(),
+    );
   if (hidden) return embed;
   const files = messageFiles(message)
     .map((file) => file.name)

@@ -2,6 +2,7 @@ import { EmbedBuilder, inlineCode, userMention, type Guild } from 'discord.js';
 
 import { Colors } from '../../lib/colors';
 import { plural } from '../../lib/format';
+import { describeMember } from '../../lib/members';
 import { getLogChannel, isPublic, sendLog } from '../logs/log.service';
 import { countInvited, isRecent, type NewArrival } from './arrival.service';
 import type { Link } from './resolve';
@@ -27,7 +28,7 @@ export async function logArrivals(
   else if (inviterId) {
     const { present } = await countInvited(guild.id, inviterId);
     origin =
-      `👤 Lien${shown} de ${userMention(inviterId)} (\`${inviterId}\`)\n` +
+      `👤 Lien${shown} de ${await describeMember(guild.client, inviterId)} (\`${inviterId}\`)\n` +
       `📊 ${plural(present, 'invité présent', 'invités présents')} au total`;
   } else if (code) origin = `🔗 Lien${shown} sans membre associé.`;
 

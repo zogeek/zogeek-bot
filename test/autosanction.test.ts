@@ -75,7 +75,7 @@ function moderation({ botCan = true, excludedUntil = null as Date | null } = {})
     guildId: target.guildId,
     guild,
     client,
-    user: { id: snowflake(), tag: 'modo' },
+    user: { id: snowflake(), username: 'modo', tag: 'modo' },
     member: { roles: role(5) },
     options: {
       getMember: () => member,
@@ -187,7 +187,7 @@ describe('total montré au modérateur', () => {
     const reply = vi.fn((_message: { embeds: EmbedBuilder[] }) => Promise.resolve());
     await sanctions.execute({
       guild: { id: target.guildId, members: { cache: { has: () => true } } },
-      user: { id: snowflake() },
+      user: { id: snowflake(), username: 'modo' },
       options: { getUser: () => ({ id: target.userId, username: 'zoé' }) },
       reply,
     } as unknown as ChatInputCommandInteraction<'cached'>);

@@ -2,7 +2,7 @@ import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from 'discord.
 
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
-import { nameOf } from '../../../lib/members';
+import { mentionAndName } from '../../../lib/members';
 import { sendLog } from '../../logs/log.service';
 import { assertCanSanction, reasonLine } from '../checks';
 import { noticeLifted } from '../notice';
@@ -37,7 +37,7 @@ export const unwarn: Command = {
         .setColor(Colors.success)
         .setTitle('↩️ Avertissement annulé')
         .setDescription(
-          `**Cible :** ${target} · ${nameOf(target)}\n**Par :** ${user}\n**Raison d'origine :** ${reason ?? 'aucune'}`,
+          `**Cible :** ${mentionAndName(target)}\n**Par :** ${mentionAndName(user)}\n**Raison d'origine :** ${reason ?? 'aucune'}`,
         ),
     );
     const member = options.getMember('user');
