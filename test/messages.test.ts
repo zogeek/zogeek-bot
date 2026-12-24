@@ -60,7 +60,9 @@ describe('messages envoyés à Discord', () => {
     const showModal = vi.fn((_modal: { toJSON(): { custom_id: string } }) => Promise.resolve());
     const open = ticketComponents.find((component) => component.id === 'open');
     if (open?.kind !== 'button') throw new Error('Bouton introuvable');
-    await open.execute({ showModal } as unknown as ButtonInteraction<'cached'>, []);
+    const guild = { id: snowflake(), channels: { cache: new Map() } };
+    const user = { id: snowflake() };
+    await open.execute({ guild, user, showModal } as unknown as ButtonInteraction<'cached'>, []);
     const [module = '', id = ''] = (showModal.mock.calls[0]?.[0].toJSON().custom_id ?? '').split(
       ':',
     );

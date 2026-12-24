@@ -2,7 +2,7 @@ import { UserError } from '../../core/errors';
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
 import { discordTransaction, prisma } from '../../database/client';
-import type { Ticket } from '../../generated/prisma/client';
+import type { Prisma, Ticket } from '../../generated/prisma/client';
 import { DAY_MS } from '../../lib/duration';
 
 /**
@@ -14,15 +14,45 @@ export const MAX_TICKETS_PER_DAY = 5;
 export const NOT_A_TICKET =
   "Ce salon n'est pas un ticket. Lance cette commande dans le salon d'un ticket.";
 
-/** Ouvre un ticket. Un membre ne peut en avoir qu'un ouvert à la fois. */
-export async function openTicket(options: {
+interface Opening {
   guildId: string;
   ownerId: string;
-  subject: string;
   channelExists: (channelId: string) => boolean;
-  createChannel: (number: number) => Promise<{ id: string; delete: () => Promise<unknown> }>;
-}): Promise<Ticket> {
-  const { guildId, ownerId, subject, channelExists, createChannel } = options;
+}
+
+/**
+ * Refuse un membre qui a déjà un ticket, ou trop de tickets du jour. Appelé dès le clic, pour ne
+ * pas lui faire remplir un formulaire pour rien, puis sous verrou au moment de créer le ticket.
+ */
+export async function assertCanOpen(
+  { guildId, ownerId, channelExists }: Opening,
+  tx: Prisma.TransactionClient = prisma,
+): Promise<void> {
+  const opened = await tx.ticket.findMany({ where: { guildId, ownerId, closedAt: null } });
+  const current = opened.find((ticket) => channelExists(ticket.channelId));
+  if (current)
+    throw new UserError(
+      `Tu as déjà un ticket ouvert : <#${current.channelId}>. Continue là-bas, ou ferme-le d'abord.`,
+    );
+  const today = await tx.ticket.count({
+    where: { guildId, ownerId, createdAt: { gt: new Date(Date.now() - DAY_MS) } },
+  });
+  if (today >= MAX_TICKETS_PER_DAY) {
+    throw new UserError(
+      `Tu as ouvert ${MAX_TICKETS_PER_DAY} tickets en 24 heures, c'est le maximum. Réessaie demain.`,
+      '⏰',
+    );
+  }
+}
+
+/** Ouvre un ticket. Un membre ne peut en avoir qu'un ouvert à la fois. */
+export async function openTicket(
+  options: Opening & {
+    subject: string;
+    createChannel: (number: number) => Promise<{ id: string; delete: () => Promise<unknown> }>;
+  },
+): Promise<Ticket> {
+  const { guildId, ownerId, subject, createChannel } = options;
   // Crée la ligne GuildConfig au besoin : elle sert de verrou ci-dessous.
   await getGuildSettings(guildId);
   let channel: Awaited<ReturnType<typeof createChannel>> | undefined;
@@ -33,27 +63,12 @@ export async function openTicket(options: {
       await tx.$queryRaw`
         SELECT "id" FROM "GuildConfig" WHERE "guildId" = ${guildId} FOR UPDATE`;
 
-      const opened = await tx.ticket.findMany({ where: { guildId, ownerId, closedAt: null } });
-      const current = opened.find((ticket) => channelExists(ticket.channelId));
-      if (current)
-        throw new UserError(
-          `Tu as déjà un ticket ouvert : <#${current.channelId}>. Continue là-bas, ou ferme-le d'abord.`,
-        );
+      await assertCanOpen(options, tx);
       // Salon supprimé pendant que le bot était éteint.
       await tx.ticket.updateMany({
-        where: { id: { in: opened.map((ticket) => ticket.id) } },
+        where: { guildId, ownerId, closedAt: null },
         data: { closedAt: new Date() },
       });
-
-      const today = await tx.ticket.count({
-        where: { guildId, ownerId, createdAt: { gt: new Date(Date.now() - DAY_MS) } },
-      });
-      if (today >= MAX_TICKETS_PER_DAY) {
-        throw new UserError(
-          `Tu as ouvert ${MAX_TICKETS_PER_DAY} tickets en 24 heures, c'est le maximum. Réessaie demain.`,
-          '⏰',
-        );
-      }
 
       const last = await tx.ticket.aggregate({ where: { guildId }, _max: { number: true } });
       const number = (last._max.number ?? 0) + 1;
@@ -110,10 +125,16 @@ export async function claimTicket(ticket: Ticket, userId: string): Promise<void>
     where: { id: ticket.id, claimedBy: null, closedAt: null },
     data: { claimedBy: userId },
   });
-  if (count === 0)
-    throw new UserError(
-      'Ce ticket est déjà pris en charge ou fermé. Regarde les derniers messages du salon.',
-    );
+  if (count > 0) return;
+  const current = await prisma.ticket.findUnique({ where: { id: ticket.id } });
+  if (!current?.claimedBy || current.closedAt) {
+    throw new UserError("Ce ticket est fermé. Rouvre-le d'abord avec le bouton **Rouvrir**.");
+  }
+  throw new UserError(
+    current.claimedBy === userId
+      ? "Tu t'occupes déjà de ce ticket. Réponds directement dans ce salon."
+      : `<@${current.claimedBy}> s'occupe déjà de ce ticket. Vois avec cette personne si tu veux aider.`,
+  );
 }
 
 /** Le salon a été supprimé : le membre doit pouvoir ouvrir un autre ticket. */
