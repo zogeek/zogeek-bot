@@ -186,6 +186,10 @@ model GuildConfig {
   reportsChannel     String?
   reportsRole        String? // Rôle notifié à chaque nouveau signalement
 
+  // Candidatures (sans salon : fermées)
+  applicationsChannel String?
+  applicationsRole    String? // Rôle notifié à chaque nouvelle candidature
+
   // Suivi des invitations
   inviteTracking     Boolean @default(false)
   
@@ -589,6 +593,56 @@ model StaffNote {
   createdAt DateTime @default(now())
 
   @@unique([guildId, userId, number])
+}
+
+enum ApplicationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+// Poste auquel les membres peuvent candidater, voir /applications
+model ApplicationForm {
+  id        String   @id @default(cuid())
+  guildId   String
+  name      String
+  key       String   // Nom sans accents ni majuscules
+  questions String[]
+  roleId    String?  // Rôle donné à un candidat accepté
+  open      Boolean  @default(true)
+  version   Int      @default(1) // Augmente à chaque modification des questions
+
+  createdAt DateTime @default(now())
+
+  applications Application[]
+
+  @@unique([guildId, key])
+}
+
+// Candidature d'un membre. Ses réponses ne sont que dans le message publié pour l'équipe
+model Application {
+  id        String            @id @default(cuid())
+  guildId   String
+  number    Int               // Numéro affiché, propre au serveur
+  formId    String?           // Vide si le poste a été supprimé
+  position  String            // Nom du poste au moment de l'envoi
+  userId    String
+  channelId String            // Salon de l'équipe où elle est publiée
+  postId    String?
+  status    ApplicationStatus @default(PENDING)
+
+  reason    String?           // Raison d'un refus, envoyée au candidat
+  handledBy String?
+  handledAt DateTime?
+
+  createdAt DateTime          @default(now())
+
+  form      ApplicationForm?  @relation(fields: [formId], references: [id], onDelete: SetNull)
+
+  @@unique([guildId, number])
+  @@index([guildId, status])
+  @@index([guildId, userId])
+  @@index([formId, userId])
 }
 
 // Copie des rôles et des salons d'un serveur

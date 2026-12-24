@@ -17,9 +17,8 @@ import {
 import { customId } from '../../core/custom-id';
 import { logger } from '../../core/logger';
 import { ReportStatus, type Report } from '../../generated/prisma/client';
-import { fetchChannel } from '../../lib/channels';
+import { fetchPost } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
-import { isGone } from '../../lib/discord-errors';
 import { noMaskedLinks, plural, quoteNextLines, truncate } from '../../lib/format';
 import { LatestRunner } from '../../lib/latest-runner';
 import { describeMember } from '../../lib/members';
@@ -140,19 +139,6 @@ export function reportMessage(
     components: [new ActionRowBuilder<ButtonBuilder>().addComponents(buttons)],
     allowedMentions: { parse: [] },
   };
-}
-
-/** Message publié, ou `null` s'il a été supprimé, ou si le bot n'a plus accès à son salon. */
-async function fetchPost(guild: Guild, { channelId, postId }: Report): Promise<Message | null> {
-  const channel = await fetchChannel(guild, channelId);
-  if (!postId || !channel?.isTextBased()) return null;
-  try {
-    // Sans le cache : il garderait un message supprimé pendant une coupure.
-    return await channel.messages.fetch({ message: postId, force: true });
-  } catch (error) {
-    if (isGone(error)) return null;
-    throw error;
-  }
 }
 
 const refreshes = new LatestRunner();

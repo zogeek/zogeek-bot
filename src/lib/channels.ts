@@ -4,6 +4,8 @@ import {
   type Channel,
   type Guild,
   type GuildBasedChannel,
+  type GuildMember,
+  type Message,
   type PermissionResolvable,
 } from 'discord.js';
 
@@ -62,4 +64,31 @@ export async function fetchChannel(guild: Guild, id: string): Promise<GuildBased
 /** Rouvre un fil archivé : Discord refuse sinon d'y modifier un message. */
 export async function wakeThread(channel: Channel): Promise<void> {
   if (channel.isThread() && channel.archived) await channel.setArchived(false);
+}
+
+/**
+ * Message publié par le bot pour l'équipe, ou `null` s'il a été supprimé, ou si le bot n'a plus
+ * accès à son salon.
+ */
+export async function fetchPost(
+  guild: Guild,
+  { channelId, postId }: { channelId: string; postId: string | null },
+): Promise<Message | null> {
+  const channel = await fetchChannel(guild, channelId);
+  if (!postId || !channel?.isTextBased()) return null;
+  try {
+    // Sans le cache : il garderait un message supprimé pendant une coupure.
+    return await channel.messages.fetch({ message: postId, force: true });
+  } catch (error) {
+    if (isGone(error)) return null;
+    throw error;
+  }
+}
+
+/** Le salon d'un message de l'équipe dit qui peut le lire. S'il est supprimé, qui gère le serveur. */
+export function canSeeStaffPost(member: GuildMember, channelId: string): boolean {
+  const channel = member.guild.channels.cache.get(channelId);
+  return channel
+    ? channel.permissionsFor(member).has(PermissionFlagsBits.ViewChannel)
+    : member.permissions.has(PermissionFlagsBits.ManageGuild);
 }

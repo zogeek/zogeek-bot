@@ -11,6 +11,7 @@ import type { Component } from '../src/core/module';
 import { updateGuildConfig } from '../src/core/guild-settings';
 import { prisma } from '../src/database/client';
 import { announcementPages } from '../src/modules/announcements/commands/announce';
+import { applicationPages } from '../src/modules/applications/commands/applications';
 import { faqForms } from '../src/modules/faq/form';
 import { invitedPages } from '../src/modules/invites/commands/invitetracker';
 import { notePages } from '../src/modules/moderation/commands/note';
@@ -153,6 +154,7 @@ describe("membre de l'équipe exclu temporairement", () => {
     ['invités', invitedPages, ['1']],
     ['sanctions', sanctionsPages, ['1']],
     ['notes', notePages, ['1']],
+    ['candidatures', applicationPages, []],
   ])('ne tourne plus les pages : %s', async (_name, pages, args) => {
     const { addMember, interaction } = setup();
     const zoe = addMember(STAFF, HOUR_MS);

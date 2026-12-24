@@ -23,6 +23,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 📍 Messages collants | `/sticky`                                                                                                                                                                             |
 | 🎭 Rôles             | `/roles` `/temprole`                                                                                                                                                                  |
 | 🚩 Signalements      | `/report` `/reports`, et un clic droit sur un message                                                                                                                                 |
+| 📨 Candidatures      | `/apply` `/applications`                                                                                                                                                              |
 | 🛡️ Modération        | `/warn` `/unwarn` `/autosanction` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/note` `/clear` `/slowmode` `/lock` `/unlock`                                         |
 | 🔐 Sécurité          | `/security`                                                                                                                                                                           |
 | 📜 Journal           | `/config logs`                                                                                                                                                                        |
@@ -64,6 +65,7 @@ Pour que l'équipe soit notifiée des nouveaux tickets, permettre à tout le mon
 10. `/invitetracker enable` pour savoir qui fait venir les nouveaux membres.
 11. `/counter create` pour afficher le nombre de membres dans la liste des salons.
 12. `/sticky set` pour garder un rappel en bas d'un salon.
+13. `/applications settings`, puis `/applications create`, pour recruter.
 
 ### Salons vocaux temporaires
 
@@ -183,6 +185,28 @@ Exemple : `/temprole add user:@zoe role:@VIP duration:30j`. Il faut la permissio
 - Un message signalé par plusieurs membres n'a qu'un signalement, mis à jour sans nouvelle notification.
 - 10 signalements au plus par membre en 24 heures. Les 10 premiers auteurs d'un signalement sont prévenus de la réponse.
 
+### Candidatures
+
+1. Créer un salon que seule l'équipe voit, puis lancer `/applications settings channel:#candidatures`. Un salon visible par tous est refusé. L'option `role` notifie un rôle à chaque nouvelle candidature.
+2. Lancer `/applications create` : un formulaire demande le nom du poste et ses questions, une par ligne (5 au plus, 100 caractères chacune).
+3. Facultatif : `/applications role` choisit le rôle donné aux candidats acceptés, `/applications panel` envoie un bouton **Candidater** dans le salon actuel.
+
+Un membre candidate avec le bouton ou avec `/apply`. L'équipe répond avec les boutons **Accepter** ou **Refuser**, avec une raison facultative. Le candidat reçoit la réponse en message privé.
+
+| Commande                                      | Effet                                                            |
+| --------------------------------------------- | ---------------------------------------------------------------- |
+| `/applications list`                          | Affiche les candidatures en attente, les plus anciennes d'abord  |
+| `/applications accept` `/applications reject` | Répond depuis une liste, même si le message a été effacé         |
+| `/applications edit` `/applications delete`   | Modifie ou supprime un poste. Les candidatures reçues restent    |
+| `/applications open` `/applications close`    | Ouvre ou ferme un poste. Son bouton reste, et dit s'il est fermé |
+| `/applications view`                          | Affiche les postes et les réglages                               |
+
+- Il faut la permission « Gérer le serveur », et voir le salon des candidatures pour y répondre. Personne ne répond à sa propre candidature, sauf le propriétaire du serveur.
+- Choisir un rôle demande aussi « Gérer les rôles ». Comme ailleurs, un rôle avec des pouvoirs de modération est refusé : le donner à la main.
+- Une seule candidature en attente par membre et par poste. Après une réponse, il faut attendre 7 jours pour recommencer.
+- Un refus se corrige avec le bouton **Accepter finalement**. Pour annuler une acceptation, retirer le rôle à la main.
+- 10 postes au plus par serveur, 800 caractères au plus par réponse.
+
 ### Invitations
 
 `/invitetracker enable` commence à noter par quelle invitation arrive chaque membre. Rien n'est noté avant.
@@ -301,6 +325,8 @@ Le texte d'un message collant et le dernier membre qui l'a réglé sont enregist
 Un message recopié sur le tableau d'honneur est visible dans ce salon jusqu'à sa suppression. La base ne garde que des identifiants, pas son texte.
 
 Pour un signalement, la base garde le membre signalé, les auteurs, leurs raisons et qui a répondu. Les auteurs et les raisons sont effacés de la base 180 jours après la réponse ; le message publié dans le salon de l'équipe reste jusqu'à sa suppression à la main. Le texte du message signalé n'est que dans ce salon.
+
+Pour une candidature, la base garde le candidat, le poste, la réponse de l'équipe avec sa raison et qui a répondu, jusqu'à 180 jours après la réponse. Ce que le candidat a écrit n'est que dans le salon de l'équipe, jusqu'à la suppression du message à la main.
 
 Une note de l'équipe, son auteur et le membre concerné sont enregistrés jusqu'à `/note remove`, même après le départ du membre.
 

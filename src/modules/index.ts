@@ -1,6 +1,7 @@
 import type { BotModule } from '../core/module';
 import { adminModule } from './admin';
 import { announcementsModule } from './announcements';
+import { applicationsModule } from './applications';
 import { backupsModule } from './backups';
 import { birthdaysModule } from './birthdays';
 import { countersModule } from './counters';
@@ -41,6 +42,7 @@ export const modules: BotModule[] = [
   stickyModule,
   rolesModule,
   reportsModule,
+  applicationsModule,
   moderationModule,
   securityModule,
   logsModule,

@@ -1,6 +1,5 @@
 import {
   MessageFlags,
-  PermissionFlagsBits,
   hyperlink,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
@@ -11,6 +10,7 @@ import {
 import { UserError } from '../../core/errors';
 import type { Component } from '../../core/module';
 import { ReportStatus, type Report } from '../../generated/prisma/client';
+import { canSeeStaffPost } from '../../lib/channels';
 import { plural } from '../../lib/format';
 import { describeMember } from '../../lib/members';
 import { assertMemberHas } from '../../lib/permissions';
@@ -22,14 +22,6 @@ export type Decision = 'resolve' | 'dismiss' | 'reopen';
 
 /** Discord peut bloquer un bot qui écrit en privé à trop de monde à la suite. */
 const MAX_NOTIFIED = 10;
-
-/** Le salon d'un signalement dit qui peut le lire. S'il est supprimé, ceux qui gèrent le serveur. */
-export function canSeeReports(member: GuildMember, channelId: string): boolean {
-  const channel = member.guild.channels.cache.get(channelId);
-  return channel
-    ? channel.permissionsFor(member).has(PermissionFlagsBits.ViewChannel)
-    : member.permissions.has(PermissionFlagsBits.ManageGuild);
-}
 
 /** Prévient les auteurs, et dit au modérateur combien l'ont été. */
 async function notifyReporters(
@@ -78,7 +70,7 @@ async function decideReport(
   const { guild } = member;
   assertMemberHas(member, 'ModerateMembers', 'pour répondre à un signalement');
   const report = await findReport(guild.id, key);
-  if (!canSeeReports(member, report.channelId)) {
+  if (!canSeeStaffPost(member, report.channelId)) {
     throw new UserError(
       "Tu n'as pas accès au salon de ce signalement. Demande à quelqu'un qui le voit.",
     );
