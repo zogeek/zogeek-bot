@@ -8,6 +8,7 @@ import {
   PermissionFlagsBits,
   type Guild,
   type GuildMember,
+  type Role,
   type TextChannel,
 } from 'discord.js';
 
@@ -17,6 +18,7 @@ import type { GuildConfig } from '../../generated/prisma/client';
 import { categoryWithRoom } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
 import { noMaskedLinks } from '../../lib/format';
+import { missingPermissions } from '../../lib/permissions';
 import { NOT_A_TICKET } from './ticket.service';
 
 const MEMBER_ACCESS = [
@@ -91,6 +93,24 @@ export async function createTicketChannel(
       ...teamRoles(guild, config).map((id) => ({ id, allow: MEMBER_ACCESS })),
     ],
   });
+}
+
+/** Raison pour laquelle le bot ne peut pas ouvrir de ticket, ou `null`. */
+export function ticketProblem({ members: { me } }: Guild): string | null {
+  // Sur le serveur : Discord refuse sinon de les régler dans le nouveau salon.
+  const missing = me?.permissions.missing([
+    ...MEMBER_ACCESS,
+    PermissionFlagsBits.EmbedLinks,
+    PermissionFlagsBits.ManageChannels,
+    PermissionFlagsBits.ManageRoles,
+  ]);
+  return missing?.length ? missingPermissions(missing, 'serveur') : null;
+}
+
+/** L'équipe serait-elle prévenue d'un nouveau ticket ? Sinon Discord affiche la mention sans notifier. */
+export function canNotify({ guild, mentionable }: Role): boolean {
+  const { me } = guild.members;
+  return mentionable || !me || me.permissions.has(PermissionFlagsBits.MentionEveryone);
 }
 
 /**

@@ -95,7 +95,7 @@ function fakeServer() {
     const embed = message?.embeds[0]?.toJSON();
     return { content: message?.content ?? '', embed, text: JSON.stringify(embed) };
   };
-  return { guildId, addChannel, addRole, run };
+  return { guildId, guild, me, addChannel, addRole, run };
 }
 
 describe('réglages devenus inutilisables', () => {
@@ -291,5 +291,33 @@ describe('variables des messages', () => {
     expect(right.text).toMatch(/1\s234/);
     const party = await server.run(birthdays, 'settings', { channel, message: 'Bravo {membre}' });
     expect(party.content).toContain('`{membre}`');
+  });
+});
+
+describe('/tickets settings', () => {
+  const { All, Flags } = PermissionsBitField;
+
+  // Discord affiche alors la mention, mais ne notifie personne.
+  it("prévient si l'équipe ne sera pas notifiée des nouveaux tickets", async () => {
+    const server = fakeServer();
+    const role = server.addRole(true);
+    const view = async () => (await server.run(tickets, 'settings')).text;
+    await updateGuildConfig(server.guildId, { ticketRole: role });
+    expect(await view()).not.toContain('mention');
+    server.me.permissions = new PermissionsBitField(
+      All & ~Flags.MentionEveryone & ~Flags.Administrator,
+    );
+    expect(await view()).toContain('ne sera pas notifiée');
+    server.guild.roles.cache.set(role, {
+      ...(server.guild.roles.cache.get(role) as object),
+      mentionable: true,
+    });
+    expect(await view()).not.toContain('ne sera pas notifiée');
+  });
+
+  it('signale une permission qui empêche d’ouvrir des tickets', async () => {
+    const server = fakeServer();
+    server.me.permissions = new PermissionsBitField(All & ~Flags.EmbedLinks & ~Flags.Administrator);
+    expect((await server.run(tickets, 'settings')).text).toContain('Intégrer des liens');
   });
 });

@@ -43,6 +43,8 @@ Dans le [portail développeur Discord](https://discord.com/developers/applicatio
 
 Permissions à donner au bot : gérer le serveur, les rôles, les salons et les messages, bannir, expulser, exclure temporairement, voir les logs du serveur, voir les salons, se connecter, parler et déplacer des membres en vocal, envoyer des messages, y compris dans les fils, intégrer des liens, joindre des fichiers, lire l'historique. Son rôle doit être placé au-dessus de ceux qu'il gère.
 
+Pour que l'équipe soit notifiée des nouveaux tickets, permettre à tout le monde de mentionner son rôle (Paramètres du serveur > Rôles). `/tickets settings` le rappelle si besoin.
+
 ### Premiers réglages
 
 1. `/config logs` pour le journal, `/welcome message` pour la bienvenue.

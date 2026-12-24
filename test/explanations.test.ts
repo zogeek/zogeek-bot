@@ -96,7 +96,7 @@ describe('tickets', () => {
     const showModal = vi.fn(() => Promise.resolve());
     const click = (channels: string[]) =>
       button('open')({
-        guild: { id: guildId, channels: { cache: new Set(channels) } },
+        guild: { id: guildId, channels: { cache: new Set(channels) }, members: { me: null } },
         user: { id: ownerId },
         showModal,
       });
@@ -105,6 +105,20 @@ describe('tickets', () => {
     // Salon supprimé pendant que le bot était éteint.
     await click([]);
     expect(showModal).toHaveBeenCalledOnce();
+  });
+
+  // Sinon le salon est créé vide : ni message, ni bouton, et le membre ne peut plus en ouvrir.
+  it("n'ouvre pas de ticket s'il manque une permission au bot", async () => {
+    const showModal = vi.fn(() => Promise.resolve());
+    const { All, Flags } = PermissionsBitField;
+    const permissions = new PermissionsBitField(All & ~Flags.EmbedLinks & ~Flags.Administrator);
+    const click = button('open')({
+      guild: { id: snowflake(), channels: { cache: new Set() }, members: { me: { permissions } } },
+      user: { id: snowflake() },
+      showModal,
+    });
+    await expect(click).rejects.toThrow('Intégrer des liens');
+    expect(showModal).not.toHaveBeenCalled();
   });
 
   it('dit qui s’occupe du ticket, ou qu’il est fermé', async () => {

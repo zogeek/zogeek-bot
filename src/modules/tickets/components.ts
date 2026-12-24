@@ -21,6 +21,7 @@ import {
   openedButtons,
   setParticipantsAccess,
   ticketEmbed,
+  ticketProblem,
 } from './ticket.channel';
 import {
   assertCanOpen,
@@ -70,6 +71,8 @@ export const ticketComponents: Component[] = [
     id: 'open',
     async execute(interaction) {
       const { guild, user } = interaction;
+      const problem = ticketProblem(guild);
+      if (problem) throw new UserError(`Je ne peux pas ouvrir de ticket. ${problem}`);
       await assertCanOpen({
         guildId: guild.id,
         ownerId: user.id,
