@@ -11,6 +11,7 @@ import {
 } from 'discord.js';
 
 import { Colors } from '../../lib/colors';
+import { describeMember, nameOf } from '../../lib/members';
 import { sendPrivate } from '../../lib/private-message';
 import { sendLog } from '../logs/log.service';
 
@@ -25,7 +26,7 @@ export async function announceStart(
 ): Promise<void> {
   const { expiresAt, givenBy, reason, moved } = details;
   const lines = [
-    `**Cible :** ${member}`,
+    `**Cible :** ${member} · ${nameOf(member.user)}`,
     `**Rôle :** ${role}`,
     `**Fin :** ${time(expiresAt, TimestampStyles.ShortDateTime)}`,
     `**Par :** ${userMention(givenBy)}`,
@@ -55,7 +56,9 @@ export async function announceEnd(member: GuildMember, roleId: string): Promise<
     new EmbedBuilder()
       .setColor(Colors.neutral)
       .setTitle('⌛ Rôle temporaire terminé')
-      .setDescription(`**Cible :** ${member}\n**Rôle :** ${roleMention(roleId)}`),
+      .setDescription(
+        `**Cible :** ${member} · ${nameOf(member.user)}\n**Rôle :** ${roleMention(roleId)}`,
+      ),
   );
   await sendPrivate(
     member,
@@ -76,7 +79,7 @@ export async function announceRemoval(
       .setColor(Colors.danger)
       .setTitle('➖ Rôle temporaire retiré avant la fin')
       .setDescription(
-        `**Cible :** ${userMention(userId)}\n**Rôle :** ${role}\n**Par :** ${userMention(removedBy)}`,
+        `**Cible :** ${await describeMember(guild.client, userId)}\n**Rôle :** ${role}\n**Par :** ${userMention(removedBy)}`,
       ),
   );
   if (!member) return;
@@ -94,7 +97,7 @@ export async function reportStuck(guild: Guild, userId: string, roleId: string):
       .setColor(Colors.danger)
       .setTitle('⚠️ Rôle temporaire non retiré')
       .setDescription(
-        `**Cible :** ${userMention(userId)}\n**Rôle :** ${roleMention(roleId)}\n` +
+        `**Cible :** ${await describeMember(guild.client, userId)}\n**Rôle :** ${roleMention(roleId)}\n` +
           "Discord refuse que je le retire. Vérifie que mon rôle est au-dessus et que j'ai la permission **Gérer les rôles**. Je réessaie pendant 4 heures au plus ; ensuite, retire-le à la main.",
       ),
   );

@@ -7,6 +7,7 @@ import {
   roleMention,
   time,
   userMention,
+  type Guild,
 } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
@@ -14,7 +15,7 @@ import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { DAY_MS, MINUTE_MS, readDuration } from '../../../lib/duration';
 import { plural } from '../../../lib/format';
-import { requireMember } from '../../../lib/members';
+import { memberLabels, requireMember } from '../../../lib/members';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { assertServerWide, permissionNames } from '../../../lib/permissions';
 import { assertAbove, assertAssignableRole } from '../../../lib/roles';
@@ -25,15 +26,19 @@ import { giveTempRole, listTempRoles, removeTempRole } from '../temp-role.servic
 const PAGE_SIZE = 10;
 const MAX_DURATION_MS = 365 * DAY_MS;
 
-async function listPage(guildId: string, viewerId: string, userId: string | null, page: number) {
-  const { total, pages, rows } = await listTempRoles(guildId, userId, PAGE_SIZE, page);
+async function listPage(guild: Guild, viewerId: string, userId: string | null, page: number) {
+  const { total, pages, rows } = await listTempRoles(guild.id, userId, PAGE_SIZE, page);
+  const label = await memberLabels(
+    guild,
+    rows.flatMap(({ userId: owner, givenBy }) => [owner, givenBy]),
+  );
   const now = new Date();
   const lines = rows.map(({ userId: owner, roleId, expiresAt, givenBy }) => {
     const end =
       expiresAt > now
         ? `fin ${time(expiresAt, TimestampStyles.RelativeTime)}`
         : `⚠️ terminé ${time(expiresAt, TimestampStyles.RelativeTime)}, mais pas encore retiré. Essaie \`/temprole remove\``;
-    return `${userMention(owner)} · ${roleMention(roleId)}\n${end}, donné par ${userMention(givenBy)}`;
+    return `${label(owner)} · ${roleMention(roleId)}\n${end}, donné par ${label(givenBy)}`;
   });
   const empty = userId
     ? `${userMention(userId)} n'a aucun rôle temporaire.`
@@ -50,18 +55,15 @@ async function listPage(guildId: string, viewerId: string, userId: string | null
   );
 }
 
-export const tempRolePages = pageButton(
-  'temp-list',
-  ({ guildId, member, user }, page, [userId]) => {
-    // Un bouton n'hérite pas des permissions de la commande.
-    if (!member.permissions.has(PermissionFlagsBits.ManageRoles)) {
-      throw new UserError(
-        `Il te faut la permission ${permissionNames(['ManageRoles'])} pour lire cette liste.`,
-      );
-    }
-    return listPage(guildId, user.id, userId ?? null, page);
-  },
-);
+export const tempRolePages = pageButton('temp-list', ({ guild, member, user }, page, [userId]) => {
+  // Un bouton n'hérite pas des permissions de la commande.
+  if (!member.permissions.has(PermissionFlagsBits.ManageRoles)) {
+    throw new UserError(
+      `Il te faut la permission ${permissionNames(['ManageRoles'])} pour lire cette liste.`,
+    );
+  }
+  return listPage(guild, user.id, userId ?? null, page);
+});
 
 export const temprole: Command = {
   data: new SlashCommandBuilder()
@@ -117,13 +119,13 @@ export const temprole: Command = {
   botPermissions: [PermissionFlagsBits.ManageRoles],
 
   async execute(interaction) {
-    const { guild, guildId, member: moderator, options, user } = interaction;
+    const { guild, member: moderator, options, user } = interaction;
     assertServerWide(interaction, 'ManageRoles');
     const subcommand = options.getSubcommand();
     if (subcommand === 'list') {
       const userId = options.getUser('user')?.id ?? null;
       await interaction.reply({
-        ...(await listPage(guildId, user.id, userId, 0)),
+        ...(await listPage(guild, user.id, userId, 0)),
         flags: MessageFlags.Ephemeral,
       });
       return;

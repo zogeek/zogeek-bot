@@ -68,3 +68,9 @@ function sendNotice(member: GuildMember, { type, reason, expiresAt }: Notice) {
     ],
   });
 }
+
+/** Le membre avait été prévenu en privé de la sanction : lui dire aussi qu'elle ne tient plus. */
+export async function noticeLifted(member: GuildMember, text: string): Promise<void> {
+  if (member.user.bot) return;
+  await sendPrivate(member, `${text}\n**Serveur :** ${member.guild.name}`);
+}

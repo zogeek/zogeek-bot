@@ -4,13 +4,14 @@ import {
   SlashCommandBuilder,
   TimestampStyles,
   time,
-  userMention,
+  type Guild,
 } from 'discord.js';
 
 import type { Command } from '../../../core/module';
 import { type TransactionType } from '../../../generated/prisma/client';
 import { Colors } from '../../../lib/colors';
 import { formatCoins, plural } from '../../../lib/format';
+import { memberLabels } from '../../../lib/members';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { getTransactionHistory } from '../economy.service';
 import { itemLabel } from '../item-choices';
@@ -30,10 +31,14 @@ const LABELS: Record<TransactionType, string> = {
   ADMIN: '⚙️ Administration',
 };
 
-async function historyPage(guildId: string, userId: string, page: number) {
-  const { rows, pages, total } = await getTransactionHistory(userId, guildId, { page });
+async function historyPage(guild: Guild, userId: string, page: number) {
+  const { rows, pages, total } = await getTransactionHistory(userId, guild.id, { page });
+  const label = await memberLabels(
+    guild,
+    rows.flatMap(({ recipientId }) => recipientId ?? []),
+  );
   const lines = rows.map(({ type, amount, createdAt, recipientId, item }) => {
-    const other = recipientId ? ` · ${userMention(recipientId)}` : '';
+    const other = recipientId ? ` · ${label(recipientId)}` : '';
     const what = item ? ` · ${itemLabel(item)}` : '';
     const sign = amount > 0 ? '+' : '';
     return `**${sign}${formatCoins(amount)}** · ${LABELS[type]}${what}${other} · ${time(createdAt, TimestampStyles.RelativeTime)}`;
@@ -53,8 +58,8 @@ async function historyPage(guildId: string, userId: string, page: number) {
   );
 }
 
-export const historyPages = pageButton('history', ({ guildId, user }, page) =>
-  historyPage(guildId, user.id, page),
+export const historyPages = pageButton('history', ({ guild, user }, page) =>
+  historyPage(guild, user.id, page),
 );
 
 export const history: Command = {
@@ -64,7 +69,7 @@ export const history: Command = {
 
   async execute(interaction) {
     await interaction.reply({
-      ...(await historyPage(interaction.guildId, interaction.user.id, 0)),
+      ...(await historyPage(interaction.guild, interaction.user.id, 0)),
       flags: MessageFlags.Ephemeral,
     });
   },

@@ -2,7 +2,6 @@ import {
   AuditLogEvent,
   EmbedBuilder,
   channelMention,
-  escapeMarkdown,
   roleMention,
   userMention,
   TimestampStyles,
@@ -13,6 +12,7 @@ import {
 
 import { Colors } from '../../lib/colors';
 import { cut, formatDuration, formatNumber, noMaskedLinks, plural } from '../../lib/format';
+import { nameOf } from '../../lib/members';
 import { permissionChanges } from '../../lib/permissions';
 
 /** Actions du journal d'audit de Discord recopiées dans le salon. */
@@ -189,9 +189,6 @@ function describeDeletion({ action, extra }: GuildAuditLogsEntry): string[] {
     count && `**Messages :** ${formatNumber(count)}`,
   ].filter((line) => typeof line === 'string');
 }
-
-/** Nom d'utilisateur, lisible même quand Discord ne sait plus afficher la mention. */
-export const nameOf = ({ username }: { username: string }) => `**${escapeMarkdown(username)}**`;
 
 function describeTarget(entry: GuildAuditLogsEntry): string {
   const id = entry.targetId;

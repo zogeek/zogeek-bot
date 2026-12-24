@@ -7,7 +7,6 @@ import {
   escapeMarkdown,
   inlineCode,
   time,
-  userMention,
   type ChatInputCommandInteraction,
   type Guild,
   type User,
@@ -18,6 +17,7 @@ import { getGuildSettings, updateGuildConfig } from '../../../core/guild-setting
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { plural } from '../../../lib/format';
+import { memberLabels } from '../../../lib/members';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { missingPermissions, permissionNames } from '../../../lib/permissions';
 import { settingsMessage } from '../../../lib/settings';
@@ -73,8 +73,8 @@ async function settings(interaction: Interaction) {
   });
 }
 
-async function originMessage(guildId: string, user: User) {
-  const arrival = await getArrival(guildId, user.id);
+async function originMessage(guild: Guild, user: User) {
+  const arrival = await getArrival(guild.id, user.id);
   if (!arrival) {
     throw new UserError(
       "Je n'ai pas noté l'arrivée de ce membre : il est venu avant le suivi, pendant que j'étais arrêté, ou c'est un bot.",
@@ -84,8 +84,9 @@ async function originMessage(guildId: string, user: User) {
   const { code, inviterId, joinedAt, leftAt, recent } = arrival;
   const lines = [`📥 Arrivé ${time(joinedAt, TimestampStyles.RelativeTime)}`];
   if (leftAt) lines.push(`🚪 Reparti ${time(leftAt, TimestampStyles.RelativeTime)}`);
+  const label = await memberLabels(guild, inviterId ? [inviterId] : []);
   if (inviterId === user.id) lines.push('👤 Revenu par son propre lien');
-  else if (inviterId) lines.push(`👤 Invité par ${userMention(inviterId)} (\`${inviterId}\`)`);
+  else if (inviterId) lines.push(`👤 Invité par ${label(inviterId)} (\`${inviterId}\`)`);
   lines.push(
     code
       ? `🔗 Lien ${inlineCode(code)}` + (inviterId ? '' : ', sans membre associé')
@@ -102,24 +103,25 @@ async function originMessage(guildId: string, user: User) {
   };
 }
 
-async function listPage(guildId: string, viewerId: string, inviterId: string, page: number) {
-  const { total, pages, arrivals } = await getInvited(guildId, inviterId, PAGE_SIZE, page);
+async function listPage(guild: Guild, viewerId: string, inviterId: string, page: number) {
+  const { total, pages, arrivals } = await getInvited(guild.id, inviterId, PAGE_SIZE, page);
   if (total === 0) {
     throw new UserError(
       "Aucun membre noté n'est venu par ses invitations. Vois qui en fait venir avec `/invites top`.",
       '💤',
     );
   }
+  const label = await memberLabels(guild, [inviterId, ...arrivals.map(({ userId }) => userId)]);
   const embed = new EmbedBuilder()
     .setColor(Colors.primary)
     .setTitle('🔗 Membres invités')
     .setDescription(
       [
-        `Par ${userMention(inviterId)}, les plus récents d'abord`,
+        `Par ${label(inviterId)}, les plus récents d'abord`,
         '',
         ...arrivals.map(
           ({ userId, joinedAt, leftAt, recent }) =>
-            `${leftAt ? '🚪' : recent ? '🐣' : '✅'} ${userMention(userId)} (\`${userId}\`) · ${time(joinedAt, TimestampStyles.RelativeTime)}`,
+            `${leftAt ? '🚪' : recent ? '🐣' : '✅'} ${label(userId)} (\`${userId}\`) · ${time(joinedAt, TimestampStyles.RelativeTime)}`,
         ),
         '',
         '✅ compté · 🐣 compte trop récent · 🚪 reparti',
@@ -133,14 +135,14 @@ async function listPage(guildId: string, viewerId: string, inviterId: string, pa
   );
 }
 
-export const invitedPages = pageButton('list', ({ guildId, member }, page, [inviterId = '']) => {
+export const invitedPages = pageButton('list', ({ guild, member }, page, [inviterId = '']) => {
   // Un bouton n'hérite pas des permissions de la commande.
   if (!member.permissions.has(PermissionFlagsBits.ManageGuild)) {
     throw new UserError(
       `Il te faut la permission ${permissionNames(['ManageGuild'])} pour voir cette liste.`,
     );
   }
-  return listPage(guildId, member.id, inviterId, page);
+  return listPage(guild, member.id, inviterId, page);
 });
 
 export const invitetracker: Command = {
@@ -175,15 +177,15 @@ export const invitetracker: Command = {
     ),
 
   async execute(interaction) {
-    const { guildId, options, user } = interaction;
+    const { guild, options, user } = interaction;
     // Lire les invitations peut prendre plus de 3 secondes.
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const subcommand = options.getSubcommand();
     if (subcommand === 'origin') {
-      await interaction.editReply(await originMessage(guildId, options.getUser('user', true)));
+      await interaction.editReply(await originMessage(guild, options.getUser('user', true)));
     } else if (subcommand === 'list') {
       const inviter = options.getUser('user', true);
-      await interaction.editReply(await listPage(guildId, user.id, inviter.id, 0));
+      await interaction.editReply(await listPage(guild, user.id, inviter.id, 0));
     } else {
       await interaction.editReply(await settings(interaction));
     }

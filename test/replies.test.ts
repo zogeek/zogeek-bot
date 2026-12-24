@@ -40,6 +40,7 @@ function setup(subcommand = '') {
   };
   const target = {
     id: snowflake(),
+    user: { bot: true },
     roles: { highest: {}, cache: new Collection<string, { sees: boolean }>() },
     moderatable: true,
     isCommunicationDisabled: () => true,

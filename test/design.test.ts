@@ -197,6 +197,7 @@ async function readPages(
   const user = { id: viewerId, username: 'zoé' };
   const interaction = {
     guildId,
+    guild: { id: guildId, members: { cache: { has: () => true } } },
     user,
     memberPermissions: new PermissionsBitField(permissions),
     client: { users: { fetch: () => Promise.resolve(user) } },

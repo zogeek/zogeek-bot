@@ -16,12 +16,13 @@ import { getGuildSettings, updateGuildConfig } from '../../../core/guild-setting
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { noMaskedLinks, plural, truncate } from '../../../lib/format';
+import { describeMember } from '../../../lib/members';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
 import { permissionNames } from '../../../lib/permissions';
 import { numberChoices } from '../../../lib/search';
 import { channelSetting, roleSetting, settingsMessage } from '../../../lib/settings';
 import { answerDecision, canSeeReports } from '../decision';
-import { REPORTS_MODULE, describeMember, reportLabel } from '../report.message';
+import { REPORTS_MODULE, reportLabel } from '../report.message';
 import { getOpenReports } from '../report.service';
 import { reportsProblem } from '../submit';
 

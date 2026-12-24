@@ -1,10 +1,11 @@
-import { EmbedBuilder, MessageFlags, SlashCommandBuilder, userMention } from 'discord.js';
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder, type Guild } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import { getGuildSettings } from '../../../core/guild-settings';
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { plural } from '../../../lib/format';
+import { memberLabels } from '../../../lib/members';
 import { pageButton, pagedMessage, paginate } from '../../../lib/pagination';
 import { forgetBirthday, getUpcoming, saveBirthday } from '../birthday.service';
 import { MONTHS, formatDate, isRealDate } from '../calendar';
@@ -15,15 +16,17 @@ const PAGE_SIZE = 15;
 const countdown = (days: number) =>
   days === 0 ? "**aujourd'hui** 🎉" : days === 1 ? 'demain' : `dans ${plural(days, 'jour')}`;
 
-async function upcomingPage(guildId: string, viewerId: string, page: number) {
-  const all = await getUpcoming(guildId);
+async function upcomingPage(guild: Guild, viewerId: string, page: number) {
+  const all = await getUpcoming(guild.id);
   const pages = paginate(all.length, PAGE_SIZE, page);
-  const lines = all
-    .slice(pages.skip, pages.skip + PAGE_SIZE)
-    .map(
-      ({ userId, days, ...date }) =>
-        `🎂 ${userMention(userId)} · ${formatDate(date)} · ${countdown(days)}`,
-    );
+  const shown = all.slice(pages.skip, pages.skip + PAGE_SIZE);
+  const label = await memberLabels(
+    guild,
+    shown.map(({ userId }) => userId),
+  );
+  const lines = shown.map(
+    ({ userId, days, ...date }) => `🎂 ${label(userId)} · ${formatDate(date)} · ${countdown(days)}`,
+  );
   const embed = new EmbedBuilder()
     .setColor(Colors.primary)
     .setTitle('🎂 Prochains anniversaires')
@@ -38,8 +41,8 @@ async function upcomingPage(guildId: string, viewerId: string, page: number) {
   );
 }
 
-export const birthdayPages = pageButton('next', ({ guildId, user }, page) =>
-  upcomingPage(guildId, user.id, page),
+export const birthdayPages = pageButton('next', ({ guild, user }, page) =>
+  upcomingPage(guild, user.id, page),
 );
 
 async function setDate(guildId: string, userId: string, day: number, month: number) {
@@ -94,10 +97,10 @@ export const birthday: Command = {
     ),
 
   async execute(interaction) {
-    const { guildId, options, user } = interaction;
+    const { guild, guildId, options, user } = interaction;
     const subcommand = options.getSubcommand();
     if (subcommand === 'next') {
-      await interaction.reply(await upcomingPage(guildId, user.id, 0));
+      await interaction.reply(await upcomingPage(guild, user.id, 0));
       return;
     }
     let content: string;

@@ -48,6 +48,8 @@ Ne pas le refaire dans les commandes :
 - **Avertissement donné ou annulé** : finir par `showWarnings` (`src/modules/moderation/warn-summary.ts`), qui montre au modérateur seul le total compté et le prochain palier.
 - **Mouvement de coins** : montrer ce qu'il reste au membre avec `walletLine` ou `walletAfter` (`src/modules/economy/wallet.ts`).
 - **Message privé** : `sendPrivate` (`src/lib/private-message.ts`), qui n'échoue jamais. Un membre touché par une action du bot sans avoir lancé de commande (expulsé, déconnecté) doit savoir pourquoi, avec une limite pour ne pas écrire à toute une vague.
+- **Membres dans une liste** : `memberLabels` (`src/lib/members.ts`), qui écrit le nom de ceux qui sont partis. Discord afficherait leur mention comme un simple numéro. Dans le journal, relu longtemps après : `describeMember`, ou `nameOf` après la mention.
+- **Sanction levée** : `noticeLifted` (`src/modules/moderation/notice.ts`) prévient le membre, qui avait reçu la sanction en privé.
 - **Texte d'un membre dans une liste** : `quoteNextLines` (`src/lib/format.ts`), ou une seule ligne. Un retour à la ligne permettrait d'imiter l'entrée d'un autre.
 - **Invitation utilisée par un membre** : Discord ne la donne pas. `inviteTracker` (`src/modules/invites/tracker.ts`) la déduit et l'enregistre dans `Arrival` ; `code` vide veut dire inconnue. Ne pas relire les invitations ailleurs pour la deviner.
 - **Annonce programmée** : `createdBy` est le dernier membre qui l'a réglée. Toute modification le met à jour : s'il est banni, l'annonce s'arrête.

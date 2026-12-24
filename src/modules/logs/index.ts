@@ -2,7 +2,8 @@ import { EmbedBuilder, GatewayIntentBits, Partials, TimestampStyles, time } from
 
 import { defineEvent, type BotModule } from '../../core/module';
 import { Colors } from '../../lib/colors';
-import { describeEntry, nameOf } from './audit-entry';
+import { nameOf } from '../../lib/members';
+import { describeEntry } from './audit-entry';
 import { describeDeletedMessage } from './deleted-message';
 import { LOGS_MODULE, auditWouldExpose, getLogChannel, sendLog, wouldExpose } from './log.service';
 
@@ -39,7 +40,7 @@ export const logsModule: BotModule = {
             .setColor(Colors.success)
             .setTitle('📥 Arrivée')
             .setDescription(
-              `${member} (\`${member.id}\`)\nCompte créé ${time(member.user.createdAt, TimestampStyles.RelativeTime)}`,
+              `${member} · ${nameOf(member.user)} (\`${member.id}\`)\nCompte créé ${time(member.user.createdAt, TimestampStyles.RelativeTime)}`,
             ),
         );
       },

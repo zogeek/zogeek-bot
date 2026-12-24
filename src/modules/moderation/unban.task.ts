@@ -1,15 +1,10 @@
-import {
-  DiscordAPIError,
-  EmbedBuilder,
-  RESTJSONErrorCodes,
-  userMention,
-  type Guild,
-} from 'discord.js';
+import { DiscordAPIError, EmbedBuilder, RESTJSONErrorCodes, type Guild } from 'discord.js';
 import { z } from 'zod';
 
 import { defineTask } from '../../core/module';
 import { Colors } from '../../lib/colors';
 import { isForbidden } from '../../lib/discord-errors';
+import { describeMember } from '../../lib/members';
 import { sendLog } from '../logs/log.service';
 
 export const unbanKey = (guildId: string, userId: string) => `${guildId}:${userId}`;
@@ -25,7 +20,7 @@ async function reportStuck(guild: Guild, userId: string): Promise<void> {
       .setColor(Colors.danger)
       .setTitle('⚠️ Bannissement temporaire non levé')
       .setDescription(
-        `**Cible :** ${userMention(userId)} (\`${userId}\`)\n` +
+        `**Cible :** ${await describeMember(guild.client, userId)} (\`${userId}\`)\n` +
           "Le bannissement est terminé, mais Discord refuse que je le lève. Vérifie que j'ai la permission **Bannir des membres**. Je réessaie pendant 4 heures au plus ; ensuite, utilise `/unban`.",
       ),
   );

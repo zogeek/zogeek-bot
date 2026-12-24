@@ -4,6 +4,7 @@ import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { requireMember } from '../../../lib/members';
 import { assertCanSanction, auditReason, reasonLine } from '../checks';
+import { noticeLifted } from '../notice';
 
 export const untimeout: Command = {
   data: new SlashCommandBuilder()
@@ -31,5 +32,6 @@ export const untimeout: Command = {
     await interaction.deferReply();
     await member.timeout(null, auditReason(interaction, reason));
     await interaction.editReply(`🔊 ${member} peut de nouveau parler.${reasonLine(reason)}`);
+    await noticeLifted(member, '🔊 Ton exclusion est levée : tu peux de nouveau écrire et parler.');
   },
 };

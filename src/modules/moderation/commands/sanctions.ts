@@ -6,7 +6,7 @@ import {
   escapeMarkdown,
   TimestampStyles,
   time,
-  userMention,
+  type Guild,
   type User,
 } from 'discord.js';
 
@@ -15,6 +15,7 @@ import type { Command } from '../../../core/module';
 import { type SanctionType } from '../../../generated/prisma/client';
 import { Colors } from '../../../lib/colors';
 import { plural, truncate } from '../../../lib/format';
+import { memberLabels } from '../../../lib/members';
 import { pageButton, pagedMessage, paginate } from '../../../lib/pagination';
 import { permissionNames } from '../../../lib/permissions';
 import { getSanctions } from '../sanction.service';
@@ -29,21 +30,28 @@ const LABELS: Record<SanctionType, string> = {
 };
 const PAGE_SIZE = 5;
 
-async function sanctionsPage(guildId: string, viewerId: string, target: User, page: number) {
+async function sanctionsPage(guild: Guild, viewerId: string, target: User, page: number) {
+  const guildId = guild.id;
   const { total } = await getSanctions(guildId, target.id, 1);
   const pages = paginate(total, PAGE_SIZE, page);
   const { sanctions: rows } = await getSanctions(guildId, target.id, PAGE_SIZE, pages.skip);
   // Un avertissement annulé ou trop ancien reste affiché, mais ne mène plus à une sanction.
   const counted = await countWarnings(guildId, target.id);
+  const label = await memberLabels(
+    guild,
+    rows.flatMap(({ moderatorId, revokedBy }) =>
+      revokedBy ? [moderatorId, revokedBy] : [moderatorId],
+    ),
+  );
   const lines = rows.map(
     ({ type, createdAt, expiresAt, moderatorId, reason, revokedAt, revokedBy }) => {
       const details = [
         `**${LABELS[type]}** · ${time(createdAt, TimestampStyles.ShortDateTime)}`,
-        `👮 Par ${userMention(moderatorId)}`,
+        `👮 Par ${label(moderatorId)}`,
         expiresAt && `⏰ Fin : ${time(expiresAt, TimestampStyles.ShortDateTime)}`,
         reason ? `📝 ${truncate(reason, 500)}` : '📝 *Aucune raison*',
         revokedAt &&
-          `↩️ Annulé ${time(revokedAt, TimestampStyles.ShortDateTime)}${revokedBy ? ` par ${userMention(revokedBy)}` : ''}`,
+          `↩️ Annulé ${time(revokedAt, TimestampStyles.ShortDateTime)}${revokedBy ? ` par ${label(revokedBy)}` : ''}`,
       ];
       return details.filter(Boolean).join('\n');
     },
@@ -64,14 +72,14 @@ async function sanctionsPage(guildId: string, viewerId: string, target: User, pa
 
 export const sanctionsPages = pageButton(
   'sanctions',
-  async ({ client, guildId, memberPermissions, user }, page, [targetId = '']) => {
+  async ({ client, guild, memberPermissions, user }, page, [targetId = '']) => {
     // Un bouton n'hérite pas des permissions de la commande.
     if (!memberPermissions.has(PermissionFlagsBits.ModerateMembers)) {
       throw new UserError(
         `Il te faut la permission ${permissionNames(['ModerateMembers'])} pour lire cet historique.`,
       );
     }
-    return sanctionsPage(guildId, user.id, await client.users.fetch(targetId), page);
+    return sanctionsPage(guild, user.id, await client.users.fetch(targetId), page);
   },
 );
 
@@ -85,9 +93,9 @@ export const sanctions: Command = {
     ),
 
   async execute(interaction) {
-    const { guildId, options, user } = interaction;
+    const { guild, options, user } = interaction;
     await interaction.reply({
-      ...(await sanctionsPage(guildId, user.id, options.getUser('user', true), 0)),
+      ...(await sanctionsPage(guild, user.id, options.getUser('user', true), 0)),
       flags: MessageFlags.Ephemeral,
     });
   },

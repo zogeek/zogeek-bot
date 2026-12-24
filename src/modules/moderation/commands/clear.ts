@@ -4,14 +4,30 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
   type MessageType,
+  type User,
 } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { plural } from '../../../lib/format';
+import { nameOf } from '../../../lib/members';
 
 /** Par exemple le premier message d'un fil. Un seul ferait refuser toute la suppression. */
 const UNDELETABLE: readonly MessageType[] = Constants.UndeletableMessageTypes;
+
+/** Limite de Discord pour une lecture. */
+const SEARCHED = 100;
+
+/** Pourquoi rien n'a été supprimé. `found` : messages que le bot aurait le droit de supprimer. */
+function nothingDeleted(user: User | null, read: number, found: number): string {
+  if (read === 0) return 'Rien à supprimer : ce salon est vide.';
+  if (found > 0) {
+    return `Rien de supprimé : ${plural(found, 'message a', 'messages ont')} plus de 14 jours, et Discord refuse que j'y touche. Supprime-les à la main.`;
+  }
+  return user
+    ? `Rien à supprimer : aucun message de ${nameOf(user)} parmi les ${SEARCHED} derniers du salon, sauf peut-être un message épinglé, que je garde.`
+    : 'Rien à supprimer parmi ces messages : je garde ceux qui sont épinglés, et Discord protège certains des siens. Essaie un nombre plus grand.';
+}
 
 export const clear: Command = {
   data: new SlashCommandBuilder()
@@ -44,7 +60,7 @@ export const clear: Command = {
     const user = options.getUser('user');
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const recent = await channel.messages.fetch({ limit: user ? 100 : count });
+    const recent = await channel.messages.fetch({ limit: user ? SEARCHED : count });
     const targets = [...recent.values()]
       .filter(
         (message) =>
@@ -56,13 +72,18 @@ export const clear: Command = {
     // `true` : ignorer les messages de plus de 14 jours, que Discord refuse.
     const deleted = await channel.bulkDelete(targets, true);
     const tooOld = targets.length - deleted.size;
+    if (deleted.size === 0) {
+      await interaction.editReply(`🧹 ${nothingDeleted(user, recent.size, targets.length)}`);
+      return;
+    }
     await interaction.editReply(
-      deleted.size > 0
-        ? `🧹 ${plural(deleted.size, 'message supprimé', 'messages supprimés')}. Les messages épinglés sont gardés.` +
-            (tooOld > 0
-              ? `\n⚠️ ${plural(tooOld, 'message a', 'messages ont')} plus de 14 jours : Discord refuse que je les supprime. Efface-les à la main.`
-              : '')
-        : '🧹 Rien à supprimer. Je garde les messages épinglés, et Discord refuse ceux de plus de 14 jours.',
+      `🧹 ${plural(deleted.size, 'message supprimé', 'messages supprimés')}. Les messages épinglés sont gardés.` +
+        (user && targets.length < count && recent.size === SEARCHED
+          ? `\nℹ️ Je n'ai cherché ceux de ${nameOf(user)} que parmi les ${SEARCHED} derniers messages du salon. Supprime les plus anciens à la main.`
+          : '') +
+        (tooOld > 0
+          ? `\n⚠️ ${plural(tooOld, 'message a', 'messages ont')} plus de 14 jours : Discord refuse que je les supprime. Efface-les à la main.`
+          : ''),
     );
   },
 };

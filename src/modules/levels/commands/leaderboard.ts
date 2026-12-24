@@ -1,15 +1,17 @@
-import { EmbedBuilder, SlashCommandBuilder, userMention } from 'discord.js';
+import { EmbedBuilder, SlashCommandBuilder, type Guild } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { formatNumber, plural, rankLabel } from '../../../lib/format';
+import { memberLabels } from '../../../lib/members';
 import { pageButton, pagedMessage, paginate } from '../../../lib/pagination';
 import { countRanked, getLeaderboard, getRank } from '../level.service';
 
 const PAGE_SIZE = 10;
 
-async function leaderboardPage(guildId: string, viewerId: string, page: number) {
+async function leaderboardPage(guild: Guild, viewerId: string, page: number) {
+  const guildId = guild.id;
   const total = await countRanked(guildId);
   if (total === 0) {
     throw new UserError(
@@ -19,9 +21,13 @@ async function leaderboardPage(guildId: string, viewerId: string, page: number) 
   }
   const pages = paginate(total, PAGE_SIZE, page);
   const members = await getLeaderboard(guildId, PAGE_SIZE, pages.skip);
+  const label = await memberLabels(
+    guild,
+    members.map(({ userId }) => userId),
+  );
   const lines = members.map(
     ({ userId, level, xp }, index) =>
-      `${rankLabel(pages.skip + index)} ${userMention(userId)} · niveau **${level}** · ${formatNumber(xp)} XP`,
+      `${rankLabel(pages.skip + index)} ${label(userId)} · niveau **${level}** · ${formatNumber(xp)} XP`,
   );
   // Sur un grand serveur, personne ne tourne 40 pages pour se trouver.
   if (!members.some(({ userId }) => userId === viewerId)) {
@@ -45,8 +51,8 @@ async function leaderboardPage(guildId: string, viewerId: string, page: number) 
   );
 }
 
-export const leaderboardPages = pageButton('leaderboard', ({ guildId, user }, page) =>
-  leaderboardPage(guildId, user.id, page),
+export const leaderboardPages = pageButton('leaderboard', ({ guild, user }, page) =>
+  leaderboardPage(guild, user.id, page),
 );
 
 export const leaderboard: Command = {
@@ -55,6 +61,6 @@ export const leaderboard: Command = {
     .setDescription('Classe les membres les plus actifs, selon leur XP'),
 
   async execute(interaction) {
-    await interaction.reply(await leaderboardPage(interaction.guildId, interaction.user.id, 0));
+    await interaction.reply(await leaderboardPage(interaction.guild, interaction.user.id, 0));
   },
 };

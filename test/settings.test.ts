@@ -294,6 +294,27 @@ describe('variables des messages', () => {
   });
 });
 
+describe('/welcome', () => {
+  it('confirme ce qui vient de changer, et ce qui continue après un arrêt', async () => {
+    const server = fakeServer();
+    const channel = server.addChannel(PermissionsBitField.All);
+    await server.run(welcome, 'message', { channel });
+    const goodbye = await server.run(welcome, 'goodbye', { text: '{membre} est parti' });
+    expect(goodbye.content).toContain('Utilise plutôt `{pseudo}`');
+    const better = await server.run(welcome, 'goodbye', { text: '{pseudo} est parti' });
+    expect(better.content).toBe('✅ Message de départ enregistré.');
+    expect((await server.run(welcome, 'goodbye')).content).toContain('Plus aucun message');
+
+    expect((await server.run(welcome, 'disable')).content).not.toContain('ℹ️');
+    await updateGuildConfig(server.guildId, { autoRole: server.addRole(true) });
+    const stopped = await server.run(welcome, 'disable');
+    expect(stopped.content).toContain('arrêtés');
+    expect(stopped.content).toContain('Le rôle automatique est toujours donné');
+    expect((await server.run(welcome, 'role')).content).toContain('Plus aucun rôle');
+    expect((await server.run(welcome, 'view')).content).toBe('');
+  });
+});
+
 describe('/tickets settings', () => {
   const { All, Flags } = PermissionsBitField;
 

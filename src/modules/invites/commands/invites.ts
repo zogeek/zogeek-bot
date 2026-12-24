@@ -2,21 +2,23 @@ import {
   EmbedBuilder,
   SlashCommandBuilder,
   escapeMarkdown,
-  userMention,
   type ChatInputCommandInteraction,
+  type Guild,
 } from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { Colors } from '../../../lib/colors';
 import { formatNumber, plural, rankLabel } from '../../../lib/format';
+import { memberLabels } from '../../../lib/members';
 import { pageButton, pagedMessage } from '../../../lib/pagination';
-import { RECENT_DAYS, countInvited, getTopInviters } from '../arrival.service';
+import { RECENT_DAYS, countInvited, getInviterRank, getTopInviters } from '../arrival.service';
 import { INVITES_MODULE, isTracking } from '../tracker';
 
 const PAGE_SIZE = 10;
 
-async function topPage(guildId: string, viewerId: string, page: number) {
+async function topPage(guild: Guild, viewerId: string, page: number) {
+  const guildId = guild.id;
   const { total, pages, inviters } = await getTopInviters(guildId, PAGE_SIZE, page);
   if (total === 0) {
     throw new UserError(
@@ -24,17 +26,26 @@ async function topPage(guildId: string, viewerId: string, page: number) {
       '💤',
     );
   }
+  const label = await memberLabels(
+    guild,
+    inviters.map(({ inviterId }) => inviterId),
+  );
+  const guests = (count: number) =>
+    `**${formatNumber(count)}** ${count < 2 ? 'invité' : 'invités'}`;
+  const lines = inviters.map(
+    ({ inviterId, count }, index) =>
+      `${rankLabel(pages.skip + index)} ${label(inviterId)} · ${guests(count)}`,
+  );
+  if (!inviters.some(({ inviterId }) => inviterId === viewerId)) {
+    const own = await getInviterRank(guildId, viewerId);
+    if (own) {
+      lines.push('', `📍 Ta place : **${formatNumber(own.rank)}** · ${guests(own.count)}`);
+    }
+  }
   const embed = new EmbedBuilder()
     .setColor(Colors.gold)
     .setTitle('🔗 Classement des invitations')
-    .setDescription(
-      inviters
-        .map(
-          ({ inviterId, count }, index) =>
-            `${rankLabel(pages.skip + index)} ${userMention(inviterId)} · **${formatNumber(count)}** ${count < 2 ? 'invité' : 'invités'}`,
-        )
-        .join('\n'),
-    );
+    .setDescription(lines.join('\n'));
   return pagedMessage(
     embed,
     pages,
@@ -43,9 +54,7 @@ async function topPage(guildId: string, viewerId: string, page: number) {
   );
 }
 
-export const topPages = pageButton('top', ({ guildId, user }, page) =>
-  topPage(guildId, user.id, page),
-);
+export const topPages = pageButton('top', ({ guild, user }, page) => topPage(guild, user.id, page));
 
 async function viewMessage({ guildId, options, user }: ChatInputCommandInteraction<'cached'>) {
   const target = options.getUser('user') ?? user;
@@ -58,7 +67,12 @@ async function viewMessage({ guildId, options, user }: ChatInputCommandInteracti
   }
   if (left > 0) lines.push(`🚪 ${plural(left, 'reparti', 'repartis')}`);
   if (present + recent + left === 0) {
-    lines.push('', "Clique sur « Inviter » en haut du serveur pour partager un lien d'invitation.");
+    lines.push(
+      '',
+      target.id === user.id
+        ? "Clique sur « Inviter » en haut du serveur pour partager un lien d'invitation."
+        : "Personne n'est encore venu par ses invitations. Vois qui en fait venir avec `/invites top`.",
+    );
   }
   return {
     embeds: [
@@ -83,7 +97,7 @@ export const invites: Command = {
         ),
     )
     .addSubcommand((sub) =>
-      sub.setName('top').setDescription('Classe les membres qui en ont fait venir le plus'),
+      sub.setName('top').setDescription('Classe les membres qui ont fait venir le plus de monde'),
     ),
 
   async execute(interaction) {
@@ -95,7 +109,7 @@ export const invites: Command = {
     }
     await interaction.reply(
       options.getSubcommand() === 'top'
-        ? await topPage(guildId, user.id, 0)
+        ? await topPage(interaction.guild, user.id, 0)
         : await viewMessage(interaction),
     );
   },
