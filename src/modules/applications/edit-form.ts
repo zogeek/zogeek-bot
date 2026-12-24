@@ -4,10 +4,12 @@ import {
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
+  escapeMarkdown,
   type ModalSubmitInteraction,
 } from 'discord.js';
 
 import { customId } from '../../core/custom-id';
+import { getGuildSettings } from '../../core/guild-settings';
 import type { Component } from '../../core/module';
 import type { ApplicationForm } from '../../generated/prisma/client';
 import { plural } from '../../lib/format';
@@ -50,10 +52,18 @@ export function editForm(current?: ApplicationForm): ModalBuilder {
     .addComponents(row(name), row(questions));
 }
 
+/** Sans salon, tout semble prêt alors que chaque membre serait refusé. */
+export async function missingChannel(guildId: string): Promise<string> {
+  const { config } = await getGuildSettings(guildId);
+  return config.applicationsChannel
+    ? ''
+    : "\n⚠️ Personne ne peut encore candidater : choisis le salon de l'équipe avec `/applications settings`.";
+}
+
 async function save(
   interaction: ModalSubmitInteraction<'cached'>,
   write: (text: { name: string; questions: string }) => Promise<ApplicationForm>,
-  answer: (form: ApplicationForm) => string,
+  answer: (form: ApplicationForm) => string | Promise<string>,
 ) {
   const { fields, member } = interaction;
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -63,7 +73,7 @@ async function save(
     name: fields.getTextInputValue('name'),
     questions: fields.getTextInputValue('questions'),
   });
-  await interaction.editReply({ content: answer(form), allowedMentions: { parse: [] } });
+  await interaction.editReply({ content: await answer(form), allowedMentions: { parse: [] } });
 }
 
 export const editFormSubmits: Component[] = [
@@ -74,9 +84,10 @@ export const editFormSubmits: Component[] = [
       save(
         interaction,
         (text) => createForm(interaction.guildId, text),
-        ({ name, questions }) =>
-          `✅ Poste **${name}** ouvert, avec ${plural(questions.length, 'question')}. Les membres candidatent avec \`/apply\`.\n` +
-          'Pour donner un rôle aux candidats acceptés : `/applications role`. Pour envoyer un bouton dans un salon : `/applications panel`.',
+        async ({ name, questions }) =>
+          `✅ Poste **${escapeMarkdown(name)}** ouvert, avec ${plural(questions.length, 'question')}. Les membres candidatent avec \`/apply\`.\n` +
+          'Pour donner un rôle aux candidats acceptés : `/applications role`. Pour envoyer un bouton dans un salon : `/applications panel`.' +
+          (await missingChannel(interaction.guildId)),
       ),
   },
   {
@@ -87,7 +98,7 @@ export const editFormSubmits: Component[] = [
         interaction,
         (text) => updateForm(interaction.guildId, id, Number(version), text),
         ({ name, questions }) =>
-          `✅ Poste **${name}** modifié, avec ${plural(questions.length, 'question')}. Les candidatures déjà reçues ne changent pas.`,
+          `✅ Poste **${escapeMarkdown(name)}** modifié, avec ${plural(questions.length, 'question')}. Les candidatures déjà reçues ne changent pas, ni le titre d'un bouton déjà envoyé : pour le changer, supprime son message et relance \`/applications panel\`.`,
       ),
   },
 ];

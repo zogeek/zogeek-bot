@@ -5,6 +5,9 @@ import {
   RESTJSONErrorCodes,
   TextInputBuilder,
   TextInputStyle,
+  TimestampStyles,
+  escapeMarkdown,
+  time,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type Guild,
@@ -26,8 +29,13 @@ import { hasCode } from '../../lib/discord-errors';
 import { assertMemberHas } from '../../lib/permissions';
 import { sendPrivate } from '../../lib/private-message';
 import { roleProblem } from '../../lib/roles';
-import { APPLICATIONS_MODULE, MAX_REASON, refreshApplication } from './application.message';
-import { answerApplication, findApplication } from './application.service';
+import {
+  APPLICATIONS_MODULE,
+  MAX_REASON,
+  applicationLabel,
+  refreshApplication,
+} from './application.message';
+import { answerApplication, findApplication, retryDate } from './application.service';
 
 type Key = { id: string } | { number: number };
 type Interaction =
@@ -54,7 +62,7 @@ async function findToAnswer(member: GuildMember, key: Key, expected: Application
   if (status !== expected) {
     throw new UserError(
       status === ApplicationStatus.REJECTED
-        ? `La candidature n°${number} est déjà refusée. Pour changer d'avis, utilise le bouton de son message.`
+        ? `La candidature ${applicationLabel(application)} est déjà refusée. Pour changer d'avis, clique sur **Accepter finalement** sous son message.`
         : `La candidature n°${number} est déjà acceptée. Pour revenir en arrière, retire son rôle au membre à la main.`,
     );
   }
@@ -137,8 +145,10 @@ export async function accept(
     done: role ? `acceptée, avec le rôle ${role}` : 'acceptée',
     candidate,
     text:
-      `🎉 Ta candidature pour **${position}** sur **${guild.name}** est acceptée !` +
-      (role ? ` Tu as reçu le rôle **${role.name}**.` : " L'équipe va te contacter."),
+      `🎉 Ta candidature pour **${escapeMarkdown(position)}** sur **${escapeMarkdown(guild.name)}** est acceptée !` +
+      (role
+        ? ` Tu as reçu le rôle **${escapeMarkdown(role.name)}**.`
+        : " L'équipe va te contacter."),
   });
 }
 
@@ -159,8 +169,12 @@ export async function reject(
     done: 'refusée',
     candidate,
     text:
-      `ℹ️ Ta candidature pour **${application.position}** sur **${guild.name}** n'est pas retenue.` +
-      (reason ? `\n**Raison :** ${reason}` : ''),
+      `ℹ️ Ta candidature pour **${escapeMarkdown(application.position)}** sur **${escapeMarkdown(guild.name)}** n'est pas retenue.` +
+      (reason ? `\n**Raison :** ${reason}` : '') +
+      // Un poste fermé ou supprimé entre-temps : ne rien promettre.
+      (application.form?.open
+        ? `\n⏰ Tu pourras retenter ta chance ${time(retryDate(new Date()), TimestampStyles.RelativeTime)}.`
+        : ''),
   });
 }
 

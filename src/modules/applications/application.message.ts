@@ -4,6 +4,7 @@ import {
   ButtonStyle,
   EmbedBuilder,
   TimestampStyles,
+  escapeMarkdown,
   hyperlink,
   time,
   userMention,
@@ -68,7 +69,7 @@ export function answersEmbed(
 ): APIEmbed {
   return new EmbedBuilder()
     .setColor(Colors.primary)
-    .setTitle(`📨 Candidature n°${number} · ${position}`)
+    .setTitle(`📨 Candidature n°${number} · ${escapeMarkdown(position)}`)
     .setDescription(candidate)
     .addFields(
       questions.map((name, index) => ({
