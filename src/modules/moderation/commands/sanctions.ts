@@ -18,6 +18,7 @@ import { plural, truncate } from '../../../lib/format';
 import { pageButton, pagedMessage, paginate } from '../../../lib/pagination';
 import { permissionNames } from '../../../lib/permissions';
 import { getSanctions } from '../sanction.service';
+import { countWarnings } from '../warn.service';
 
 const LABELS: Record<SanctionType, string> = {
   WARN: '⚠️ Avertissement',
@@ -32,6 +33,8 @@ async function sanctionsPage(guildId: string, viewerId: string, target: User, pa
   const { total } = await getSanctions(guildId, target.id, 1);
   const pages = paginate(total, PAGE_SIZE, page);
   const { sanctions: rows } = await getSanctions(guildId, target.id, PAGE_SIZE, pages.skip);
+  // Un avertissement annulé ou trop ancien reste affiché, mais ne mène plus à une sanction.
+  const counted = await countWarnings(guildId, target.id);
   const lines = rows.map(
     ({ type, createdAt, expiresAt, moderatorId, reason, revokedAt, revokedBy }) => {
       const details = [
@@ -53,7 +56,9 @@ async function sanctionsPage(guildId: string, viewerId: string, target: User, pa
     embed,
     pages,
     { module: 'moderation', id: 'sanctions', viewerId, args: [target.id] },
-    total > 0 ? plural(total, 'sanction') : undefined,
+    total > 0
+      ? `${plural(total, 'sanction')} · ${plural(counted, 'avertissement compté', 'avertissements comptés')}`
+      : undefined,
   );
 }
 

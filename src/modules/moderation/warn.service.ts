@@ -19,6 +19,24 @@ async function lockWarnings(tx: Prisma.TransactionClient, guildId: string, userI
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
 }
 
+/** Avertissements qui comptent encore : ni annulés, ni trop anciens selon `/autosanction expiry`. */
+async function stillCounted(guildId: string, userId: string): Promise<Prisma.SanctionWhereInput> {
+  const { config } = await getGuildSettings(guildId);
+  const since =
+    config.warnExpiryDays > 0 ? new Date(Date.now() - config.warnExpiryDays * DAY_MS) : undefined;
+  return {
+    guildId,
+    userId,
+    type: SanctionType.WARN,
+    revokedAt: null,
+    createdAt: { gte: since },
+  };
+}
+
+export async function countWarnings(guildId: string, userId: string): Promise<number> {
+  return prisma.sanction.count({ where: await stillCounted(guildId, userId) });
+}
+
 /**
  * Enregistre un avertissement et renvoie le total de ceux qui comptent encore, celui-ci compris,
  * avec la sanction prévue à ce total exact : un palier ne se déclenche donc qu'une fois.
@@ -27,21 +45,11 @@ export async function addWarning(
   warning: Omit<NewSanction, 'type' | 'expiresAt'>,
 ): Promise<{ total: number; rule: WarnRule | null }> {
   const { guildId, userId } = warning;
-  const { config } = await getGuildSettings(guildId);
-  const since =
-    config.warnExpiryDays > 0 ? new Date(Date.now() - config.warnExpiryDays * DAY_MS) : undefined;
+  const where = await stillCounted(guildId, userId);
   return prisma.$transaction(async (tx) => {
     await lockWarnings(tx, guildId, userId);
     await tx.sanction.create({ data: { ...warning, type: SanctionType.WARN } });
-    const total = await tx.sanction.count({
-      where: {
-        guildId,
-        userId,
-        type: SanctionType.WARN,
-        revokedAt: null,
-        createdAt: { gte: since },
-      },
-    });
+    const total = await tx.sanction.count({ where });
     const rule = await tx.warnRule.findUnique({
       where: { guildId_warns: { guildId, warns: total } },
     });
