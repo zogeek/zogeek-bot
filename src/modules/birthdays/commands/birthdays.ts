@@ -1,0 +1,135 @@
+import {
+  ChannelType,
+  MessageFlags,
+  PermissionFlagsBits,
+  SlashCommandBuilder,
+  channelMention,
+  roleMention,
+  type ChatInputCommandInteraction,
+} from 'discord.js';
+
+import { getGuildSettings, updateGuildConfig } from '../../../core/guild-settings';
+import type { Command } from '../../../core/module';
+import { assertCanSend } from '../../../lib/channels';
+import { truncate } from '../../../lib/format';
+import { assertAssignableRole } from '../../../lib/roles';
+import { settingsMessage } from '../../../lib/settings';
+import { fillMessage } from '../celebrate';
+
+const VARIABLES = '{membres}, {serveur}';
+
+async function run(
+  interaction: ChatInputCommandInteraction<'cached'>,
+): Promise<string | undefined> {
+  const { guildId, member, options } = interaction;
+  const subcommand = options.getSubcommand();
+  if (subcommand === 'settings') {
+    const channel = options.getChannel('channel', true, [
+      ChannelType.GuildText,
+      ChannelType.GuildAnnouncement,
+    ]);
+    assertCanSend(channel);
+    await updateGuildConfig(guildId, {
+      birthdayChannel: channel.id,
+      // Une option absente garde le réglage actuel.
+      birthdayHour: options.getInteger('hour') ?? undefined,
+      birthdayMessage: options.getString('message')?.trim() || undefined,
+    });
+    return `✅ Les anniversaires seront annoncés dans ${channel}. Les membres donnent leur date avec \`/birthday set\`.`;
+  }
+  if (subcommand === 'role') {
+    const role = options.getRole('role');
+    if (role) assertAssignableRole(member, role);
+    await updateGuildConfig(guildId, { birthdayRole: role?.id ?? null });
+    return role
+      ? `✅ ${role} sera donné le jour de l'anniversaire, puis retiré à minuit.`
+      : "✅ Plus aucun rôle n'est donné le jour de l'anniversaire.";
+  }
+  if (subcommand === 'disable') {
+    await updateGuildConfig(guildId, { birthdayChannel: null });
+    return '✅ Les anniversaires ne sont plus annoncés. Les dates des membres sont gardées.';
+  }
+  return undefined;
+}
+
+export const birthdays: Command = {
+  data: new SlashCommandBuilder()
+    .setName('birthdays')
+    .setDescription("Règle l'annonce des anniversaires")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand((sub) =>
+      sub
+        .setName('settings')
+        .setDescription("Choisit le salon, l'heure et le texte des annonces")
+        .addChannelOption((option) =>
+          option
+            .setName('channel')
+            .setDescription('Où annoncer les anniversaires')
+            .setRequired(true)
+            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+        )
+        .addIntegerOption((option) =>
+          option
+            .setName('hour')
+            .setDescription("Heure de l'annonce, à Paris (9 au départ)")
+            .setMinValue(0)
+            .setMaxValue(23),
+        )
+        .addStringOption((option) =>
+          option
+            .setName('message')
+            .setDescription(`Texte à envoyer. Variables : ${VARIABLES}`)
+            .setMaxLength(1000),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('role')
+        .setDescription("Donne un rôle le jour de l'anniversaire")
+        .addRoleOption((option) =>
+          option
+            .setName('role')
+            .setDescription('Rôle à donner. Laisse vide pour ne plus en donner'),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub.setName('disable').setDescription("Arrête les annonces d'anniversaire"),
+    )
+    .addSubcommand((sub) =>
+      sub.setName('view').setDescription('Affiche les réglages des anniversaires'),
+    ),
+
+  async execute(interaction) {
+    const done = await run(interaction);
+    const { config } = await getGuildSettings(interaction.guildId);
+    await interaction.reply({
+      ...settingsMessage(
+        '🎂 Anniversaires',
+        [
+          {
+            name: '📣 Salon',
+            value: config.birthdayChannel
+              ? channelMention(config.birthdayChannel)
+              : 'Aucun. Choisis-le avec `/birthdays settings`.',
+            inline: true,
+          },
+          { name: '⏰ Heure', value: `${config.birthdayHour} h (Paris)`, inline: true },
+          {
+            name: '🎭 Rôle du jour',
+            value: config.birthdayRole ? roleMention(config.birthdayRole) : 'Aucun',
+            inline: true,
+          },
+          {
+            name: '💬 Message',
+            value: truncate(
+              fillMessage(config.birthdayMessage, interaction.guild, [interaction.user.id]),
+              1000,
+            ),
+          },
+        ],
+        { done, footer: `Variables du message : ${VARIABLES}` },
+      ),
+      flags: MessageFlags.Ephemeral,
+    });
+  },
+};

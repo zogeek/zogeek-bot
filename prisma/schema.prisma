@@ -168,6 +168,15 @@ model GuildConfig {
   voiceName         String? // Modèle de nom, vide pour celui par défaut
 
   suggestionsChannel String?
+
+  // Avertissements plus anciens ignorés par les sanctions automatiques (0 : tous comptent)
+  warnExpiryDays     Int     @default(0)
+
+  // Anniversaires (sans salon : rien n'est annoncé)
+  birthdayChannel    String?
+  birthdayMessage    String? // Vide pour celui par défaut
+  birthdayRole       String? // Rôle porté le jour même
+  birthdayHour       Int     @default(9) // Heure de Paris
   
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -235,6 +244,10 @@ model Sanction {
   reason      String?
   expiresAt   DateTime?    // Fin d'un bannissement temporaire ou d'une exclusion temporaire
 
+  // Avertissement annulé avec /unwarn : il reste visible mais ne compte plus
+  revokedAt   DateTime?
+  revokedBy   String?
+
   createdAt   DateTime     @default(now())
 
   @@index([guildId, userId, createdAt(sort: Desc)])
@@ -246,6 +259,16 @@ enum SanctionType {
   KICK
   BAN
   UNBAN
+}
+
+// Sanction automatique quand un membre atteint un nombre d'avertissements
+model WarnRule {
+  guildId         String
+  warns           Int
+  action          SanctionType
+  durationSeconds Int?         // Vide pour une expulsion ou un bannissement définitif
+
+  @@id([guildId, warns])
 }
 
 // Rôle donné à partir d'un niveau
@@ -355,6 +378,19 @@ model SuggestionVote {
   suggestion   Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
 
   @@id([suggestionId, userId])
+}
+
+// Anniversaire donné par un membre, sans l'année de naissance
+model Birthday {
+  guildId      String
+  userId       String
+  // Vides : date effacée, mais fêtée il y a moins d'un an (voir `forgetBirthday`)
+  day          Int?
+  month        Int?
+  celebratedAt DateTime?
+
+  @@id([guildId, userId])
+  @@index([guildId, month, day])
 }
 
 // Copie des rôles et des salons d'un serveur

@@ -1,0 +1,115 @@
+import { userMention, type Client, type Guild, type GuildMember } from 'discord.js';
+import { z } from 'zod';
+
+import { getGuildSettings } from '../../core/guild-settings';
+import { logger } from '../../core/logger';
+import { defineTask } from '../../core/module';
+import { scheduleTask } from '../../core/scheduler';
+import { discordTransaction } from '../../database/client';
+import { isGone } from '../../lib/discord-errors';
+import { cut } from '../../lib/format';
+import { roleProblem } from '../../lib/roles';
+import { claimDue, forgetBirthday, getDue, purgeForgotten } from './birthday.service';
+import { nextMidnight, today } from './calendar';
+
+export const BIRTHDAYS_MODULE = 'birthdays';
+export const DEFAULT_MESSAGE = '🎂 Joyeux anniversaire {membres} ! 🎉';
+/** Par message. S'il en reste, le passage suivant s'en charge. */
+const MAX_PER_MESSAGE = 20;
+
+export function fillMessage(template: string | null, guild: Guild, userIds: string[]): string {
+  const values: Record<string, string> = {
+    membres: new Intl.ListFormat('fr').format(userIds.map((id) => userMention(id))),
+    serveur: guild.name,
+  };
+  return cut(
+    (template ?? DEFAULT_MESSAGE).replace(
+      /\{(\w+)\}/g,
+      (match, key: string) => values[key] ?? match,
+    ),
+    2000,
+  );
+}
+
+/** Retire le rôle d'anniversaire à la fin de la journée. */
+export const roleEndTask = defineTask({
+  type: 'birthdays.role-end',
+  schema: z.object({ userId: z.string(), roleId: z.string() }),
+  async run({ userId, roleId }, { client, guildId }) {
+    if (!guildId) throw new Error("Rôle d'anniversaire sans serveur");
+    let member: GuildMember;
+    try {
+      member = await (await client.guilds.fetch(guildId)).members.fetch(userId);
+    } catch (error) {
+      if (isGone(error)) return;
+      throw error;
+    }
+    if (member.roles.cache.has(roleId)) await member.roles.remove(roleId, "Fin de l'anniversaire");
+  },
+});
+
+/** Fête les anniversaires du jour, une fois l'heure choisie passée. Peut être relancé sans risque. */
+export async function celebrate(guild: Guild, now = new Date()): Promise<void> {
+  const { config, disabledModules } = await getGuildSettings(guild.id);
+  if (!config.birthdayChannel || disabledModules.has(BIRTHDAYS_MODULE)) return;
+  if (today(now).hour < config.birthdayHour) return;
+  const channel = guild.channels.cache.get(config.birthdayChannel);
+  if (!channel?.isSendable()) return;
+
+  const due = await getDue(guild.id, now, MAX_PER_MESSAGE);
+  if (due.length === 0) return;
+  const members = await guild.members.fetch({ user: due });
+  // Partis pendant que le bot était arrêté.
+  for (const userId of due) if (!members.has(userId)) await forgetBirthday(guild.id, userId, now);
+  if (members.size === 0) return;
+
+  const role = config.birthdayRole ? guild.roles.cache.get(config.birthdayRole) : undefined;
+  const giveRole = role && roleProblem(role) === null;
+  const getsRole = (userId: string) => giveRole && !members.get(userId)?.roles.cache.has(role.id);
+
+  const claimed = await discordTransaction(async (tx) => {
+    const userIds = await claimDue(tx, guild.id, [...members.keys()], now);
+    if (userIds.length === 0) return userIds;
+    // Le retrait est prévu avant de donner le rôle : un arrêt du bot ne le laisse pas pour toujours.
+    for (const userId of userIds.filter(getsRole)) {
+      if (!role) continue;
+      await scheduleTask(
+        roleEndTask,
+        {
+          key: `${guild.id}:${userId}`,
+          runAt: nextMidnight(now),
+          payload: { userId, roleId: role.id },
+          guildId: guild.id,
+        },
+        tx,
+      );
+    }
+    await channel.send({
+      content: fillMessage(config.birthdayMessage, guild, userIds),
+      allowedMentions: { users: userIds },
+    });
+    return userIds;
+  });
+
+  for (const userId of claimed.filter(getsRole)) {
+    if (!role) continue;
+    try {
+      await members.get(userId)?.roles.add(role, 'Anniversaire');
+    } catch (error) {
+      logger.warn({ err: error, guildId: guild.id }, "Rôle d'anniversaire non donné");
+    }
+  }
+}
+
+export async function celebrateEverywhere(client: Client<true>, now = new Date()): Promise<void> {
+  await purgeForgotten(now);
+  for (const guild of client.guilds.cache.values()) {
+    if (!guild.available) continue;
+    try {
+      await celebrate(guild, now);
+    } catch (error) {
+      // Un serveur en échec ne doit pas priver les autres. Le prochain passage réessaiera.
+      logger.error({ err: error, guildId: guild.id }, 'Anniversaires non annoncés');
+    }
+  }
+}

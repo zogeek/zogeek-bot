@@ -14,8 +14,9 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 🎫 Tickets        | `/ticket` `/tickets`                                                                                                                                                                  |
 | 🔊 Salons vocaux  | `/voice` `/voicehub`                                                                                                                                                                  |
 | 👋 Accueil        | `/welcome`                                                                                                                                                                            |
+| 🎂 Anniversaires  | `/birthday` `/birthdays`                                                                                                                                                              |
 | 🎭 Rôles          | `/roles`                                                                                                                                                                              |
-| 🛡️ Modération     | `/warn` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                                           |
+| 🛡️ Modération     | `/warn` `/unwarn` `/autosanction` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                 |
 | 🔐 Sécurité       | `/security`                                                                                                                                                                           |
 | 📜 Journal        | `/config logs`                                                                                                                                                                        |
 | 💾 Sauvegardes    | `/backup`                                                                                                                                                                             |
@@ -47,6 +48,7 @@ Permissions à donner au bot : gérer le serveur, les rôles, les salons et les 
 3. `/security filter` et `/security antiraid`. Rien n'est activé par défaut.
 4. `/item set` pour remplir la boutique, `/rewards set` pour les rôles de niveau.
 5. `/voicehub set` pour les salons vocaux temporaires, `/suggestions settings` pour les suggestions.
+6. `/birthdays settings` pour les anniversaires, `/autosanction set` pour les sanctions automatiques.
 
 ### Salons vocaux temporaires
 
@@ -69,6 +71,27 @@ Les salons créés copient les permissions du salon à rejoindre : ne pas y inte
 1. Choisir le salon avec `/suggestions settings`. Il peut être en lecture seule : le bot y publie lui-même.
 2. Les membres proposent une idée avec `/suggest` et votent avec 👍 et 👎. Un second clic retire le vote.
 3. L'équipe voit les mieux notées avec `/suggestions list`, puis répond avec `/suggestions approve` ou `/suggestions reject`. L'auteur est prévenu en message privé. `reopen` annule la décision, `delete` efface la suggestion et ses votes.
+
+### Anniversaires
+
+1. Choisir le salon avec `/birthdays settings`. Les options `hour` (heure de Paris, 9 au départ) et `message` sont facultatives ; `{membres}` et `{serveur}` sont remplacés dans le texte.
+2. Facultatif : `/birthdays role` donne un rôle le jour même, retiré à minuit.
+3. Chaque membre donne sa date avec `/birthday set`, sans l'année. `/birthday next` montre les prochains, `/birthday remove` efface la date.
+
+Un membre est fêté une fois par an au plus, même s'il change sa date. Un 29 février est fêté le 28 les années non bissextiles. Si le bot est arrêté de l'heure choisie jusqu'à minuit, l'annonce de ce jour est perdue.
+
+### Sanctions automatiques
+
+Rien n'est prévu par défaut. Exemple de paliers :
+
+1. `/autosanction set warns:3 action:Exclusion temporaire duration:1h`
+2. `/autosanction set warns:5 action:Bannissement duration:7j`
+
+- La sanction part quand `/warn` amène le membre à ce nombre exact d'avertissements. Un membre qui l'a déjà dépassé quand le palier est créé n'est pas sanctionné.
+- Pour créer un palier, il faut avoir soi-même la permission de la sanction. Ensuite, tout modérateur qui utilise `/warn` peut la déclencher.
+- `/autosanction expiry days:30` ne compte que les avertissements des 30 derniers jours.
+- `/unwarn` annule le dernier avertissement d'un membre. Il reste dans `/sanctions`, mais ne compte plus. Une sanction déjà appliquée n'est pas levée.
+- Si le bot ne peut pas sanctionner (rôle trop bas, permission retirée), l'avertissement est gardé et le modérateur est prévenu.
 
 ### Base créée avant les migrations
 
@@ -118,3 +141,5 @@ Ne lancer qu'une seule instance du bot par token : arrêter `npm run dev` avant 
 Le bot lit les messages. Le texte d'un message supprimé et l'archive d'un ticket sont envoyés dans le salon du journal : le réserver à l'équipe. Si ce salon est visible par tous, le bot masque le texte des salons privés et refuse d'archiver les tickets. Rien de tout cela n'est enregistré dans la base.
 
 Le texte d'une suggestion, son auteur et les votes de chaque membre sont enregistrés jusqu'à `/suggestions delete`. Le bot n'affiche que le total des votes.
+
+Le jour et le mois donnés avec `/birthday set` sont visibles par tout le serveur. Ils sont effacés par `/birthday remove` ou au départ du membre. Si l'anniversaire vient d'être fêté, le bot garde encore la date de cette fête pendant 330 jours, pour ne pas le fêter deux fois.
