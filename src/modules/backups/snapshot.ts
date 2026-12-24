@@ -198,6 +198,12 @@ export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise
   const allowed = (bits: string) =>
     own.has(PermissionFlagsBits.Administrator) ? BigInt(bits) : BigInt(bits) & own.bitfield;
 
+  // Dans un salon, « Gérer les rôles » est réservé aux administrateurs : Discord refuserait le salon.
+  const allowedInChannel = (bits: string) =>
+    own.has(PermissionFlagsBits.Administrator)
+      ? BigInt(bits)
+      : allowed(bits) & ~PermissionFlagsBits.ManageRoles;
+
   const attempt = async (name: string, create: () => Promise<void>) => {
     try {
       await create();
@@ -245,7 +251,9 @@ export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise
   const misplaced = new Set([...createdRoles].filter((id) => !placed.has(id)));
   for (const { id, name } of missing.roles) {
     const opensChannel = missing.channels.some(({ overwrites }) =>
-      overwrites.some((overwrite) => overwrite.id === id && allowed(overwrite.allow) !== 0n),
+      overwrites.some(
+        (overwrite) => overwrite.id === id && allowedInChannel(overwrite.allow) !== 0n,
+      ),
     );
     if (opensChannel && misplaced.has(roleIds.get(id) ?? '')) limited.add(name);
   }
@@ -261,7 +269,13 @@ export async function restoreSnapshot(guild: Guild, snapshot: Snapshot): Promise
   for (const channel of ordered) {
     await attempt(channel.name, async () => {
       const created = await guild.channels.create(
-        channelOptions(guild, channel, { roleIds, channelIds, misplaced, allowed, reason }),
+        channelOptions(guild, channel, {
+          roleIds,
+          channelIds,
+          misplaced,
+          allowed: allowedInChannel,
+          reason,
+        }),
       );
       channelIds.set(channel.id, created.id);
       result.channels++;
@@ -303,7 +317,10 @@ async function placeRoles(
     below = id;
   }
   try {
-    await guild.roles.setPositions(order.map((role, position) => ({ role, position })));
+    // Sans le rôle du bot ni ceux au-dessus : s'ils ont des positions espacées, les renuméroter
+    // reviendrait à les déplacer, et Discord refuserait toute la demande.
+    const movable = order.slice(0, order.indexOf(top));
+    await guild.roles.setPositions(movable.map((role, position) => ({ role, position })));
     return placed;
   } catch (error) {
     logger.warn({ err: error, guildId: guild.id }, 'Rôles restaurés non remis à leur place');
