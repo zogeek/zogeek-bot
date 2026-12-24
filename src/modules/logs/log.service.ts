@@ -22,7 +22,7 @@ export async function getLogChannel(
   return channel?.isSendable() ? channel : null;
 }
 
-/** Vrai si les simples membres voient ce salon, par @everyone ou par un rôle donné à tous. */
+/** Vrai si les simples membres lisent ce salon, par @everyone ou par un rôle donné à tous. */
 export async function isPublic(channel: GuildBasedChannel): Promise<boolean> {
   if (channel.type === ChannelType.PrivateThread) return false;
   const { roles } = channel.guild;
@@ -31,9 +31,14 @@ export async function isPublic(channel: GuildBasedChannel): Promise<boolean> {
     roles.everyone,
     ...[config.verifiedRole, config.autoRole].map((id) => (id ? roles.cache.get(id) : undefined)),
   ];
-  return common.some(
-    (role) => role && channel.permissionsFor(role)?.has(PermissionFlagsBits.ViewChannel),
-  );
+  // Les messages d'un salon vocal ne se lisent qu'avec le droit d'y entrer (voir `/voice lock`).
+  const isVoice =
+    channel.type === ChannelType.GuildVoice || channel.type === ChannelType.GuildStageVoice;
+  const needed = [
+    PermissionFlagsBits.ViewChannel,
+    ...(isVoice ? [PermissionFlagsBits.Connect] : []),
+  ];
+  return common.some((role) => role && channel.permissionsFor(role)?.has(needed));
 }
 
 /** Recopier `source` dans ce journal montrerait-il à tous un salon privé ? */

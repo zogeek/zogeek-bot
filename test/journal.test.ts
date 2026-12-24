@@ -87,4 +87,19 @@ describe('messages supprimés au journal', () => {
     expect(await check(['everyone'])).toBe(true);
     expect(await check([])).toBe(false);
   });
+
+  it('traite un salon vocal verrouillé comme privé, même si tous le voient', async () => {
+    const { ViewChannel, Connect } = PermissionFlagsBits;
+    const guild = { id: snowflake(), roles: { everyone: { id: 'everyone' }, cache: new Map() } };
+    const check = (permissions: bigint) =>
+      isPublic(
+        makeChannel([], {
+          guild,
+          type: ChannelType.GuildVoice,
+          permissionsFor: () => new PermissionsBitField(permissions),
+        }) as unknown as GuildBasedChannel,
+      );
+    expect(await check(ViewChannel | Connect)).toBe(true);
+    expect(await check(ViewChannel)).toBe(false);
+  });
 });
