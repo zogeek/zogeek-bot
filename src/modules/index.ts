@@ -15,6 +15,7 @@ import { reportsModule } from './reports';
 import { rolesModule } from './roles';
 import { securityModule } from './security';
 import { starboardModule } from './starboard';
+import { stickyModule } from './sticky';
 import { suggestionsModule } from './suggestions';
 import { ticketsModule } from './tickets';
 import { utilityModule } from './utility';
@@ -37,6 +38,7 @@ export const modules: BotModule[] = [
   countersModule,
   birthdaysModule,
   announcementsModule,
+  stickyModule,
   rolesModule,
   reportsModule,
   moderationModule,
