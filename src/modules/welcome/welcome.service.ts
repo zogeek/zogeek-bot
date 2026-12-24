@@ -2,6 +2,8 @@ import { escapeMarkdown, type GuildMember, type PartialGuildMember } from 'disco
 
 import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
+import { BurstLimiter, RateLimiter } from '../../core/rate-limiter';
+import { MINUTE_MS } from '../../lib/duration';
 import { cut, formatNumber } from '../../lib/format';
 import { roleProblem } from '../../lib/roles';
 import { fillVariables } from '../../lib/template';
@@ -10,6 +12,13 @@ export const DEFAULT_WELCOME = '👋 Bienvenue {membre} sur **{serveur}** ! Nous
 
 /** Utilisables dans les messages de bienvenue et de départ. */
 export const VARIABLES = ['membre', 'pseudo', 'serveur', 'nombre'] as const;
+
+/** Messages de bienvenue par minute et par serveur, et autant de messages de départ. */
+export const MAX_PER_MINUTE = 10;
+/** Une vague de faux comptes remplirait le salon. Les rôles automatiques ne sont pas concernés. */
+const perGuild = new BurstLimiter(MAX_PER_MINUTE, MINUTE_MS);
+/** Un membre qui part et revient sans arrêt n'est annoncé qu'une fois. */
+const perMember = new RateLimiter();
 
 export function fillTemplate(template: string, member: GuildMember | PartialGuildMember): string {
   const values: Record<(typeof VARIABLES)[number], string> = {
@@ -30,6 +39,8 @@ export async function sendWelcome(
   if (!config.welcomeChannel || !template) return;
   const channel = member.guild.channels.cache.get(config.welcomeChannel);
   if (!channel?.isSendable()) return;
+  const key = `${kind}:${member.guild.id}`;
+  if (perMember.hit(`${key}:${member.id}`, 10 * MINUTE_MS) > 0 || perGuild.hit(key) > 0) return;
   await channel.send({
     content: fillTemplate(template, member),
     allowedMentions: { users: [member.id] },

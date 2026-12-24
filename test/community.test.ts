@@ -29,7 +29,7 @@ import {
   reminderTask,
 } from '../src/modules/utility/reminder.service';
 import { welcomeModule } from '../src/modules/welcome';
-import { fillTemplate, sendWelcome } from '../src/modules/welcome/welcome.service';
+import { MAX_PER_MINUTE, fillTemplate, sendWelcome } from '../src/modules/welcome/welcome.service';
 import { realGuild } from './discord';
 import { snowflake } from './helpers';
 
@@ -115,6 +115,29 @@ describe('accueil', () => {
     await sendWelcome(member, 'welcomeMessage');
     await sendWelcome(member, 'goodbyeMessage');
     expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('ne se répète pas pour un membre qui part et revient sans arrêt', async () => {
+    const { member, guildId, channelId, send } = makeMember();
+    await updateGuildConfig(guildId, {
+      welcomeChannel: channelId,
+      welcomeMessage: 'Salut',
+      goodbyeMessage: 'Au revoir',
+    });
+    for (let i = 0; i < 4; i++) {
+      await sendWelcome(member, 'welcomeMessage');
+      await sendWelcome(member, 'goodbyeMessage');
+    }
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("ne remplit pas le salon pendant une vague d'arrivées", async () => {
+    const { member, guildId, channelId, send } = makeMember();
+    await updateGuildConfig(guildId, { welcomeChannel: channelId, welcomeMessage: 'Salut' });
+    for (let i = 0; i < 40; i++) {
+      await sendWelcome({ ...member, id: snowflake() } as GuildMember, 'welcomeMessage');
+    }
+    expect(send).toHaveBeenCalledTimes(MAX_PER_MINUTE);
   });
 });
 
