@@ -40,10 +40,15 @@ export async function loadMembers(guild: Guild): Promise<Collection<string, Guil
 /** Nom d'utilisateur, lisible même quand Discord ne sait plus afficher la mention. */
 export const nameOf = ({ username }: { username: string }) => `**${escapeMarkdown(username)}**`;
 
-/** Mention suivie du nom : Discord affiche souvent un membre parti comme un simple numéro. */
+/** « @zoe · **zoe** », pour le journal : la mention seule devient un numéro après un départ. */
+export const mentionAndName = (user: { id: string; username: string }) =>
+  `${userMention(user.id)} · ${nameOf(user)}`;
+
+/** Comme `mentionAndName`, quand seul l'ID du membre est connu. */
 export async function describeMember(client: Client, userId: string): Promise<string> {
   try {
-    return `${userMention(userId)} · ${nameOf(await client.users.fetch(userId))}`;
+    const { username } = await client.users.fetch(userId);
+    return mentionAndName({ id: userId, username });
   } catch (error) {
     logger.debug({ err: error, userId }, 'Nom du membre introuvable');
     return userMention(userId);

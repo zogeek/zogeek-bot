@@ -12,7 +12,7 @@ import {
 
 import { Colors } from '../../lib/colors';
 import { cut, formatDuration, formatNumber, noMaskedLinks, plural } from '../../lib/format';
-import { nameOf } from '../../lib/members';
+import { mentionAndName } from '../../lib/members';
 import { permissionChanges } from '../../lib/permissions';
 
 /** Actions du journal d'audit de Discord recopiées dans le salon. */
@@ -150,7 +150,7 @@ export function describeEntry(
   if (entry.executorId === botId && IGNORED_FROM_BOT.has(entry.action)) return null;
 
   if (hidden) {
-    const by = entry.executorId ? `\n**Par :** ${userMention(entry.executorId)}` : '';
+    const by = entry.executorId ? `\n**Par :** ${describeExecutor(entry.executorId, entry)}` : '';
     return new EmbedBuilder()
       .setColor(action.color)
       .setTitle(action.label)
@@ -162,7 +162,7 @@ export function describeEntry(
 
   const lines = [`**Cible :** ${describeTarget(entry)}`];
   lines.push(...describeDeletion(entry));
-  if (entry.executorId) lines.push(`**Par :** ${userMention(entry.executorId)}`);
+  if (entry.executorId) lines.push(`**Par :** ${describeExecutor(entry.executorId, entry)}`);
   if (entry.reason) lines.push(`**Raison :** ${entry.reason}`);
   for (const change of entry.changes.slice(0, MAX_CHANGES)) {
     lines.push(describeChange(change));
@@ -190,6 +190,13 @@ function describeDeletion({ action, extra }: GuildAuditLogsEntry): string[] {
   ].filter((line) => typeof line === 'string');
 }
 
+/** Le nom manque quand Discord n'a donné que l'identifiant. */
+const describeUser = (id: string, username: unknown): string =>
+  typeof username === 'string' ? mentionAndName({ id, username }) : userMention(id);
+
+const describeExecutor = (id: string, { executor }: GuildAuditLogsEntry): string =>
+  describeUser(id, executor?.username);
+
 function describeTarget(entry: GuildAuditLogsEntry): string {
   const id = entry.targetId;
   if (!id) return 'inconnue';
@@ -200,8 +207,7 @@ function describeTarget(entry: GuildAuditLogsEntry): string {
   if (entry.action === AuditLogEvent.MessageBulkDelete) return channelMention(id);
   if (targetType === 'User' || targetType === 'Message') {
     const { target } = entry;
-    const username = target && 'username' in target ? target.username : null;
-    return userMention(id) + (typeof username === 'string' ? ` · ${nameOf({ username })}` : '');
+    return describeUser(id, target && 'username' in target ? target.username : null);
   }
   if (targetType === 'Channel') return deletedName ?? channelMention(id);
   if (targetType === 'Role') return deletedName ?? roleMention(id);

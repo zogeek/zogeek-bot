@@ -96,8 +96,12 @@ export const welcome: Command = {
       const role = options.getRole('role');
       if (role) assertMayDistribute(member, role);
       await updateGuildConfig(guildId, { autoRole: role?.id ?? null });
+      const { config } = await getGuildSettings(guildId);
       done = role
-        ? `✅ ${role} sera donné à chaque nouveau membre.`
+        ? `✅ ${role} sera donné à chaque nouveau membre.` +
+          (role.id === config.verifiedRole
+            ? "\n⚠️ C'est aussi le rôle de vérification : le bouton de `/security verification` ne filtre plus personne. Choisis un autre rôle."
+            : '')
         : "✅ Plus aucun rôle n'est donné aux nouveaux membres.";
     } else if (subcommand === 'disable') {
       await updateGuildConfig(guildId, {

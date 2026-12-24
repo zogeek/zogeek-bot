@@ -49,7 +49,7 @@ async function logged(source: string[], journal: string[], type = ChannelType.Gu
     partial: false,
     inGuild: () => true,
     content: 'texte-prive',
-    author: { bot: false, toString: () => '<@1>' },
+    author: { id: '1', username: 'zoe', bot: false },
     channel: deletedFrom,
     messageSnapshots: new Collection(),
     stickers: new Collection(),
@@ -85,6 +85,8 @@ describe('messages supprimés au journal', () => {
 
   it("garde le texte si le journal est réservé à l'équipe ou si le salon était public", async () => {
     expect(await logged([], [])).toContain('texte-prive');
+    // Une mention seule deviendrait un numéro après le départ de l'auteur.
+    expect(await logged([], [])).toContain('<@1> · **zoe**');
     expect(await logged(['everyone'], ['everyone'])).toContain('texte-prive');
     expect(await logged([VERIFIED], [VERIFIED])).toContain('piece-jointe');
   });
@@ -133,6 +135,7 @@ describe("journal d'audit recopié", () => {
     const entry = {
       action,
       executorId: '1',
+      executor: { username: 'modo_1' },
       targetId: target.id,
       targetType: 'Channel',
       reason: 'raison-privee',
@@ -163,6 +166,7 @@ describe("journal d'audit recopié", () => {
 
   it("garde les détails si le journal est réservé à l'équipe ou si le salon est public", async () => {
     expect(await audited([], [], ChannelUpdate)).toContain('sujet-prive');
+    expect(await audited([], [], ChannelUpdate)).toContain('**Par :** <@1> · **modo');
     expect(await audited(null, [], ChannelDelete)).toContain('nom-prive');
     expect(await audited(['everyone'], ['everyone'], ChannelUpdate)).toContain('sujet-prive');
   });

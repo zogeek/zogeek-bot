@@ -278,7 +278,7 @@ async function fakeServer() {
       displayName: 'Zoé',
       guild,
       send: vi.fn((_text: string) => Promise.resolve({})),
-      user: { id, bot, tag: 'zoe' },
+      user: { id, bot, username: 'zoe', tag: 'zoe' },
       permissions: new PermissionsBitField(),
       voice: {
         get channelId() {

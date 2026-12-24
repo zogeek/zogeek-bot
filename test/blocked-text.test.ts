@@ -159,15 +159,13 @@ describe('mots interdits par AutoMod', () => {
       (await prisma.suggestion.count({ where: { guildId: guild.id } })) +
       (await prisma.scheduledTask.count({ where: { guildId: guild.id } }));
 
-    if (command === suggest) {
-      // Le refus s'affiche avec le texte, pour que le membre puisse le corriger.
-      await run('une arnaque géniale');
-      expect(JSON.stringify(reply.mock.lastCall)).toMatch(/interdit.*une arnaque géniale/);
-      reply.mockClear();
-    } else {
-      await expect(run('une arnaque géniale')).rejects.toThrow('interdit');
-    }
-    expect(reply).not.toHaveBeenCalled();
+    // Le refus s'affiche avec le texte, pour que le membre puisse le corriger.
+    await run('une arnaque géniale');
+    expect(reply).toHaveBeenCalledOnce();
+    const refusal = JSON.stringify(reply.mock.lastCall);
+    expect(refusal).toMatch(/interdit.*une arnaque géniale/);
+    expect(refusal).not.toContain('"poll"');
+    reply.mockClear();
     expect(await saved()).toBe(0);
     await run('une idée géniale');
     expect(reply).toHaveBeenCalledOnce();

@@ -66,6 +66,7 @@ export interface Submission {
 export async function submitReport(
   interaction: ChatInputCommandInteraction<'cached'> | ModalSubmitInteraction<'cached'>,
   { target, reason, message }: Submission,
+  cooldownSeconds?: number,
 ): Promise<void> {
   const { guild, guildId, user } = interaction;
   const run = async () => {
@@ -98,5 +99,5 @@ export async function submitReport(
     );
   };
   // Un texte vide ne peut pas être rendu.
-  await (reason ? keepDraft(interaction, reason, run) : run());
+  await (reason ? keepDraft(interaction, reason, run, cooldownSeconds) : run());
 }

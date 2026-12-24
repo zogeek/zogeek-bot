@@ -1,10 +1,18 @@
-import { PermissionFlagsBits, PollLayoutType, SlashCommandBuilder } from 'discord.js';
+import {
+  MessageFlags,
+  PermissionFlagsBits,
+  PollLayoutType,
+  SlashCommandBuilder,
+  type ChatInputCommandInteraction,
+} from 'discord.js';
 
 import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
+import { draftMessage } from '../../../lib/draft';
 import { permissionNames } from '../../../lib/permissions';
 import { assertAllowedText } from '../../security/blocked-text';
 
+const COOLDOWN_SECONDS = 30;
 const CHOICES = ['choice1', 'choice2', 'choice3', 'choice4', 'choice5'] as const;
 
 const data = new SlashCommandBuilder()
@@ -44,33 +52,48 @@ data
       .setDescription('Autoriser plusieurs réponses par membre (non par défaut)'),
   );
 
+async function assertMayPoll(
+  { channel, member, memberPermissions }: ChatInputCommandInteraction<'cached'>,
+  texts: string[],
+): Promise<void> {
+  // Le sondage est envoyé par le bot : Discord ne vérifie pas la permission du membre.
+  if (!memberPermissions.has(PermissionFlagsBits.SendPolls)) {
+    throw new UserError(
+      `Il te faut la permission ${permissionNames(['SendPolls'])} dans ce salon. Essaie dans un autre salon, ou demande à l'équipe.`,
+    );
+  }
+  // Une commande marche aussi dans un salon en lecture seule, comme celui des annonces.
+  const send = channel?.isThread() ? 'SendMessagesInThreads' : 'SendMessages';
+  if (!memberPermissions.has(send)) {
+    throw new UserError(
+      `Il te faut la permission ${permissionNames([send])} dans ce salon. Lance ton sondage là où tu peux écrire.`,
+    );
+  }
+  // Répondre d'abord rendrait un refus visible par tous.
+  if (channel) await assertAllowedText(member, channel, texts, { maxWaitMs: 2000 });
+}
+
 export const poll: Command = {
   data,
-  cooldownSeconds: 30,
+  cooldownSeconds: COOLDOWN_SECONDS,
 
   async execute(interaction) {
     const { options } = interaction;
-    // Le sondage est envoyé par le bot : Discord ne vérifie pas la permission du membre.
-    if (!interaction.memberPermissions.has(PermissionFlagsBits.SendPolls)) {
-      throw new UserError(
-        `Il te faut la permission ${permissionNames(['SendPolls'])} dans ce salon. Essaie dans un autre salon, ou demande à l'équipe.`,
-      );
-    }
-    // Une commande marche aussi dans un salon en lecture seule, comme celui des annonces.
-    const send = interaction.channel?.isThread() ? 'SendMessagesInThreads' : 'SendMessages';
-    if (!interaction.memberPermissions.has(send)) {
-      throw new UserError(
-        `Il te faut la permission ${permissionNames([send])} dans ce salon. Lance ton sondage là où tu peux écrire.`,
-      );
-    }
     const answers = CHOICES.map((name) => options.getString(name))
       .filter((text) => text !== null)
       .map((text) => ({ text }));
     const question = options.getString('question', true);
-    if (interaction.channel) {
-      const texts = [question, ...answers.map(({ text }) => text)];
-      // Répondre d'abord rendrait un refus visible par tous.
-      await assertAllowedText(interaction.member, interaction.channel, texts, { maxWaitMs: 2000 });
+    const texts = [question, ...answers.map(({ text }) => text)];
+    try {
+      await assertMayPoll(interaction, texts);
+    } catch (error) {
+      if (!(error instanceof UserError)) throw error;
+      // Discord a vidé la commande : rendre la question et les réponses, longues à retaper.
+      await interaction.reply({
+        ...draftMessage(error, texts.join('\n'), COOLDOWN_SECONDS),
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
     }
     await interaction.reply({
       poll: {

@@ -2,6 +2,8 @@ import {
   AttachmentBuilder,
   EmbedBuilder,
   PermissionFlagsBits,
+  TimestampStyles,
+  time,
   type Message,
   type TextChannel,
 } from 'discord.js';
@@ -10,8 +12,9 @@ import { UserError } from '../../core/errors';
 import type { Ticket } from '../../generated/prisma/client';
 import { assertCanSend } from '../../lib/channels';
 import { Colors } from '../../lib/colors';
-import { noMaskedLinks } from '../../lib/format';
-import { embedTexts, messageFiles, messageText } from '../../lib/message-content';
+import { formatDateTime, formatNumber, noMaskedLinks } from '../../lib/format';
+import { describeMember } from '../../lib/members';
+import { embedTexts, messageFiles, messageText, plainText } from '../../lib/message-content';
 import { getLogChannel, wouldExpose } from '../logs/log.service';
 
 /** Au-delà, seuls les messages les plus récents sont gardés. */
@@ -37,18 +40,23 @@ export async function archiveTicket(channel: TextChannel, ticket: Ticket): Promi
 
   const { messages, complete } = await fetchMessages(channel);
   const lines = lastLines(messages.map(formatMessage));
-  const header =
-    complete && lines.length === messages.length
-      ? []
-      : [`(seuls les ${lines.length} derniers messages sont gardés)`];
-  const text = [...header, ...lines].join('\n');
+  const whole = complete && lines.length === messages.length;
+  const header = [
+    `Ticket n°${ticket.number} · heures de Paris`,
+    ...(whole ? [] : [`(seuls les ${lines.length} derniers messages sont gardés)`]),
+  ];
+  const text = [...header, '', ...lines].join('\n');
   await logChannel.send({
     embeds: [
       new EmbedBuilder()
         .setColor(Colors.primary)
         .setTitle(`🎫 Archive du ticket n°${ticket.number}`)
         .setDescription(
-          `**Sujet :** ${noMaskedLinks(ticket.subject)}\n**Ouvert par :** <@${ticket.ownerId}>\n**Messages :** ${lines.length}`,
+          [
+            `**Sujet :** ${noMaskedLinks(ticket.subject)}`,
+            ...(await describeSteps(channel, ticket)),
+            `**Messages :** ${formatNumber(lines.length)}${whole ? '' : ', les plus récents seulement'}`,
+          ].join('\n'),
         )
         .setTimestamp(),
     ],
@@ -56,6 +64,19 @@ export async function archiveTicket(channel: TextChannel, ticket: Ticket): Promi
     allowedMentions: { parse: [] },
   });
   return true;
+}
+
+/** Qui a ouvert, pris en charge et fermé le ticket. L'archive se relit après leur départ. */
+async function describeSteps({ client }: TextChannel, ticket: Ticket): Promise<string[]> {
+  const { ownerId, createdAt, claimedBy, closedBy, closedAt } = ticket;
+  const step = async (label: string, userId: string, date?: Date | null) =>
+    `**${label} :** ${await describeMember(client, userId)}` +
+    (date ? `, ${time(date, TimestampStyles.ShortDateTime)}` : '');
+  return Promise.all([
+    step('Ouvert par', ownerId, createdAt),
+    ...(claimedBy ? [step('Pris en charge par', claimedBy)] : []),
+    ...(closedBy ? [step('Fermé par', closedBy, closedAt)] : []),
+  ]);
 }
 
 /** Les derniers messages qui tiennent dans un fichier. */
@@ -82,13 +103,15 @@ async function fetchMessages(
 }
 
 export function formatMessage(message: Message): string {
-  const date = message.createdAt.toISOString().slice(0, 16).replace('T', ' ');
   const parts = [
     messageText(message),
     ...embedTexts(message),
     ...messageFiles(message).map((file) => `[fichier : ${file.name}]`),
   ].filter((part) => part !== '');
   // Décaler les lignes suivantes : un message ne doit pas pouvoir imiter celui d'un autre.
-  const text = parts.join('\n').replace(/\r\n|[\r\n\u2028\u2029]/g, '\n    ');
-  return `[${date} UTC] ${message.author.username} : ${text || '(sans texte)'}`;
+  const text = plainText(parts.join('\n'), message.channel).replace(
+    /\r\n|[\r\n\u2028\u2029]/g,
+    '\n    ',
+  );
+  return `[${formatDateTime(message.createdAt)}] ${message.author.username} : ${text || '(sans texte)'}`;
 }

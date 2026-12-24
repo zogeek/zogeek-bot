@@ -54,7 +54,7 @@ export const rewards: Command = {
       const role = options.getRole('role', true);
       assertMayDistribute(interaction.member, role);
       await setReward(guildId, level, role.id);
-      content = `✅ ${role} sera donné à partir du niveau **${level}**.`;
+      content = `✅ ${role} sera donné à partir du niveau **${level}**.\nℹ️ Les membres qui ont déjà ce niveau le recevront à leur prochain passage de niveau.`;
     } else if (subcommand === 'remove') {
       const level = options.getInteger('level', true);
       await removeReward(guildId, level);

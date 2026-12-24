@@ -35,6 +35,7 @@ function fakeServer() {
     name: 'Serveur',
     memberCount: 1234,
     members: { me },
+    autoModerationRules: { fetch: () => Promise.resolve(new Collection()) },
     channels: { cache: new Map<string, unknown>() },
     roles: { cache: new Map<string, unknown>() },
   };
@@ -77,7 +78,13 @@ function fakeServer() {
       guildId,
       guild,
       user: { id: snowflake() },
-      member: { id: snowflake(), user: { username: 'zoé' }, guild },
+      member: {
+        id: snowflake(),
+        user: { username: 'zoé' },
+        guild,
+        permissions: new PermissionsBitField(PermissionsBitField.All),
+        roles: { highest: { comparePositionTo: () => 1 } },
+      },
       options: {
         getSubcommand: () => subcommand,
         getString: get,
@@ -168,6 +175,28 @@ describe('réglages devenus inutilisables', () => {
     expect(JSON.stringify(editReply.mock.calls[0]?.[0].embeds[0]?.toJSON())).toContain(
       "Ce rôle n'existe plus",
     );
+  });
+
+  it('signale un rôle de vérification que chaque nouveau membre reçoit déjà', async () => {
+    const { guildId, guild, addRole, run } = fakeServer();
+    const [verifiedRole, other] = [addRole(true), addRole(true)];
+    await updateGuildConfig(guildId, { verifiedRole });
+    const give = (id: string) => run(welcome, 'role', { role: guild.roles.cache.get(id) });
+    expect((await give(other)).content).not.toContain('⚠️');
+    expect((await run(security, 'view')).text).not.toContain('⚠️');
+
+    expect((await give(verifiedRole)).content).toContain('/security verification');
+    expect((await run(security, 'view')).text).toContain('/welcome role');
+    // Module coupé : le rôle n'est plus donné à l'arrivée.
+    await setModuleEnabled(guildId, 'welcome', false);
+    expect((await run(security, 'view')).text).not.toContain('⚠️');
+  });
+
+  it('/rewards set dit quand les membres déjà au-dessus du niveau auront le rôle', async () => {
+    const { guild, addRole, run } = fakeServer();
+    const role = guild.roles.cache.get(addRole(true));
+    const { content } = await run(rewards, 'set', { level: 5, role });
+    expect(content).toContain('prochain passage de niveau');
   });
 
   it('/security view signale une expulsion devenue impossible, et montre les mots', async () => {

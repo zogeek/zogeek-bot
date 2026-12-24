@@ -40,7 +40,7 @@ describe('liens masqués dans les messages du bot', () => {
           'bot',
         ),
       ];
-      const message = { content: link, author: '<@1>', channel: '<#2>' };
+      const message = { content: link, author: { id: '1', username: 'zoe' }, channel: '<#2>' };
       const deleted = {
         ...message,
         attachments: new Collection(),
@@ -54,7 +54,11 @@ describe('liens masqués dans les messages du bot', () => {
   });
 
   it('garde un long message supprimé dans la limite de Discord', () => {
-    const message = { content: ']('.repeat(2000), author: '<@1>', channel: '<#2>' };
+    const message = {
+      content: ']('.repeat(2000),
+      author: { id: '1', username: 'zoe' },
+      channel: '<#2>',
+    };
     const deleted = {
       ...message,
       attachments: new Collection(),
