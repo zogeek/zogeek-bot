@@ -31,15 +31,19 @@ const LABELS: Record<TransactionType, string> = {
   ADMIN: '⚙️ Administration',
 };
 
+/** Jeu enregistré avec le pari (voir `settleBet`). */
+const GAMES: Record<string, string> = { slots: 'machine à sous', coinflip: 'pile ou face' };
+
 async function historyPage(guild: Guild, userId: string, page: number) {
   const { rows, pages, total } = await getTransactionHistory(userId, guild.id, { page });
   const label = await memberLabels(
     guild,
     rows.flatMap(({ recipientId }) => recipientId ?? []),
   );
-  const lines = rows.map(({ type, amount, createdAt, recipientId, item }) => {
+  const lines = rows.map(({ type, amount, createdAt, recipientId, item, description }) => {
     const other = recipientId ? ` · ${label(recipientId)}` : '';
-    const what = item ? ` · ${itemLabel(item)}` : '';
+    const detail = item ? itemLabel(item) : GAMES[description ?? ''];
+    const what = detail ? ` · ${detail}` : '';
     const sign = amount > 0 ? '+' : '';
     return `**${sign}${formatCoins(amount)}** · ${LABELS[type]}${what}${other} · ${time(createdAt, TimestampStyles.RelativeTime)}`;
   });

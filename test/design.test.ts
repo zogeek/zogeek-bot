@@ -30,6 +30,7 @@ import { modulesCommand } from '../src/modules/admin/commands/modules';
 import { history } from '../src/modules/economy/commands/history';
 import { inventory } from '../src/modules/economy/commands/inventory';
 import { richest } from '../src/modules/economy/commands/richest';
+import { settleBet } from '../src/modules/economy/game.service';
 import { buyItem, sellItem } from '../src/modules/economy/shop.service';
 import { leaderboard } from '../src/modules/levels/commands/leaderboard';
 import { logsModule } from '../src/modules/logs';
@@ -256,7 +257,7 @@ describe('longues listes', () => {
     }
   });
 
-  it('nomme les objets dans l’historique de coins, même retirés de la vente', async () => {
+  it('nomme les objets et les jeux dans l’historique de coins, même retirés de la vente', async () => {
     const guildId = snowflake();
     const { userId } = await createUser(guildId, { coins: 100 });
     const category = 'COLLECTIBLE' as const;
@@ -266,9 +267,13 @@ describe('longues listes', () => {
     await buyItem(userId, guildId, item.id, 2);
     await prisma.item.update({ where: { id: item.id }, data: { available: false } });
     await sellItem(userId, guildId, item.id, 1);
+    await settleBet(userId, guildId, 5, 0, 'slots');
+    await settleBet(userId, guildId, 5, 10, 'coinflip');
     const text = textOf(await readPages(history, guildId, userId));
     expect(text).toMatch(/\+10 coins\*\* · 💸 Vente · 📦 \*\*Épée/);
     expect(text).toMatch(/-60 coins\*\* · 🛒 Achat · 📦 \*\*Épée/);
+    expect(text).toContain('Jeu perdu · machine à sous');
+    expect(text).toContain('Jeu gagné · pile ou face');
   });
 
   it("donne accès à tout l'historique de coins et à tout l'inventaire", async () => {
