@@ -15,7 +15,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 🔊 Salons vocaux  | `/voice` `/voicehub`                                                                                                                                                                  |
 | 👋 Accueil        | `/welcome`                                                                                                                                                                            |
 | 🎭 Rôles          | `/roles`                                                                                                                                                                              |
-| 🛡️ Modération     | `/warn` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                                           |
+| 🛡️ Modération     | `/warn` `/unwarn` `/autosanction` `/timeout` `/untimeout` `/kick` `/ban` `/unban` `/sanctions` `/clear` `/slowmode` `/lock` `/unlock`                                                 |
 | 🔐 Sécurité       | `/security`                                                                                                                                                                           |
 | 📜 Journal        | `/config logs`                                                                                                                                                                        |
 | 💾 Sauvegardes    | `/backup`                                                                                                                                                                             |
@@ -69,6 +69,19 @@ Les salons créés copient les permissions du salon à rejoindre : ne pas y inte
 1. Choisir le salon avec `/suggestions settings`. Il peut être en lecture seule : le bot y publie lui-même.
 2. Les membres proposent une idée avec `/suggest` et votent avec 👍 et 👎. Un second clic retire le vote.
 3. L'équipe voit les mieux notées avec `/suggestions list`, puis répond avec `/suggestions approve` ou `/suggestions reject`. L'auteur est prévenu en message privé. `reopen` annule la décision, `delete` efface la suggestion et ses votes.
+
+### Sanctions automatiques
+
+Rien n'est prévu par défaut. Exemple de paliers :
+
+1. `/autosanction set warns:3 action:Exclusion temporaire duration:1h`
+2. `/autosanction set warns:5 action:Bannissement duration:7j`
+
+- La sanction part quand `/warn` amène le membre à ce nombre exact d'avertissements. Un membre qui l'a déjà dépassé quand le palier est créé n'est pas sanctionné.
+- Pour créer un palier, il faut avoir soi-même la permission de la sanction. Ensuite, tout modérateur qui utilise `/warn` peut la déclencher.
+- `/autosanction expiry days:30` ne compte que les avertissements des 30 derniers jours.
+- `/unwarn` annule le dernier avertissement d'un membre. Il reste dans `/sanctions`, mais ne compte plus. Une sanction déjà appliquée n'est pas levée.
+- Si le bot ne peut pas sanctionner (rôle trop bas, permission retirée), l'avertissement est gardé et le modérateur est prévenu.
 
 ### Base créée avant les migrations
 

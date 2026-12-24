@@ -31,15 +31,19 @@ async function sanctionsPage(guildId: string, viewerId: string, target: User, pa
   const { total } = await getSanctions(guildId, target.id, 1);
   const pages = paginate(total, PAGE_SIZE, page);
   const { sanctions: rows } = await getSanctions(guildId, target.id, PAGE_SIZE, pages.skip);
-  const lines = rows.map(({ type, createdAt, expiresAt, moderatorId, reason }) => {
-    const details = [
-      `**${LABELS[type]}** · ${time(createdAt, TimestampStyles.ShortDateTime)}`,
-      `👮 Par ${userMention(moderatorId)}`,
-      expiresAt && `⏰ Fin : ${time(expiresAt, TimestampStyles.ShortDateTime)}`,
-      reason ? `📝 ${truncate(reason, 500)}` : '📝 *Aucune raison*',
-    ];
-    return details.filter(Boolean).join('\n');
-  });
+  const lines = rows.map(
+    ({ type, createdAt, expiresAt, moderatorId, reason, revokedAt, revokedBy }) => {
+      const details = [
+        `**${LABELS[type]}** · ${time(createdAt, TimestampStyles.ShortDateTime)}`,
+        `👮 Par ${userMention(moderatorId)}`,
+        expiresAt && `⏰ Fin : ${time(expiresAt, TimestampStyles.ShortDateTime)}`,
+        reason ? `📝 ${truncate(reason, 500)}` : '📝 *Aucune raison*',
+        revokedAt &&
+          `↩️ Annulé ${time(revokedAt, TimestampStyles.ShortDateTime)}${revokedBy ? ` par ${userMention(revokedBy)}` : ''}`,
+      ];
+      return details.filter(Boolean).join('\n');
+    },
+  );
   const embed = new EmbedBuilder()
     .setColor(total > 0 ? Colors.warning : Colors.success)
     .setTitle(`📋 Historique de ${target.username}`)

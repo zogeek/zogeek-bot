@@ -30,14 +30,14 @@ interface Notice {
  * ne peut plus écrire à quelqu'un qui a quitté le serveur. Si la sanction échoue, le message
  * est retiré. Des messages privés fermés n'empêchent jamais la sanction.
  */
-export async function sanctionWithNotice(
+export async function sanctionWithNotice<T>(
   member: GuildMember | null,
   notice: Notice,
-  sanction: () => Promise<unknown>,
-): Promise<void> {
+  sanction: () => Promise<T>,
+): Promise<T> {
   const message = member && !member.user.bot ? await sendNotice(member, notice) : null;
   try {
-    await sanction();
+    return await sanction();
   } catch (error) {
     await message?.delete().catch((deleteError: unknown) => {
       logger.warn({ err: deleteError }, 'Message privé de sanction non retiré');

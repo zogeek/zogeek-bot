@@ -4,11 +4,13 @@ import { UserError } from '../../../core/errors';
 import type { Command } from '../../../core/module';
 import { SanctionType } from '../../../generated/prisma/client';
 import { Colors } from '../../../lib/colors';
+import { plural } from '../../../lib/format';
 import { requireMember } from '../../../lib/members';
 import { sendLog } from '../../logs/log.service';
+import { runAutoSanction } from '../auto-sanction';
 import { assertCanSanction, reasonLine, reasonOption } from '../checks';
 import { sanctionWithNotice } from '../notice';
-import { applySanction } from '../sanction.service';
+import { addWarning } from '../warn.service';
 
 export const warn: Command = {
   data: new SlashCommandBuilder()
@@ -28,17 +30,18 @@ export const warn: Command = {
     assertCanSanction(interaction, member.id, member);
 
     await interaction.deferReply();
-    const type = SanctionType.WARN;
-    await sanctionWithNotice(member, { type, reason }, () =>
-      applySanction({
-        guildId: interaction.guildId,
-        userId: member.id,
-        moderatorId: interaction.user.id,
-        type,
-        reason,
-      }),
+    const { guildId, user } = interaction;
+    const { total, rule } = await sanctionWithNotice(
+      member,
+      { type: SanctionType.WARN, reason },
+      () => addWarning({ guildId, userId: member.id, moderatorId: user.id, reason }),
     );
-    await interaction.editReply(`⚠️ ${member}, tu as reçu un avertissement.${reasonLine(reason)}`);
+    const automatic = rule
+      ? await runAutoSanction(member, rule, { moderatorTag: user.tag, reason })
+      : null;
+    await interaction.editReply(
+      `⚠️ ${member}, tu as reçu un avertissement.${reasonLine(reason)}${automatic ? `\n${automatic}` : ''}`,
+    );
     // Les autres sanctions apparaissent déjà dans le journal d'audit de Discord.
     await sendLog(
       interaction.guild,
@@ -46,7 +49,7 @@ export const warn: Command = {
         .setColor(Colors.warning)
         .setTitle('⚠️ Avertissement')
         .setDescription(
-          `**Cible :** ${member}\n**Par :** ${interaction.user}\n**Raison :** ${reason}`,
+          `**Cible :** ${member}\n**Par :** ${interaction.user}\n**Raison :** ${reason}\n**Total :** ${plural(total, 'avertissement')}`,
         ),
     );
   },
