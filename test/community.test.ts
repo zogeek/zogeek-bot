@@ -1,10 +1,11 @@
 import {
   AuditLogEvent,
   DiscordAPIError,
+  GuildAuditLogsEntry,
   PermissionFlagsBits,
   PermissionsBitField,
   type Client,
-  type GuildAuditLogsEntry,
+  type Guild,
   type GuildMember,
   type PartialGuildMember,
   type Role,
@@ -160,6 +161,22 @@ describe('journal', () => {
       changes: [{ key: 'name', old: 'général' }],
     });
     expect(describeEntry(deleted, 'bot')?.data.description).toContain('**général**');
+  });
+
+  it('nomme le salon, et non un membre, pour une suppression en masse', () => {
+    const { guild, channel } = realGuild();
+    const Entry = GuildAuditLogsEntry as unknown as new (
+      guild: Guild,
+      data: unknown,
+    ) => GuildAuditLogsEntry;
+    const bulkDelete = new Entry(guild, {
+      id: snowflake(),
+      action_type: AuditLogEvent.MessageBulkDelete,
+      target_id: channel.id,
+      user_id: snowflake(),
+      options: { count: '12' },
+    });
+    expect(describeEntry(bulkDelete, 'bot')?.data.description).toContain(`<#${channel.id}>`);
   });
 
   it('ignore les salons créés par le bot, mais pas ses bannissements', () => {
