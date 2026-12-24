@@ -41,6 +41,7 @@ export const SETUP_STEPS: [command: string, text: string][] = [
   ['counter', 'affiche le nombre de membres dans la liste des salons avec `/counter create`'],
   ['faqs', 'prépare tes réponses aux questions fréquentes avec `/faqs create`'],
   ['announce', 'programme une annonce avec `/announce create`'],
+  ['youtube', 'annonce les nouvelles vidéos de tes chaînes avec `/youtube add`'],
   ['sticky', "garde un rappel en bas d'un salon avec `/sticky set`"],
   ['modules', 'coupe ce qui ne te sert pas avec `/modules disable`'],
 ];
