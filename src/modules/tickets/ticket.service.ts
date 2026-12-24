@@ -44,15 +44,19 @@ export async function assertCanOpen(
   }
 }
 
-/** Ouvre un ticket. Un membre ne peut en avoir qu'un ouvert à la fois. */
-export async function openTicket(
+/**
+ * Ouvre un ticket. Un membre ne peut en avoir qu'un ouvert à la fois. Si `welcome`, qui prévient
+ * l'équipe et pose les boutons, échoue, rien n'est gardé : le membre peut recommencer.
+ */
+export async function openTicket<Channel extends { id: string; delete: () => Promise<unknown> }>(
   options: Opening & {
     subject: string;
-    createChannel: (number: number) => Promise<{ id: string; delete: () => Promise<unknown> }>;
+    createChannel: (number: number) => Promise<Channel>;
+    welcome?: (channel: Channel) => Promise<unknown>;
   },
 ): Promise<Ticket> {
-  const { guildId, ownerId, subject, createChannel } = options;
-  let channel: Awaited<ReturnType<typeof createChannel>> | undefined;
+  const { guildId, ownerId, subject, createChannel, welcome } = options;
+  let channel: Channel | undefined;
 
   try {
     return await discordTransaction(async (tx) => {
@@ -71,9 +75,11 @@ export async function openTicket(
       const last = await tx.ticket.aggregate({ where: { guildId }, _max: { number: true } });
       const number = (last._max.number ?? 0) + 1;
       channel = await createChannel(number);
-      return tx.ticket.create({
+      const ticket = await tx.ticket.create({
         data: { guildId, ownerId, subject, number, channelId: channel.id },
       });
+      await welcome?.(channel);
+      return ticket;
     });
   } catch (error) {
     // Ne pas laisser un salon que la base ne connaît pas.
