@@ -18,18 +18,20 @@ import { SuggestionStatus, type Suggestion } from '../../../generated/prisma/cli
 import { assertCanSend } from '../../../lib/channels';
 import { Colors } from '../../../lib/colors';
 import { isGone } from '../../../lib/discord-errors';
-import { refreshMessage } from '../suggestion.message';
+import { truncate } from '../../../lib/format';
+import { pageButton, pagedMessage } from '../../../lib/pagination';
+import { SUGGESTIONS_MODULE, refreshMessage } from '../suggestion.message';
 import { decide, deleteSuggestion, getPending, getSuggestion, reopen } from '../suggestion.service';
 
 type Interaction = ChatInputCommandInteraction<'cached'>;
 
-/** Dix suggestions doivent tenir dans les 4096 caractères d'un embed. */
-const MAX_PREVIEW = 150;
+const PAGE_SIZE = 5;
+const MAX_PREVIEW = 300;
 
 const numberOption = (option: SlashCommandIntegerOption) =>
   option
     .setName('number')
-    .setDescription('Numéro de la suggestion')
+    .setDescription('Numéro de la suggestion, dans le titre de son message')
     .setRequired(true)
     .setMinValue(1)
     .setMaxValue(1_000_000);
@@ -74,22 +76,30 @@ async function removeMessage(guild: Guild, suggestion: Suggestion): Promise<void
   }
 }
 
-async function list(guildId: string): Promise<EmbedBuilder> {
-  const { total, suggestions } = await getPending(guildId);
+async function listPage(guildId: string, viewerId: string, page: number) {
+  const { total, pages, suggestions } = await getPending(guildId, PAGE_SIZE, page);
   const lines = suggestions.map(({ number, content, up, down, channelId, messageId }) => {
-    const text = content.length > MAX_PREVIEW ? `${content.slice(0, MAX_PREVIEW)}…` : content;
     const link = `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
-    return `**[n°${number}](${link})** · 👍 ${up} · 👎 ${down}\n${escapeMaskedLink(text)}`;
+    return `**[n°${number}](${link})** · 👍 ${up} · 👎 ${down}\n${escapeMaskedLink(truncate(content, MAX_PREVIEW))}`;
   });
   const embed = new EmbedBuilder()
     .setColor(Colors.primary)
     .setTitle('💡 Suggestions en attente')
-    .setDescription(lines.join('\n\n') || 'Aucune pour le moment.');
-  if (total > lines.length) {
-    embed.setFooter({ text: `${lines.length} mieux notées sur ${total}` });
-  }
-  return embed;
+    .setDescription(
+      lines.join('\n\n') || 'Aucune pour le moment. Les membres en proposent avec `/suggest`.',
+    );
+  return pagedMessage(
+    embed,
+    pages,
+    { module: SUGGESTIONS_MODULE, id: 'list', viewerId },
+    total > 0 ? `${total} en attente, les mieux notées d'abord` : undefined,
+  );
 }
+
+/** Pas de permission à vérifier : ces suggestions sont déjà publiées dans leur salon. */
+export const suggestionPages = pageButton('list', ({ guildId, user }, page) =>
+  listPage(guildId, user.id, page),
+);
 
 async function run(interaction: Interaction): Promise<string> {
   const { guild, guildId, options, user } = interaction;
@@ -100,7 +110,7 @@ async function run(interaction: Interaction): Promise<string> {
     await updateGuildConfig(guildId, { suggestionsChannel: channel?.id ?? null });
     return channel
       ? `✅ Les suggestions arriveront dans ${channel}. Les membres utilisent \`/suggest\`.`
-      : '✅ Les nouvelles suggestions sont fermées.';
+      : '✅ Suggestions fermées. Pour les rouvrir, choisis un salon avec `/suggestions settings`.';
   }
 
   const number = options.getInteger('number', true);
@@ -134,7 +144,7 @@ async function run(interaction: Interaction): Promise<string> {
 export const suggestions: Command = {
   data: new SlashCommandBuilder()
     .setName('suggestions')
-    .setDescription('Gère les suggestions des membres')
+    .setDescription('Répond aux suggestions des membres et choisit leur salon')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((sub) =>
       sub
@@ -148,19 +158,21 @@ export const suggestions: Command = {
         ),
     )
     .addSubcommand((sub) =>
-      sub.setName('list').setDescription('Affiche les suggestions en attente les mieux notées'),
+      sub
+        .setName('list')
+        .setDescription("Affiche les suggestions en attente, les mieux notées d'abord"),
     )
     .addSubcommand((sub) =>
       sub
         .setName('approve')
-        .setDescription('Accepte une suggestion')
+        .setDescription('Accepte une suggestion et prévient son auteur')
         .addIntegerOption(numberOption)
         .addStringOption(answerOption),
     )
     .addSubcommand((sub) =>
       sub
         .setName('reject')
-        .setDescription('Refuse une suggestion')
+        .setDescription('Refuse une suggestion et prévient son auteur')
         .addIntegerOption(numberOption)
         .addStringOption(answerOption),
     )
@@ -180,7 +192,7 @@ export const suggestions: Command = {
   async execute(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     if (interaction.options.getSubcommand() === 'list') {
-      await interaction.editReply({ embeds: [await list(interaction.guildId)] });
+      await interaction.editReply(await listPage(interaction.guildId, interaction.user.id, 0));
     } else {
       await interaction.editReply(await run(interaction));
     }

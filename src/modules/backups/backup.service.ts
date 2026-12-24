@@ -17,7 +17,7 @@ export async function createBackup(guild: Guild, createdBy: string | null) {
     const count = await prisma.backup.count({ where: { guildId: guild.id, automatic: false } });
     if (count >= MAX_MANUAL) {
       throw new UserError(
-        `Tu as déjà ${MAX_MANUAL} sauvegardes. Supprimes-en une avec \`/backup delete\`.`,
+        `Ce serveur a déjà ${MAX_MANUAL} sauvegardes manuelles. Supprimes-en une avec \`/backup delete\`.`,
       );
     }
   }
@@ -51,7 +51,8 @@ export async function getSnapshot(guildId: string, id: string): Promise<Snapshot
 
 export async function deleteBackup(guildId: string, id: string): Promise<void> {
   const { count } = await prisma.backup.deleteMany({ where: { id, guildId } });
-  if (count === 0) throw new UserError('Cette sauvegarde est inconnue.');
+  if (count === 0)
+    throw new UserError('Cette sauvegarde est inconnue. Choisis-en une dans la liste.');
 }
 
 /** Une sauvegarde par jour et par serveur ; seules les plus récentes sont gardées. */

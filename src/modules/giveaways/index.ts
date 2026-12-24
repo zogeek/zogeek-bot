@@ -11,7 +11,7 @@ export const giveawaysModule: BotModule = {
   name: 'giveaways',
   label: 'Giveaways',
   emoji: '🎉',
-  description: 'Tirages au sort',
+  description: 'Participe à des tirages au sort en un clic',
   commands: [giveaway],
   tasks: [endTask],
   components: [
@@ -20,15 +20,20 @@ export const giveawaysModule: BotModule = {
       id: 'join',
       async execute(interaction, [id = '']) {
         const current = await getGiveaway(interaction.guildId, id);
-        if (!isRunning(current)) throw new UserError('Ce giveaway est terminé.');
+        if (!isRunning(current))
+          throw new UserError('Ce giveaway est terminé. Guette le prochain !');
         const { requiredRole } = current;
         if (requiredRole && !interaction.member.roles.cache.has(requiredRole)) {
-          throw new UserError(`Il te faut le rôle ${roleMention(requiredRole)} pour participer.`);
+          throw new UserError(
+            `Il te faut le rôle ${roleMention(requiredRole)} pour participer. Demande à l'équipe comment l'obtenir.`,
+          );
         }
         const { joined, count } = await toggleEntry(id, interaction.user.id);
         await interaction.update(giveawayMessage(current, count));
         await interaction.followUp({
-          content: joined ? '🎉 Tu participes, bonne chance !' : '👋 Tu ne participes plus.',
+          content: joined
+            ? '🎉 Tu participes, bonne chance ! Clique encore pour te retirer.'
+            : '👋 Tu ne participes plus. Clique encore pour revenir.',
           flags: MessageFlags.Ephemeral,
         });
       },

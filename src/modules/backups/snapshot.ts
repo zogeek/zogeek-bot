@@ -10,6 +10,7 @@ import { z } from 'zod';
 
 import { UserError } from '../../core/errors';
 import { logger } from '../../core/logger';
+import { missingPermissions } from '../../lib/permissions';
 
 const SAVED_TYPES = [
   ChannelType.GuildCategory,
@@ -153,8 +154,8 @@ export function assertCanRestoreAccess(guild: Guild, channels: SavedChannel[]): 
   const missing = ACCESS.filter((bit) => (denied & bit) !== 0n && !own.has(bit));
   if (missing.length > 0) {
     throw new UserError(
-      'Des salons privés seraient recréés ouverts à tous. Donne-moi d’abord ces permissions : ' +
-        `${new PermissionsBitField(missing).toArray().join(', ')}.`,
+      'Des salons privés seraient recréés ouverts à tous. ' +
+        missingPermissions(new PermissionsBitField(missing).toArray(), 'serveur'),
     );
   }
 }

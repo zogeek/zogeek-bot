@@ -202,7 +202,7 @@ describe('sauvegardes', () => {
     };
 
     // Le bot du test n'a que SendMessages.
-    await expect(restore(Connect)).rejects.toThrow('Connect');
+    await expect(restore(Connect)).rejects.toThrow('Se connecter');
     expect(createRole).not.toHaveBeenCalled();
     expect(createChannel).not.toHaveBeenCalled();
     // Une interdiction qui ne protège aucun accès ne bloque pas la restauration.

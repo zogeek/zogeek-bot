@@ -19,7 +19,7 @@ const ROLE_OPTIONS = ['role1', 'role2', 'role3', 'role4', 'role5'] as const;
 
 const data = new SlashCommandBuilder()
   .setName('roles')
-  .setDescription('Envoie ici un panneau pour choisir ses rôles')
+  .setDescription('Envoie dans ce salon un panneau où chacun choisit ses rôles')
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
   .addStringOption((option) =>
     option.setName('title').setDescription('Titre du panneau').setRequired(true).setMaxLength(200),
@@ -28,12 +28,17 @@ ROLE_OPTIONS.forEach((name, index) =>
   data.addRoleOption((option) =>
     option
       .setName(name)
-      .setDescription(`Rôle ${index + 1}`)
+      .setDescription(
+        index === 0 ? 'Rôle proposé sur le premier bouton' : `Rôle du bouton ${index + 1}`,
+      )
       .setRequired(index === 0),
   ),
 );
 data.addStringOption((option) =>
-  option.setName('text').setDescription('Texte du panneau').setMaxLength(1500),
+  option
+    .setName('text')
+    .setDescription('Texte sous le titre (une consigne simple par défaut)')
+    .setMaxLength(1500),
 );
 
 export const roles: Command = {
@@ -42,7 +47,7 @@ export const roles: Command = {
 
   async execute(interaction) {
     const { options, member, channel } = interaction;
-    if (!channel) throw new UserError('Lance cette commande dans un salon.');
+    if (!channel) throw new UserError('Lance cette commande dans un salon de texte.');
     assertCanSend(channel, [PermissionFlagsBits.EmbedLinks]);
 
     const chosen = new Map(
@@ -62,13 +67,16 @@ export const roles: Command = {
       .setColor(Colors.primary)
       .setTitle(options.getString('title', true))
       .setDescription(
-        options.getString('text') ?? 'Clique sur un bouton pour prendre ou retirer un rôle.',
+        options.getString('text') ??
+          'Clique sur un bouton pour prendre un rôle. Clique encore pour le retirer.',
       );
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     await channel.send({
       embeds: [embed],
       components: [new ActionRowBuilder<ButtonBuilder>().addComponents(buttons)],
     });
-    await interaction.editReply('✅ Panneau envoyé.');
+    await interaction.editReply(
+      '✅ Panneau envoyé. Pour le changer, supprime son message et relance `/roles`.',
+    );
   },
 };

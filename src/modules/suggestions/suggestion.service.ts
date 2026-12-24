@@ -3,6 +3,7 @@ import { getGuildSettings } from '../../core/guild-settings';
 import { logger } from '../../core/logger';
 import { DISCORD_TRANSACTION, prisma } from '../../database/client';
 import { SuggestionStatus, type Suggestion } from '../../generated/prisma/client';
+import { paginate } from '../../lib/pagination';
 
 export interface Votes {
   up: number;
@@ -59,9 +60,12 @@ export async function vote(
     // Verrou : aucun vote ne doit passer après la décision, ni compter deux fois.
     await tx.$queryRaw`SELECT "id" FROM "Suggestion" WHERE "id" = ${suggestionId} FOR UPDATE`;
     const suggestion = await tx.suggestion.findFirst({ where: { id: suggestionId, guildId } });
-    if (!suggestion) throw new UserError("Cette suggestion n'existe plus.");
+    if (!suggestion)
+      throw new UserError("Cette suggestion n'existe plus : l'équipe l'a supprimée.");
     if (suggestion.status !== SuggestionStatus.PENDING) {
-      throw new UserError('Les votes sont terminés pour cette suggestion.');
+      throw new UserError(
+        "Les votes sont terminés pour cette suggestion. La réponse de l'équipe est dans le message.",
+      );
     }
     const key = { suggestionId_userId: { suggestionId, userId } };
     const current = await tx.suggestionVote.findUnique({ where: key });
@@ -82,7 +86,10 @@ export async function getSuggestion(guildId: string, number: number): Promise<Su
   const suggestion = await prisma.suggestion.findUnique({
     where: { guildId_number: { guildId, number } },
   });
-  if (!suggestion) throw new UserError(`La suggestion n°${number} n'existe pas.`);
+  if (!suggestion)
+    throw new UserError(
+      `La suggestion n°${number} n'existe pas. Son numéro est dans le titre de son message.`,
+    );
   return suggestion;
 }
 
@@ -128,7 +135,10 @@ export async function reopen(guildId: string, number: number): Promise<Suggestio
     data: { status: SuggestionStatus.PENDING, answer: null, decidedBy: null, decidedAt: null },
   });
   const suggestion = await getSuggestion(guildId, number);
-  if (count === 0) throw new UserError(`La suggestion n°${number} est déjà ouverte aux votes.`);
+  if (count === 0)
+    throw new UserError(
+      `La suggestion n°${number} est déjà ouverte aux votes. Réponds avec \`/suggestions approve\` ou \`/suggestions reject\`.`,
+    );
   return suggestion;
 }
 
@@ -139,13 +149,14 @@ export async function deleteSuggestion(
 ): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.suggestion.deleteMany({ where: { id: suggestion.id } });
-    if (count === 0) throw new UserError('Cette suggestion est déjà supprimée.');
+    if (count === 0)
+      throw new UserError('Cette suggestion est déjà supprimée. Il ne reste rien à faire.');
     await apply();
   }, DISCORD_TRANSACTION);
 }
 
 /** Suggestions en attente, les mieux notées d'abord. */
-export async function getPending(guildId: string, limit = 10) {
+export async function getPending(guildId: string, limit = 10, page = 0) {
   const where = { guildId, status: SuggestionStatus.PENDING };
   const [total, suggestions] = await Promise.all([
     prisma.suggestion.count({ where }),
@@ -164,5 +175,6 @@ export async function getPending(guildId: string, limit = 10) {
   const ranked = suggestions
     .map((suggestion) => ({ ...suggestion, ...(votes.get(suggestion.id) ?? { up: 0, down: 0 }) }))
     .sort((a, b) => b.up - b.down - (a.up - a.down));
-  return { total, suggestions: ranked.slice(0, limit) };
+  const pages = paginate(ranked.length, limit, page);
+  return { total, pages, suggestions: ranked.slice(pages.skip, pages.skip + limit) };
 }

@@ -2,6 +2,7 @@ import { PermissionFlagsBits } from 'discord.js';
 
 import { UserError } from '../../core/errors';
 import type { BotModule } from '../../core/module';
+import { plural } from '../../lib/format';
 import { BACKUPS_MODULE, getSnapshot, runAutomaticBackups } from './backup.service';
 import { backup } from './commands/backup';
 import { restoreSnapshot } from './snapshot';
@@ -13,7 +14,7 @@ export const backupsModule: BotModule = {
   name: BACKUPS_MODULE,
   label: 'Sauvegardes',
   emoji: '💾',
-  description: 'Copie quotidienne des rôles et des salons',
+  description: 'Copie chaque jour les rôles et les salons, pour les recréer au besoin',
   commands: [backup],
   jobs: [{ name: 'sauvegardes automatiques', everyMs: 60 * 60 * 1000, run: runAutomaticBackups }],
   components: [
@@ -23,16 +24,22 @@ export const backupsModule: BotModule = {
       async execute(interaction, [id = '']) {
         const { guild } = interaction;
         if (!interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
-          throw new UserError('Réservé aux administrateurs.');
+          throw new UserError('Seul un administrateur peut restaurer une sauvegarde.');
         }
-        if (restoring.has(guild.id)) throw new UserError('Une restauration est déjà en cours.');
+        if (restoring.has(guild.id))
+          throw new UserError("Une restauration est déjà en cours. Attends qu'elle se termine.");
         restoring.add(guild.id);
         try {
-          await interaction.update({ content: '⏳ Restauration en cours...', components: [] });
+          await interaction.update({
+            content: '⏳ Restauration en cours. Cela peut prendre quelques minutes.',
+            components: [],
+          });
           const result = await restoreSnapshot(guild, await getSnapshot(guild.id, id));
           await interaction.editReply(
-            `✅ Recréé : ${result.roles} rôles et ${result.channels} salons.` +
-              (result.failed > 0 ? `\n⚠️ ${result.failed} éléments ont échoué.` : ''),
+            `✅ Recréé : ${plural(result.roles, 'rôle')} et ${plural(result.channels, 'salon')}.` +
+              (result.failed > 0
+                ? `\n⚠️ ${plural(result.failed, 'élément manque', 'éléments manquent')} encore. Vérifie mes permissions, puis relance \`/backup restore\`.`
+                : ''),
           );
         } finally {
           restoring.delete(guild.id);

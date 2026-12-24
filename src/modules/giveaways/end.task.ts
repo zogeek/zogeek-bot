@@ -55,8 +55,8 @@ async function announce(client: Client, giveaway: Giveaway): Promise<void> {
   await channel.send({
     content:
       giveaway.winnerIds.length > 0
-        ? `🎉 Bravo ${mentions(giveaway.winnerIds)} ! Vous gagnez **${giveaway.prize}** !`
-        : `😢 Personne ne gagne **${giveaway.prize}** : pas assez de participants.`,
+        ? `🎉 Bravo ${mentions(giveaway.winnerIds)} ! ${giveaway.winnerIds.length > 1 ? 'Vous gagnez' : 'Tu gagnes'} **${giveaway.prize}** !`
+        : `😢 Personne ne gagne **${giveaway.prize}** : aucun participant ne pouvait être tiré.`,
     allowedMentions: { users: giveaway.winnerIds },
   });
 }
