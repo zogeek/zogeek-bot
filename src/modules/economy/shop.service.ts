@@ -95,7 +95,10 @@ export async function sellItem(
   return prisma.$transaction(async (tx) => {
     const [user] = await lockUsers(tx, guildId, [userId]);
     const item = await tx.item.findFirst({ where: { id: itemId, guildId } });
-    if (!item) throw new UserError('Cet objet est inconnu. Choisis-en un dans la liste proposée.');
+    if (!item)
+      throw new UserError(
+        "Cet objet est inconnu. Choisis-en un dans la liste proposée. Si elle est vide, tu n'as rien à revendre : regarde `/inventory`.",
+      );
     if (item.sellPrice === 0)
       throw new UserError(
         'Cet objet ne peut pas être revendu. La liste proposée ne montre que ceux qui se revendent.',
@@ -126,7 +129,7 @@ export async function useItem(
     const item = await tx.item.findFirst({ where: { id: itemId, guildId } });
     if (!item?.roleId)
       throw new UserError(
-        "Cet objet ne s'utilise pas. La liste proposée ne montre que ceux qui donnent un rôle.",
+        "Cet objet ne s'utilise pas. Choisis-en un dans la liste proposée. Si elle est vide, tu n'as aucun objet qui donne un rôle : regarde `/shop`.",
       );
     await take(tx, user.id, itemId, 1);
     await apply(item.roleId);

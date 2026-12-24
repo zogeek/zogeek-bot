@@ -22,7 +22,11 @@ export const giveawaysModule: BotModule = {
       kind: 'button',
       id: 'join',
       async execute(interaction, [id = '']) {
-        const current = await getGiveaway(interaction.guildId, id);
+        const current = await getGiveaway(
+          interaction.guildId,
+          id,
+          "Ce giveaway a été annulé par l'équipe. Guette le prochain !",
+        );
         if (!isRunning(current))
           throw new UserError('Ce giveaway est terminé. Guette le prochain !');
         const { requiredRole } = current;

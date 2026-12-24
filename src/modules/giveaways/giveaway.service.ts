@@ -14,9 +14,13 @@ export function getGiveaways(guildId: string, limit = 25): Promise<Giveaway[]> {
   });
 }
 
-export async function getGiveaway(guildId: string, id: string): Promise<Giveaway> {
+export async function getGiveaway(
+  guildId: string,
+  id: string,
+  unknown = 'Ce giveaway est inconnu. Choisis-en un dans la liste proposée. Si elle est vide, aucun giveaway ne convient : lances-en un avec `/giveaway create`.',
+): Promise<Giveaway> {
   const giveaway = await prisma.giveaway.findFirst({ where: { id, guildId } });
-  if (!giveaway) throw new UserError('Ce giveaway est inconnu. Choisis-en un dans la liste.');
+  if (!giveaway) throw new UserError(unknown);
   return giveaway;
 }
 
