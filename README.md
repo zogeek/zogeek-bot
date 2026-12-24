@@ -17,6 +17,7 @@ Bot Discord modulaire : TypeScript, discord.js 14, Prisma et PostgreSQL.
 | 🔊 Salons vocaux     | `/voice` `/voicehub`                                                                                                                                                                  |
 | 👋 Accueil           | `/welcome`                                                                                                                                                                            |
 | 🔗 Invitations       | `/invites` `/invitetracker`                                                                                                                                                           |
+| 🔢 Compteurs         | `/counter`                                                                                                                                                                            |
 | 🎂 Anniversaires     | `/birthday` `/birthdays`                                                                                                                                                              |
 | 📣 Annonces          | `/announce`                                                                                                                                                                           |
 | 🎭 Rôles             | `/roles` `/temprole`                                                                                                                                                                  |
@@ -60,6 +61,7 @@ Pour que l'équipe soit notifiée des nouveaux tickets, permettre à tout le mon
 8. `/announce create` pour les annonces programmées, `/temprole add` pour donner un rôle à durée limitée.
 9. `/reports settings` pour recevoir les signalements des membres.
 10. `/invitetracker enable` pour savoir qui fait venir les nouveaux membres.
+11. `/counter create` pour afficher le nombre de membres dans la liste des salons.
 
 ### Salons vocaux temporaires
 
@@ -179,6 +181,23 @@ Exemple : `/temprole add user:@zoe role:@VIP duration:30j`. Il faut la permissio
 - Discord ne dit pas quelle invitation a servi : le bot compare leurs nombres d'utilisations. S'il hésite (deux invitations utilisées dans la même seconde, arrivée par la découverte de serveurs), il note « invitation inconnue » au lieu de deviner.
 - Une arrivée pendant que le bot est arrêté n'est pas notée. Un départ dans ce cas non plus : ce membre reste compté comme présent.
 - Le bot a besoin de « Gérer le serveur » pour lire les invitations, et de « Gérer les salons » pour bien reconnaître celles à usage unique.
+
+### Compteurs
+
+Exemple : `/counter create type:Tous les membres` crée un salon vocal « 👥 Membres : 128 », que personne ne peut rejoindre. Il faut la permission « Gérer le serveur ».
+
+| Commande          | Effet                                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| `/counter create` | Compte les membres, les membres sans les bots, les bots, les boosts ou les membres d'un rôle |
+| `/counter rename` | Change le nom du salon ; `{nombre}` y est remplacé par le nombre                             |
+| `/counter delete` | Supprime le compteur et son salon                                                            |
+| `/counter list`   | Affiche les compteurs, et ceux que le bot ne peut plus mettre à jour                         |
+
+- Le nombre est mis à jour toutes les 10 minutes : Discord n'accepte pas plus de deux changements de nom par salon sur cette durée.
+- Le salon se déplace à la main, sans gêner le compteur. Avec l'option `category`, seuls ceux qui voient la catégorie voient le compteur ; s'il est déplacé ensuite, il garde ses permissions.
+- 10 compteurs au plus par serveur, et un seul par nombre.
+- Si le bot perd la permission de renommer le salon, le journal le signale une fois.
+- Les sauvegardes ignorent ces salons : après une restauration, les recréer avec `/counter create`.
 
 ### Sanctions automatiques
 
