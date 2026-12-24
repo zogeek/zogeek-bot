@@ -41,6 +41,8 @@ Ne pas le refaire dans les commandes :
 - **Durées, salons, erreurs Discord** : `readDuration`, `assertCanSend`, `isGone` dans `src/lib/`. Pour un salon choisi il y a longtemps, `fetchChannel`, et `wakeThread` avant de modifier un message : c'est peut-être un fil archivé.
 - **Texte d'un membre publié par le bot** : `assertAllowedText` (`src/modules/security/blocked-text.ts`) avant de le publier. L'AutoMod de Discord ne filtre pas les messages d'un bot.
 - **Sanction** : `sanctionWithNotice` (message privé) autour de `applySanction`. Ajouter sa `note` à la réponse : elle dit au modérateur si le membre n'a pas pu être prévenu.
+- **Avertissement donné ou annulé** : finir par `showWarnings` (`src/modules/moderation/warn-summary.ts`), qui montre au modérateur seul le total compté et le prochain palier.
+- **Mouvement de coins** : montrer ce qu'il reste au membre avec `walletLine` ou `walletAfter` (`src/modules/economy/wallet.ts`).
 - **Message privé** : `sendPrivate` (`src/lib/private-message.ts`), qui n'échoue jamais. Un membre touché par une action du bot sans avoir lancé de commande (expulsé, déconnecté) doit savoir pourquoi, avec une limite pour ne pas écrire à toute une vague.
 - **Long texte écrit par un membre** : `keepDraft` (`src/lib/draft.ts`) lui rend son texte en cas de refus.
 - **Journal du serveur** : `sendLog` de `src/modules/logs/log.service.ts`. Les actions déjà présentes dans le journal d'audit de Discord y arrivent toutes seules. Avant d'y recopier le contenu d'un salon, vérifier `wouldExpose` : le journal peut être visible par tous.
