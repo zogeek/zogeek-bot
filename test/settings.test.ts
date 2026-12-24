@@ -1,5 +1,6 @@
 import {
   ChannelType,
+  Collection,
   PermissionsBitField,
   type ChatInputCommandInteraction,
   type EmbedBuilder,
@@ -17,6 +18,7 @@ import { rewards } from '../src/modules/levels/commands/rewards';
 import { MAX_REWARDS, setReward } from '../src/modules/levels/reward.service';
 import { autosanction } from '../src/modules/moderation/commands/autosanction';
 import { MAX_WARNS, MIN_WARNS } from '../src/modules/moderation/warn.service';
+import { security } from '../src/modules/security/commands/security';
 import { tickets } from '../src/modules/tickets/commands/tickets';
 import { voicehub } from '../src/modules/voice/commands/voicehub';
 import { welcome } from '../src/modules/welcome/commands/welcome';
@@ -140,6 +142,27 @@ describe('réglages devenus inutilisables', () => {
     expect((await server.run(welcome, 'view')).text).toContain('mon rôle est trop bas');
     await updateGuildConfig(server.guildId, { autoRole: server.addRole(true) });
     expect((await server.run(welcome, 'view')).text).not.toContain('⚠️');
+  });
+
+  it('/security view signale un rôle de vérification supprimé', async () => {
+    const guildId = snowflake();
+    await updateGuildConfig(guildId, { verifiedRole: snowflake() });
+    const editReply = vi.fn((_message: { embeds: EmbedBuilder[] }) => Promise.resolve());
+    await security.execute({
+      guildId,
+      guild: {
+        id: guildId,
+        members: { me: null },
+        roles: { cache: new Map() },
+        autoModerationRules: { fetch: () => Promise.resolve(new Collection()) },
+      },
+      options: { getSubcommand: () => 'view' },
+      deferReply: () => Promise.resolve(),
+      editReply,
+    } as unknown as ChatInputCommandInteraction<'cached'>);
+    expect(JSON.stringify(editReply.mock.calls[0]?.[0].embeds[0]?.toJSON())).toContain(
+      "Ce rôle n'existe plus",
+    );
   });
 
   it('/rewards list montre les rôles à corriger, dans les limites de Discord', async () => {
