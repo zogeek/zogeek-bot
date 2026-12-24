@@ -26,6 +26,7 @@ export const moderationModule: BotModule = {
   events: [
     defineEvent({
       event: 'guildBanRemove',
+      evenIfDisabled: true,
       // Sinon la tâche restante lèverait un nouveau bannissement fait à la main.
       async execute({ guild, user }) {
         await cancelTask(unbanTask, unbanKey(guild.id, user.id));

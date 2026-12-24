@@ -20,7 +20,7 @@ export async function runListener(
 ): Promise<void> {
   const guildId = findGuildId(args);
   try {
-    if (guildId && !(await isModuleEnabled(guildId, module))) return;
+    if (guildId && !listener.evenIfDisabled && !(await isModuleEnabled(guildId, module))) return;
     await (listener.execute as (...args: unknown[]) => unknown)(...args);
   } catch (error) {
     logger.error(

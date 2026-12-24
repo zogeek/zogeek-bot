@@ -2,10 +2,13 @@ import { DiscordAPIError, type ChatInputCommandInteraction, type Client } from '
 import { describe, expect, it, vi } from 'vitest';
 
 import { UserError } from '../src/core/errors';
+import { runListener } from '../src/core/events';
+import { setModuleEnabled } from '../src/core/guild-settings';
 import { Scheduler } from '../src/core/scheduler';
 import { prisma } from '../src/database/client';
 import { SanctionType } from '../src/generated/prisma/client';
 import { DAY_MS, parseDuration } from '../src/lib/duration';
+import { moderationModule } from '../src/modules/moderation';
 import { ban } from '../src/modules/moderation/commands/ban';
 import { unban } from '../src/modules/moderation/commands/unban';
 import { applySanction, getSanctions } from '../src/modules/moderation/sanction.service';
@@ -126,6 +129,19 @@ describe('fin du bannissement temporaire', () => {
   it('accepte un membre déjà débanni, mais signale les autres erreurs', async () => {
     await expect(run(() => Promise.reject(unknownBan()))).resolves.toBeUndefined();
     await expect(run(() => Promise.reject(new Error('panne')))).rejects.toThrow('panne');
+  });
+
+  it('est annulée par un débannissement à la main, même si le module est désactivé', async () => {
+    const temporary = newBan(later());
+    const { guildId, userId } = temporary;
+    await applySanction(temporary);
+    await setModuleEnabled(guildId, moderationModule.name, false);
+    for (const listener of moderationModule.events ?? []) {
+      await runListener(moderationModule, listener, [
+        { guild: { id: guildId }, user: { id: userId } },
+      ]);
+    }
+    expect(await findTask(guildId, userId)).toBeNull();
   });
 
   it('débannit à échéance par le planificateur', async () => {
